@@ -19,7 +19,14 @@ button:disabled{background:#555;cursor:default}.grid{display:flex;flex-wrap:wrap
 .tc{flex:0 0 120px;scroll-snap-align:center;background:#4a3520;border:3px solid #000;border-radius:10px;text-align:center;padding:6px;font-size:13px;cursor:pointer}
 .tc.sel{border-color:#ffd23f;background:#5d4428}
 #pinfo{text-align:center}
-#inv{max-width:760px}.chip{display:flex;align-items:center;gap:6px;background:#4a3520;border:3px solid #000;border-radius:10px;padding:6px 10px;cursor:grab;touch-action:none;user-select:none;font-weight:bold;font-size:14px}
+#bay{display:flex;gap:10px;align-items:stretch;max-width:100%}
+#invp{width:230px;height:246px;display:flex;flex-direction:column;background:#2e2012;border:3px solid #000;border-radius:14px;padding:6px;box-sizing:border-box}
+#invh{font-weight:bold;font-size:14px;margin-bottom:4px}#invh small{display:block;font-weight:normal;opacity:.7;font-size:11px}
+#inv{display:flex;flex-direction:column;gap:6px;overflow-y:auto;flex:1}
+#prev{width:320px;height:240px;flex:none}
+@media (max-width:600px) and (orientation:portrait){#bay{flex-direction:column;align-items:center}#invp{width:min(326px,94vw);height:auto}#inv{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding-bottom:4px}#inv .chip{flex:none}#prev{width:min(320px,94vw);height:auto}}
+@media (max-height:500px){#shop h1{font-size:26px}#shop{gap:6px;padding:8px}#prev{width:auto;height:min(240px,62vh)}#invp{height:calc(min(240px,62vh) + 6px)}}
+#inv .chip{flex:none}.chip{display:flex;align-items:center;gap:6px;background:#4a3520;border:3px solid #000;border-radius:10px;padding:6px 10px;cursor:grab;touch-action:none;user-select:none;font-weight:bold;font-size:14px}
 .chip.tsel{border-color:#6ff;box-shadow:0 0 8px #6ff}.chip small{opacity:.7;font-weight:normal}.chip.on{opacity:.55}
 .sz{display:inline-block;width:20px;height:20px;border-radius:50%;color:#000;text-align:center;line-height:20px;font-size:12px;font-weight:bold}
 #ghost{position:fixed;pointer-events:none;z-index:99;display:none;transform:translate(-50%,-50%)}
@@ -30,7 +37,7 @@ button:disabled{background:#555;cursor:default}.grid{display:flex;flex-wrap:wrap
 <p class="coin" id="mcoin"></p><button onclick="show('levels')">Play</button><button onclick="show('shop')">Hangar</button>
 <p style="opacity:.7;max-width:420px;text-align:center">WASD/arrows to drive, mouse to aim, click to shoot. On touch: left stick drives, right pad aims &amp; fires. Destroy every ant and the ant hills to take the colony!</p></div>
 <div class="scr" id="levels"><h1>Levels</h1><div class="grid" id="lvgrid"></div><button onclick="show('menu')">Back</button></div>
-<div class="scr" id="shop"><h1>Hangar</h1><p class="coin" id="scoin"></p><canvas id="prev" width="320" height="240"></canvas><div id="hmsg"></div><div id="pinfo"></div><div class="car"><button id="la">&#9664;</button><div id="track"></div><button id="ra">&#9654;</button></div><h3 style="margin:4px">Your weapons <small style="font-weight:normal;opacity:.7">(drag onto a matching slot, or tap a weapon then tap a slot)</small></h3><div class="grid" id="inv"></div><h3 style="margin:4px">Weapon Shop</h3><div class="grid" id="wshop"></div><h3 style="margin:4px">Upgrades (apply to all weapons)</h3><div class="grid" id="shopgrid"></div><button onclick="show('menu')">Back</button></div>
+<div class="scr" id="shop"><h1>Hangar</h1><p class="coin" id="scoin"></p><div id="bay"><canvas id="prev" width="320" height="240"></canvas><div id="invp"><div id="invh">Your weapons <small>drag onto a matching slot, or tap weapon → tap slot</small></div><div id="inv"></div></div></div><div id="hmsg"></div><div id="pinfo"></div><div class="car"><button id="la">&#9664;</button><div id="track"></div><button id="ra">&#9654;</button></div><h3 style="margin:4px">Weapon Shop</h3><div class="grid" id="wshop"></div><h3 style="margin:4px">Upgrades (apply to all weapons)</h3><div class="grid" id="shopgrid"></div><button onclick="show('menu')">Back</button></div>
 <div class="scr" id="end"><h1 id="endt"></h1><p id="endp"></p><button onclick="startLevel(cur)">Retry</button><button id="nextb">Next level</button><button onclick="show('levels')">Level select</button><button onclick="show('menu')">Menu</button><button onclick="show('shop')">Hangar</button></div>
 <div id="ghost"></div>
 <script>
@@ -219,7 +226,7 @@ inv.addEventListener('pointerdown',e=>{const c=e.target.closest('.chip');if(!c)r
 prev.addEventListener('pointerdown',e=>{e.preventDefault();const i=hitSlot(e.clientX,e.clientY);if(i<0)return;const L=S.owned.includes(TANKS[sel].id)?lo(TANKS[sel].id):[];
  if(L[i]!=null)dStart(e,L[i],i);else if(tapSel!=null){if(place(tapSel,i,null))tapSel=null;renderInv();}else hmsgSet(`Empty ${SN[TANKS[sel].slots[i][0]]} slot: drag a ${SN[TANKS[sel].slots[i][0]]} weapon here`);});
 addEventListener('pointermove',e=>{if(!DR)return;if(!DR.moved&&Math.hypot(e.clientX-DR.sx,e.clientY-DR.sy)>6){DR.moved=true;const w=WEAPONS[itm(DR.u).w];ghost.innerHTML=`<div class="chip"><span class="sz" style="background:${SC[w.s]}">${w.s}</span>${w.n}</div>`;ghost.style.display='block';}
- if(DR.moved){ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px';hover=hitSlot(e.clientX,e.clientY);}});
+ if(DR.moved){const sh=document.getElementById('shop');if(e.clientY<70)sh.scrollTop-=14;else if(e.clientY>innerHeight-70)sh.scrollTop+=14;ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px';hover=hitSlot(e.clientX,e.clientY);}});
 addEventListener('pointerup',e=>{if(!DR)return;const d=DR;DR=null;ghost.style.display='none';hover=-1;
  if(!d.moved){if(d.from==null){tapSel=tapSel==d.u?null:d.u;renderInv();if(tapSel!=null)hmsgSet('Now tap a '+SN[WEAPONS[itm(d.u).w].s]+' slot on the tank','#6ff');}else{if(tapSel!=null){if(place(tapSel,d.from,null))tapSel=null;renderInv();}else unmount(d.from);}return;}
  const ti=hitSlot(e.clientX,e.clientY);if(ti>=0){if(ti!=d.from)place(d.u,ti,d.from);}else if(d.from!=null)unmount(d.from);});
