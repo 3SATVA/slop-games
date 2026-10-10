@@ -1,0 +1,121 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Tiny Tank: Colony Siege</title>
+<style>
+html,body{margin:0;height:100%;background:#2b1d12;overflow:hidden;font-family:system-ui,sans-serif;color:#fff;touch-action:none}
+canvas{display:block;width:100vw;height:100vh}
+.scr{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(30,20,10,.92);gap:12px;overflow:auto;padding:20px;box-sizing:border-box}
+.scr.on{display:flex}h1{font-size:42px;margin:0;color:#9bd36b;text-shadow:3px 3px #000}
+button{font-size:18px;padding:10px 22px;border:3px solid #000;border-radius:10px;background:#6b8e23;color:#fff;cursor:pointer;font-weight:bold}
+button:disabled{background:#555;cursor:default}.grid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:800px}
+.card{background:#4a3520;border:3px solid #000;border-radius:10px;padding:12px;width:220px;text-align:center}
+#hud{position:fixed;top:8px;left:8px;font-weight:bold;text-shadow:2px 2px #000;display:none;pointer-events:none}
+.coin{color:#ffd23f}
+#joy,#fire{position:fixed;bottom:30px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.15);display:none}
+#joy{left:30px}#fire{right:30px}
+</style></head><body>
+<canvas id="c"></canvas><div id="hud"></div><div id="joy"></div><div id="fire"></div>
+<div class="scr on" id="menu"><h1>🪖 Tiny Tank</h1><h2 style="margin:0">Colony Siege</h2>
+<p class="coin" id="mcoin"></p><button onclick="show('levels')">Play</button><button onclick="show('shop')">Garage</button>
+<p style="opacity:.7;max-width:420px;text-align:center">WASD/arrows to drive, mouse to aim, click to shoot. On touch: left stick drives, right pad aims &amp; fires. Destroy every ant and the ant hills to take the colony!</p></div>
+<div class="scr" id="levels"><h1>Levels</h1><div class="grid" id="lvgrid"></div><button onclick="show('menu')">Back</button></div>
+<div class="scr" id="shop"><h1>Garage</h1><p class="coin" id="scoin"></p><div class="grid" id="shopgrid"></div><button onclick="show('menu')">Back</button></div>
+<div class="scr" id="end"><h1 id="endt"></h1><p id="endp"></p><button onclick="startLevel(cur)">Retry</button><button id="nextb">Next level</button><button onclick="show('levels')">Level select</button></div>
+<script>
+const C=document.getElementById('c'),X=C.getContext('2d');
+const LEVELS=[
+{n:'Backyard Lawn',z:'surface',bg:'#5f8f3a',ants:8,hills:1,boss:0,rew:40},
+{n:'Garden Path',z:'surface',bg:'#6f9a44',ants:14,hills:2,boss:0,rew:60},
+{n:'Colony Entrance',z:'surface',bg:'#8a7040',ants:18,hills:2,boss:0,rew:80,sold:1},
+{n:'Upper Tunnels',z:'tunnels',bg:'#5a3d22',ants:22,hills:3,boss:0,rew:100,sold:1},
+{n:'Nursery Chambers',z:'tunnels',bg:'#4d331c',ants:28,hills:3,boss:0,rew:130,sold:1,spit:1},
+{n:'Fungus Farms',z:'tunnels',bg:'#43301c',ants:34,hills:4,boss:0,rew:160,sold:1,spit:1},
+{n:'Royal Guard Hall',z:'deep',bg:'#3a2414',ants:40,hills:4,boss:0,rew:200,sold:1,spit:1},
+{n:"Queen's Chamber",z:'deep',bg:'#2e1a0e',ants:30,hills:2,boss:1,rew:400,sold:1,spit:1}];
+const TANKS=[
+{id:'scout',n:'Green Scout',cost:0,col:'#4f7a28',spd:150,hp:100,rate:2.5,dmg:10,shots:1},
+{id:'heavy',n:'Tan Heavy',cost:250,col:'#b59a5a',spd:115,hp:220,rate:2,dmg:22,shots:1},
+{id:'twin',n:'Grey Twin-Gun',cost:500,col:'#7a8088',spd:140,hp:160,rate:4,dmg:12,shots:2},
+{id:'blaster',n:'Red Shotgunner',cost:900,col:'#a33b2b',spd:135,hp:200,rate:2.2,dmg:11,shots:5}];
+const UPG=[{k:'spd',n:'Engine',d:'+10% speed'},{k:'hp',n:'Armor',d:'+20% HP'},{k:'rate',n:'Loader',d:'+15% fire rate'},{k:'dmg',n:'Shells',d:'+20% damage'}];
+let S=JSON.parse(localStorage.getItem('ttc_save')||'null')||{coins:0,done:0,stars:{},owned:['scout'],tank:'scout',up:{spd:0,hp:0,rate:0,dmg:0}};
+const save=()=>localStorage.setItem('ttc_save',JSON.stringify(S));
+function show(id){document.querySelectorAll('.scr').forEach(e=>e.classList.remove('on'));if(id){document.getElementById(id).classList.add('on');}
+ playing=!id;document.getElementById('hud').style.display=id?'none':'block';
+ const t=isTouch&&!id?'block':'none';joy.style.display=fire.style.display=t;render();}
+function render(){mcoin.textContent=scoin.textContent='🪙 '+S.coins+' coins';
+ lvgrid.innerHTML=LEVELS.map((l,i)=>`<div class="card"><b>${i+1}. ${l.n}</b><br><small>${l.z.toUpperCase()}</small><br>${'⭐'.repeat(S.stars[i]||0)}<br>Reward 🪙${l.rew}<br><button ${i>S.done?'disabled':''} onclick="startLevel(${i})">${i>S.done?'🔒 Locked':'Go'}</button></div>`).join('');
+ shopgrid.innerHTML=TANKS.map(t=>{const own=S.owned.includes(t.id);return `<div class="card"><b>${t.n}</b><br>Spd ${t.spd} · HP ${t.hp}<br>Rate ${t.rate}/s · Dmg ${t.dmg}${t.shots>1?' ×'+t.shots:''}<br>${own?(S.tank==t.id?'<button disabled>Equipped</button>':`<button onclick="S.tank='${t.id}';save();render()">Equip</button>`):`<button ${S.coins<t.cost?'disabled':''} onclick="buyT('${t.id}')">Buy 🪙${t.cost}</button>`}</div>`}).join('')
+ +UPG.map(u=>{const lv=S.up[u.k],c=60+lv*60;return `<div class="card"><b>${u.n} Lv ${lv}/5</b><br>${u.d}<br>${lv>=5?'<button disabled>MAX</button>':`<button ${S.coins<c?'disabled':''} onclick="buyU('${u.k}',${c})">Upgrade 🪙${c}</button>`}</div>`}).join('');}
+function buyT(id){const t=TANKS.find(t=>t.id==id);if(S.coins>=t.cost){S.coins-=t.cost;S.owned.push(id);S.tank=id;save();render();}}
+function buyU(k,c){if(S.coins>=c){S.coins-=c;S.up[k]++;save();render();}}
+let W,H,playing=false,cur=0,P,ants,hills,bul,ebul,parts,walls,lt=0,keys={},mouse={x:0,y:0,down:false},cam={x:0,y:0},MW=1600,MH=1200,kills,total,tStart,shake=0;
+const isTouch='ontouchstart'in window;
+function resize(){W=C.width=innerWidth;H=C.height=innerHeight;}addEventListener('resize',resize);resize();
+const R=(a,b)=>a+Math.random()*(b-a),D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function startLevel(i){cur=i;const L=LEVELS[i],t=TANKS.find(t=>t.id==S.tank),u=S.up;
+ P={x:MW/2,y:MH-100,a:-Math.PI/2,ta:0,r:18,spd:t.spd*(1+.1*u.spd),max:t.hp*(1+.2*u.hp),rate:t.rate*(1+.15*u.rate),dmg:t.dmg*(1+.2*u.dmg),shots:t.shots,col:t.col,cd:0,inv:0};P.hp=P.max;
+ ants=[];hills=[];bul=[];ebul=[];parts=[];walls=[];kills=0;tStart=performance.now();
+ if(L.z!='surface')for(let k=0;k<10+i*2;k++){const w={x:R(100,MW-200),y:R(100,MH-350),w:R(60,180),h:R(40,120)};walls.push(w);}
+ for(let k=0;k<L.hills;k++)hills.push({x:R(150,MW-150),y:R(120,MH/2),hp:150+i*30,max:150+i*30,r:34,sp:R(1,3)});
+ for(let k=0;k<L.ants;k++)spawnAnt(R(50,MW-50),R(50,MH/2+100),L,k);
+ if(L.boss)ants.push({x:MW/2,y:180,r:46,hp:1500,max:1500,spd:35,type:'queen',a:0,cd:1,leg:0});
+ total=ants.length+hills.length;show(null);}
+function spawnAnt(x,y,L,k){const ty=L.spit&&Math.random()<.25?'spit':L.sold&&Math.random()<.35?'sold':'work';const lv=LEVELS.indexOf(L);
+ const st={work:[14,9,30,8],sold:[45,12,40,15],spit:[25,10,30,6]}[ty];
+ ants.push({x,y,r:st[1],hp:st[0]*(1+lv*.12),max:st[0]*(1+lv*.12),spd:st[2]+R(0,25)+lv*4,dmg:st[3],type:ty,a:R(0,6.28),cd:R(1,3),leg:0});}
+function hitWall(x,y,r){if(x<r||y<r||x>MW-r||y>MH-r)return true;return walls.some(w=>x+r>w.x&&x-r<w.x+w.w&&y+r>w.y&&y-r<w.y+w.h);}
+function boom(x,y,c,n){for(let k=0;k<n;k++)parts.push({x,y,vx:R(-150,150),vy:R(-150,150),l:R(.3,.7),c});}
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=1);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+C.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});C.addEventListener('mousedown',()=>mouse.down=true);addEventListener('mouseup',()=>mouse.down=false);
+let jv={x:0,y:0},fv={x:0,y:0,on:false};
+function pad(el,o,isF){const h=e=>{e.preventDefault();const r=el.getBoundingClientRect(),t=e.targetTouches[0];if(!t){o.x=o.y=0;o.on=false;return}let dx=(t.clientX-r.left-60)/60,dy=(t.clientY-r.top-60)/60,m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}o.x=dx;o.y=dy;o.on=true;};
+ ['touchstart','touchmove','touchend','touchcancel'].forEach(ev=>el.addEventListener(ev,h,{passive:false}));}
+pad(joy,jv);pad(fire,fv);
+function update(dt){const L=LEVELS[cur];let mx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+jv.x,my=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+jv.y;
+ const m=Math.hypot(mx,my);if(m>.1){mx/=Math.max(1,m);my/=Math.max(1,m);P.a=Math.atan2(my,mx);const nx=P.x+mx*P.spd*dt,ny=P.y+my*P.spd*dt;if(!hitWall(nx,P.y,P.r))P.x=nx;if(!hitWall(P.x,ny,P.r))P.y=ny;}
+ let shoot=mouse.down;if(fv.on&&Math.hypot(fv.x,fv.y)>.2){P.ta=Math.atan2(fv.y,fv.x);shoot=true}else if(!isTouch)P.ta=Math.atan2(mouse.y+cam.y-P.y,mouse.x+cam.x-P.x);
+ if(keys[' '])shoot=true;P.cd-=dt;P.inv-=dt;
+ if(shoot&&P.cd<=0){P.cd=1/P.rate;const sp=P.shots>2?.5:.12;for(let k=0;k<P.shots;k++){const a=P.ta+(P.shots>1?(k/(P.shots-1)-.5)*sp:0);bul.push({x:P.x+Math.cos(a)*24,y:P.y+Math.sin(a)*24,vx:Math.cos(a)*520,vy:Math.sin(a)*520,l:1})}shake=3;}
+ for(const b of bul){b.x+=b.vx*dt;b.y+=b.vy*dt;b.l-=dt;if(hitWall(b.x,b.y,2)){b.l=0;boom(b.x,b.y,'#aa8',4)}
+  for(const a of ants)if(b.l>0&&D(a,b)<a.r+3){b.l=0;a.hp-=P.dmg;boom(b.x,b.y,'#6b1',5);if(a.hp<=0){kills++;boom(a.x,a.y,'#300',14)}}
+  for(const h of hills)if(b.l>0&&D(h,b)<h.r){b.l=0;h.hp-=P.dmg;boom(b.x,b.y,'#a75',6);if(h.hp<=0){kills++;boom(h.x,h.y,'#a75',40);shake=12}}}
+ bul=bul.filter(b=>b.l>0);ants=ants.filter(a=>a.hp>0);hills=hills.filter(h=>h.hp>0);
+ for(const h of hills){h.sp-=dt;if(h.sp<=0&&ants.length<60){h.sp=R(3,6)-cur*.2;spawnAnt(h.x,h.y,L);total++;}}
+ for(const a of ants){a.leg+=dt*10;const d=D(a,P),ta=Math.atan2(P.y-a.y,P.x-a.x);
+  if(d<500||a.type=='queen'){let da=ta-a.a;da=Math.atan2(Math.sin(da),Math.cos(da));a.a+=da*Math.min(1,dt*4)}else a.a+=R(-2,2)*dt;
+  const keep=a.type=='spit'&&d<220;if(!keep){const nx=a.x+Math.cos(a.a)*a.spd*dt,ny=a.y+Math.sin(a.a)*a.spd*dt;if(!hitWall(nx,ny,a.r)){a.x=nx;a.y=ny}else a.a+=R(1,3);}
+  a.cd-=dt;if(a.type=='spit'&&d<350&&a.cd<=0){a.cd=2;ebul.push({x:a.x,y:a.y,vx:Math.cos(ta)*220,vy:Math.sin(ta)*220,l:2.5,dmg:8,c:'#cf3'})}
+  if(a.type=='queen'&&a.cd<=0){a.cd=1.6;for(let k=0;k<10;k++){const q=k/10*6.28;ebul.push({x:a.x,y:a.y,vx:Math.cos(q)*180,vy:Math.sin(q)*180,l:3,dmg:12,c:'#f6a'})}if(ants.length<50)spawnAnt(a.x,a.y+50,L);}
+  if(d<a.r+P.r&&P.inv<=0&&a.type!='queen'){P.hp-=a.dmg;P.inv=.5;shake=8;}else if(a.type=='queen'&&d<a.r+P.r&&P.inv<=0){P.hp-=25;P.inv=.6;}}
+ for(const b of ebul){b.x+=b.vx*dt;b.y+=b.vy*dt;b.l-=dt;if(hitWall(b.x,b.y,2))b.l=0;if(D(b,P)<P.r){b.l=0;if(P.inv<=0){P.hp-=b.dmg;P.inv=.25;shake=6}}}
+ ebul=ebul.filter(b=>b.l>0);for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.92;p.vy*=.92;p.l-=dt}parts=parts.filter(p=>p.l>0);
+ cam.x=Math.max(0,Math.min(MW-W,P.x-W/2));cam.y=Math.max(0,Math.min(MH-H,P.y-H/2));if(MW<W)cam.x=(MW-W)/2;if(MH<H)cam.y=(MH-H)/2;
+ if(P.hp<=0)finish(false);else if(!ants.length&&!hills.length)finish(true);
+ hud.innerHTML=`${L.n} &nbsp; ❤️ ${Math.ceil(P.hp)}/${Math.round(P.max)} &nbsp; 🐜 ${ants.length} &nbsp; ⛰️ ${hills.length} &nbsp; <span class="coin">🪙 ${S.coins}</span>`;}
+function finish(win){playing=false;const L=LEVELS[cur];let msg;
+ if(win){const t=(performance.now()-tStart)/1000,hp=P.hp/P.max,st=1+(hp>.5)+(hp>.8&&t<90);const first=cur>=S.done;let rew=L.rew+(first?L.rew/2|0:0)+st*10;
+  S.coins+=rew;S.stars[cur]=Math.max(S.stars[cur]||0,st);if(first)S.done=Math.min(LEVELS.length,cur+1);save();
+  endt.textContent=cur==LEVELS.length-1?'👑 Colony Conquered!':'Area Captured!';msg=`${'⭐'.repeat(st)}<br>+🪙${rew} coins${first?' (first clear bonus!)':''}`;}
+ else{const rew=kills*2;S.coins+=rew;save();endt.textContent='Tank Destroyed!';msg=`Salvaged 🪙${rew} coins. Try upgrading in the Garage!`;}
+ endp.innerHTML=msg;nextb.style.display=win&&cur<LEVELS.length-1?'':'none';nextb.onclick=()=>startLevel(cur+1);show('end');}
+function ant(a){X.save();X.translate(a.x,a.y);X.rotate(a.a);const r=a.r,c=a.type=='queen'?'#5a0a0a':a.type=='sold'?'#7a1a0a':a.type=='spit'?'#3a4a0a':'#1a0d06';
+ X.strokeStyle=c;X.lineWidth=Math.max(1.5,r/6);for(let s=-1;s<=1;s+=2)for(let k=-1;k<=1;k++){const w=Math.sin(a.leg+k*2)*r*.3;X.beginPath();X.moveTo(k*r*.4,0);X.lineTo(k*r*.4+w,s*r*1.1);X.stroke();}
+ X.fillStyle=c;X.beginPath();X.ellipse(-r*.9,0,r*.7,r*.5,0,0,7);X.fill();X.beginPath();X.ellipse(0,0,r*.4,r*.3,0,0,7);X.fill();X.beginPath();X.ellipse(r*.65,0,r*.4,r*.38,0,0,7);X.fill();
+ if(a.type=='sold'){X.strokeStyle='#000';X.lineWidth=2;X.beginPath();X.moveTo(r,-3);X.lineTo(r*1.5,-6);X.moveTo(r,3);X.lineTo(r*1.5,6);X.stroke();}
+ if(a.type=='queen'){X.fillStyle='#ffd23f';X.fillRect(r*.4,-8,14,16);}X.restore();
+ if(a.hp<a.max){X.fillStyle='#000';X.fillRect(a.x-r,a.y-r-8,r*2,4);X.fillStyle='#e33';X.fillRect(a.x-r,a.y-r-8,r*2*a.hp/a.max,4);}}
+function draw(){const L=LEVELS[cur];X.fillStyle='#120a05';X.fillRect(0,0,W,H);X.save();X.translate(-cam.x+R(-shake,shake),-cam.y+R(-shake,shake));shake*=.85;
+ X.fillStyle=L.bg;X.fillRect(0,0,MW,MH);X.fillStyle='rgba(0,0,0,.08)';for(let i=0;i<120;i++){X.beginPath();X.arc((i*397)%MW,(i*211)%MH,8+(i%5)*4,0,7);X.fill()}
+ if(L.z=='surface'){X.strokeStyle='rgba(30,80,10,.5)';for(let i=0;i<300;i++){const x=(i*733)%MW,y=(i*577)%MH;X.beginPath();X.moveTo(x,y);X.lineTo(x+3,y-10);X.stroke()}}
+ X.fillStyle=L.z=='surface'?'#777':'#24150a';for(const w of walls){X.fillRect(w.x,w.y,w.w,w.h);X.strokeStyle='#000';X.strokeRect(w.x,w.y,w.w,w.h)}
+ for(const h of hills){X.fillStyle='#9a6a3a';X.beginPath();X.arc(h.x,h.y,h.r,0,7);X.fill();X.fillStyle='#000';X.beginPath();X.arc(h.x,h.y,10,0,7);X.fill();X.fillStyle='#e33';X.fillRect(h.x-30,h.y-h.r-10,60*h.hp/h.max,5);}
+ ants.forEach(ant);
+ X.save();X.translate(P.x,P.y);X.rotate(P.a);X.globalAlpha=P.inv>0&&(P.inv*20|0)%2?.5:1;X.fillStyle='#222';X.fillRect(-20,-17,40,8);X.fillRect(-20,9,40,8);X.fillStyle=P.col;X.fillRect(-16,-11,32,22);X.restore();
+ X.save();X.translate(P.x,P.y);X.rotate(P.ta);X.fillStyle='#333';X.fillRect(0,-3,26,6);if(P.shots==2){X.fillRect(0,-7,24,4);X.fillRect(0,3,24,4)}X.fillStyle=P.col;X.beginPath();X.arc(0,0,9,0,7);X.fill();X.strokeStyle='#000';X.stroke();X.restore();
+ X.fillStyle='#ffd23f';for(const b of bul){X.beginPath();X.arc(b.x,b.y,3.5,0,7);X.fill()}for(const b of ebul){X.fillStyle=b.c;X.beginPath();X.arc(b.x,b.y,5,0,7);X.fill()}
+ for(const p of parts){X.globalAlpha=Math.max(0,p.l*1.5);X.fillStyle=p.c;X.fillRect(p.x-2,p.y-2,4,4)}X.globalAlpha=1;X.restore();
+ if(L.z!='surface'){const g=X.createRadialGradient(P.x-cam.x,P.y-cam.y,120,P.x-cam.x,P.y-cam.y,Math.max(W,H)*.6);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.75)');X.fillStyle=g;X.fillRect(0,0,W,H)}}
+function loop(t){const dt=Math.min(.05,(t-lt)/1000);lt=t;if(playing){update(dt);if(playing||P)draw();}requestAnimationFrame(loop)}
+addEventListener('keydown',e=>{if(e.key=='Escape'&&playing)show('levels')});
+render();requestAnimationFrame(loop);
+</script></body></html>
