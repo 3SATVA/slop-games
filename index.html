@@ -37,7 +37,7 @@ button:disabled{background:#555;cursor:default}.grid{display:flex;flex-wrap:wrap
 <p class="coin" id="mcoin"></p><button onclick="show('levels')">Play</button><button onclick="show('shop')">Hangar</button><button onclick="show('quests')">Quests <span id="qbadge" style="display:none;background:#e33;border-radius:10px;padding:0 7px;margin-left:4px"></span></button>
 <p style="opacity:.7;max-width:420px;text-align:center">WASD/arrows to drive, mouse to aim, click to shoot. On touch: left stick drives, right pad aims &amp; fires. Destroy every ant and the ant hills to take the colony!</p></div>
 <div class="scr" id="quests"><h1>Quests</h1><p class="coin" id="qcoin"></p><p id="qtimer" style="margin:0;opacity:.8"></p><div class="grid" id="qgrid"></div><button onclick="show('menu')">Back</button></div>
-<div class="scr" id="levels"><h1>Levels</h1><div class="grid" id="lvgrid"></div><button onclick="show('menu')">Back</button></div>
+<div class="scr" id="levels"><h1>Levels</h1><div id="lvtabs"></div><div class="grid" id="lvgrid"></div><button onclick="show('menu')">Back</button></div>
 <div class="scr" id="shop"><h1>Hangar</h1><p class="coin" id="scoin"></p><div id="bay"><canvas id="prev" width="240" height="240"></canvas><div id="invp"><div id="invh">Your weapons <small>drag sideways onto a slot (or hold, or tap → tap slot)</small></div><div id="inv"></div></div></div><div id="hmsg"></div><div id="pinfo"></div><div class="car"><button id="la">&#9664;</button><div id="track"></div><button id="ra">&#9654;</button></div><h3 style="margin:4px">Weapon Shop</h3><div class="grid" id="wshop"></div><div id="shopgrid" style="display:none"></div><button onclick="show('menu')">Back</button></div>
 <div class="scr" id="end"><h1 id="endt"></h1><p id="endp"></p><button onclick="startLevel(cur)">Retry</button><button id="nextb">Next level</button><button onclick="show('levels')">Level select</button><button onclick="show('menu')">Menu</button><button onclick="show('shop')">Hangar</button></div>
 <div id="ghost"></div>
@@ -51,7 +51,17 @@ const LEVELS=[
 {n:'Nursery Chambers',z:'tunnels',bg:'#4d331c',ants:28,hills:3,boss:0,rew:130,sold:1,spit:1},
 {n:'Fungus Farms',z:'tunnels',bg:'#43301c',ants:34,hills:4,boss:0,rew:160,sold:1,spit:1},
 {n:'Royal Guard Hall',z:'deep',bg:'#3a2414',ants:40,hills:4,boss:0,rew:200,sold:1,spit:1},
-{n:"Queen's Chamber",z:'deep',bg:'#2e1a0e',ants:30,hills:2,boss:1,rew:400,sold:1,spit:1}];
+{n:"Queen's Chamber",z:'deep',bg:'#2e1a0e',ants:30,hills:2,boss:1,rew:400,sold:1,spit:1},
+{w:2,n:'Frozen Doorstep',z:'snow',bg:'#e9f0f7',ants:20,hills:2,boss:0,rew:300,snow:1},
+{w:2,n:'Icy Driveway',z:'snow',bg:'#e3edf6',ants:24,hills:2,boss:0,rew:340,snow:1,ice:1,scur:1},
+{w:2,n:'Whiteout Woods',z:'snow',bg:'#dfe8f2',ants:26,hills:3,boss:0,rew:380,snow:1,scur:1,fog:1},
+{w:2,n:'Drift Tunnels',z:'snow',bg:'#dae5ef',ants:28,hills:3,boss:0,rew:420,snow:1,plate:1,storm:1},
+{w:2,n:'Glacier Galleries',z:'snow',bg:'#d5e2ee',ants:30,hills:3,boss:0,rew:470,snow:1,plate:1,scur:1,fog:1,ice:1},
+{w:2,n:'Blizzard Ridge',z:'snow',bg:'#d0dfec',ants:32,hills:4,boss:0,rew:520,snow:1,plate:1,scur:1,storm:1,ice:1},
+{w:2,n:'Frozen Barracks',z:'snow',bg:'#cbdbe9',ants:36,hills:4,boss:0,rew:580,snow:1,plate:1,scur:1,fog:1,storm:1},
+{w:2,n:"Frost Queen's Throne",z:'snow',bg:'#c6d8e8',ants:24,hills:2,boss:2,rew:1000,snow:1,plate:1,scur:1,storm:1,ice:1}];
+const W2=8;let lvW=1,ices=[],trk=[],flakes=[],storm={t:0,ph:0};
+function stormOn(){return storm.ph==2;}
 const TANKS=[
 {id:'scout',n:'Green Scout',cost:0,col:'#4f7a28',spd:150,hp:100,slots:[['M',4,0],['L',-8,-10],['L',-8,10]]},
 {id:'heavy',n:'Tan Heavy',cost:250,col:'#b59a5a',spd:115,hp:240,slots:[['H',3,0],['L',-14,0]]},
@@ -88,9 +98,13 @@ const QPOOL=[
 {id:'clr3',n:'Campaigner',d:'Clear 3 levels',ev:'clear',f:x=>1,g:3,r:120},
 {id:'kL',n:'Light Work',d:'Defeat 50 ants with LIGHT weapons',ev:'kill',f:x=>x.t!='hill'&&x.sz=='L',g:50,r:130},
 {id:'kM',n:'Middle Ground',d:'Defeat 40 ants with MEDIUM weapons',ev:'kill',f:x=>x.t!='hill'&&x.sz=='M',g:40,r:140},
+{id:'plate20',w2:1,n:'Can Opener',d:'Defeat 20 plated ants',ev:'kill',f:x=>x.t=='plate',g:20,r:300},
+{id:'fqueen',w2:1,n:'Ice Breaker',d:'Defeat the Frost Queen',ev:'kill',f:x=>x.t=='fqueen',g:1,r:700},
+{id:'snow30',w2:1,n:'Snow Day',d:'Defeat 30 snow ants',ev:'kill',f:x=>x.t=='snow',g:30,r:260},
+{id:'w2clr',w2:1,n:'Polar Push',d:'Clear 3 World 2 levels',ev:'clear',f:x=>x.w==2,g:3,r:300},
 {id:'kH',n:'Heavy Hitter',d:'Defeat 40 ants with HEAVY weapons',ev:'kill',f:x=>x.t!='hill'&&x.sz=='H',g:40,r:170}];
 const QP=6*3600e3,qnow=()=>Date.now();
-function qCheck(){const per=Math.floor(qnow()/QP);if(!S.q||S.q.per!=per){const pool=[...QPOOL].sort(()=>Math.random()-.5).slice(0,4);S.q={per,l:pool.map(q=>({id:q.id,p:0,c:0}))};save();}}
+function qCheck(){const per=Math.floor(qnow()/QP);if(!S.q||S.q.per!=per){const pool=QPOOL.filter(q=>!q.w2||S.done>=8).sort(()=>Math.random()-.5).slice(0,4);S.q={per,l:pool.map(q=>({id:q.id,p:0,c:0}))};save();}}
 function qEv(ev,x){qCheck();for(const q of S.q.l){const d=QPOOL.find(z=>z.id==q.id);if(!d||d.ev!=ev||q.p>=d.g||!d.f(x))continue;q.p++;if(q.p>=d.g){toast='✅ Quest complete: '+d.n+' (claim 🪙'+d.r+' in Quests)';toastT=4;}}save();}
 function qClaim(id){const q=S.q.l.find(q=>q.id==id),d=QPOOL.find(z=>z.id==id);if(q&&!q.c&&q.p>=d.g){q.c=1;S.coins+=d.r;save();render();}}
 function qRender(){qCheck();const n=S.q.l.filter(q=>!q.c&&q.p>=QPOOL.find(z=>z.id==q.id).g).length;qbadge.style.display=n?'':'none';qbadge.textContent=n;qcoin.textContent='🪙 '+S.coins+' coins';
@@ -102,11 +116,13 @@ function show(id){document.querySelectorAll('.scr').forEach(e=>e.classList.remov
  playing=!id;document.getElementById('hud').style.display=id?'none':'block';
  const t=isTouch&&!id?'block':'none';joy.style.display=fire.style.display=t;render();}
 function render(){qRender();mcoin.textContent=scoin.textContent='🪙 '+S.coins+' coins';
- lvgrid.innerHTML=LEVELS.map((l,i)=>`<div class="card"><b>${i+1}. ${l.n}</b><br><small>${l.z.toUpperCase()}</small><br>${'⭐'.repeat(S.stars[i]||0)}<br>Reward 🪙${l.rew}<br><button ${i>S.done?'disabled':''} onclick="startLevel(${i})">${i>S.done?'🔒 Locked':'Go'}</button></div>`).join('');
+ lvtabs.innerHTML=[1,2].map(w=>`<button style="margin:0 4px;${lvW==w?'background:#ffd23f;color:#000':''}" onclick="lvW=${w};render()">${w==1?'🐜 World 1: Colony':(S.done>=W2?'❄️':'🔒')+' World 2: Snow'}</button>`).join('');
+ lvgrid.innerHTML=lvW==2&&S.done<W2?'<div class="card" style="width:280px"><h2>🔒 World 2</h2>Defeat the Queen to unlock</div>':LEVELS.map((l,i)=>[l,i]).filter(([l])=>(l.w||1)==lvW).map(([l,i])=>`<div class="card"><b>${l.w?'2-'+(i-W2+1):'1-'+(i+1)}. ${l.n}</b><br><small>${l.z.toUpperCase()}</small><br>${'⭐'.repeat(S.stars[i]||0)}<br>Reward 🪙${l.rew}<br><button ${i>S.done?'disabled':''} onclick="startLevel(${i})">${i>S.done?'🔒 Locked':'Go'}</button></div>`).join('');
  renderCar();renderInv();
  wshop.innerHTML=Object.entries(WEAPONS).filter(([k,w])=>w.cost>0).map(([k,w])=>`<div class="card"><span class="sz" style="background:${SC[w.s]}">${w.s}</span> <b>${w.n}</b><br><small>${w.d}</small><br>Dmg ${w.dmg}${w.pel?'×'+w.pel:w.salvo?'×'+w.salvo:''} · ${w.rate}/s<br>Owned: ${S.items.filter(i=>i.w==k).length}<br><button ${S.coins<w.cost?'disabled':''} onclick="buyW('${k}')">Buy 🪙${w.cost}</button></div>`).join('');
  if(0)shopgrid.innerHTML=''
  +UPG.map(u=>{const lv=S.up[u.k],c=60+lv*60;return `<div class="card"><b>${u.n} Lv ${lv}/5</b><br>${u.d}<br>${lv>=5?'<button disabled>MAX</button>':`<button ${S.coins<c?'disabled':''} onclick="buyU('${u.k}',${c})">Upgrade 🪙${c}</button>`}</div>`}).join('');}
+lvW=S.done>=W2?2:1;
 let sel=Math.max(0,TANKS.findIndex(t=>t.id==S.tank));
 function drawHull(cx,col,look){cx.fillStyle='#222';cx.fillRect(-20,-17,40,8);cx.fillRect(-20,9,40,8);cx.fillStyle='#444';for(let i=-18;i<20;i+=6){cx.fillRect(i,-17,2,8);cx.fillRect(i,9,2,8)}cx.fillStyle=col;cx.fillRect(-16,-11,32,22);cx.strokeStyle='rgba(0,0,0,.4)';cx.lineWidth=1;cx.strokeRect(-16,-11,32,22);
  if(look=='dart'){cx.fillStyle='#111';for(const x of[-12,-4,4])cx.beginPath(),cx.moveTo(x,-11),cx.lineTo(x+5,0),cx.lineTo(x,11),cx.lineTo(x+3,11),cx.lineTo(x+8,0),cx.lineTo(x+3,-11),cx.fill();cx.fillStyle='#e0c020';cx.beginPath();cx.moveTo(16,-11);cx.lineTo(22,0);cx.lineTo(16,11);cx.fill();}
@@ -172,16 +188,19 @@ function startLevel(i){let t=TANKS.find(t=>t.id==S.tank);const u=S.up;
  cur=i;const L=LEVELS[i];
  P={x:MW/2,y:MH-100,a:-Math.PI/2,ta:0,r:18,spd:t.spd,max:t.hp,rm:1,dm:1,col:t.col,look:t.look,inv:0,weps:t.slots.map((sl,k)=>LO[k]!=null&&itm(LO[k])?{w:itm(LO[k]).w,x:sl[1],y:sl[2],cd:R(0,.2),a:-Math.PI/2}:null).filter(Boolean)};beams=[];P.hp=P.max;
  ants=[];hills=[];bul=[];ebul=[];parts=[];walls=[];reach=null;kills=0;tStart=performance.now();
- if(L.z!='surface')for(let k=0;k<10+i*2;k++){const w={x:R(100,MW-200),y:R(100,MH-350),w:R(60,180),h:R(40,120)};if(w.y+w.h<MH-200||Math.abs(w.x+w.w/2-MW/2)>200)walls.push(w);}
+ if(L.z!='surface')for(let k=0;k<(L.z=='snow'?8+(i-W2)*2:10+i*2);k++){const w={x:R(100,MW-200),y:R(100,MH-350),w:R(60,180),h:R(40,120)};if(w.y+w.h<MH-200||Math.abs(w.x+w.w/2-MW/2)>200)walls.push(w);}
  buildReach();
  for(let k=0;k<L.hills;k++)hills.push({...freeSpot(40,150,120,MW-150,MH/2),hp:150+i*30,max:150+i*30,r:34,sp:R(1,3)});
  for(let k=0;k<L.ants;k++)spawnAnt(R(50,MW-50),R(50,MH/2+100),L,k);
- if(L.boss)ants.push({...nearSpot(MW/2,180,46),r:46,hp:1500,max:1500,spd:35,type:'queen',a:0,cd:1,leg:0});
+ if(L.boss==1)ants.push({...nearSpot(MW/2,180,46),r:46,hp:1500,max:1500,spd:35,type:'queen',q:1,a:0,cd:1,leg:0});
+ if(L.boss==2)ants.push({...nearSpot(MW/2,180,52),r:52,hp:3200,max:3200,spd:40,type:'fqueen',q:1,a:0,cd:2,ph:0,leg:0});
+ ices=[];if(L.ice)for(let k=0;k<7;k++){const c={...freeSpot(60,100,100,MW-100,MH-260),r:R(70,130)};ices.push(c);}
+ trk=[];storm={t:R(8,14),ph:0};P.vx=P.vy=0;P.frz=0;
  total=ants.length+hills.length;show(null);}
-function spawnAnt(x,y,L,k){const ty=L.spit&&Math.random()<.125?'spit':L.sold&&Math.random()<.35?'sold':'work';const lv=LEVELS.indexOf(L);
- const st={work:[14,9,30,8],sold:[45,12,40,15],spit:[25,10,30,6]}[ty];({x,y}=nearSpot(x,y,st[1]));
- ants.push({x,y,r:st[1],hp:st[0]*(1+lv*.12),max:st[0]*(1+lv*.12),spd:st[2]+R(0,25)+lv*4,dmg:st[3],type:ty,a:R(0,6.28),cd:R(1,3),leg:0});}
-function hurt(e,d,sz){if(e.dead)return;e.hp-=d;if(e.hp<=0){e.dead=1;kills++;qEv('kill',{t:e.type||'hill',sz});if(e.type){boom(e.x,e.y,'#300',14)}else{boom(e.x,e.y,'#a75',40);shake=12}}}
+function spawnAnt(x,y,L,k){const rr=Math.random();const ty=L.z=='snow'?(L.plate&&rr<.22?'plate':L.scur&&rr<.42?'scur':rr<.75?'snow':'work'):L.spit&&Math.random()<.125?'spit':L.sold&&Math.random()<.35?'sold':'work';const lv=LEVELS.indexOf(L);
+ const st={work:[14,9,30,8],sold:[45,12,40,15],spit:[25,10,30,6],snow:[30,10,36,6],plate:[120,13,28,14],scur:[10,7,78,5]}[ty];({x,y}=nearSpot(x,y,st[1]));
+ ants.push({x,y,r:st[1],hp:st[0]*(lv>=W2?1.5+(lv-W2)*.1:1+lv*.12),max:st[0]*(lv>=W2?1.5+(lv-W2)*.1:1+lv*.12),spd:st[2]+R(0,25)+lv*4,dmg:st[3],type:ty,a:R(0,6.28),cd:R(1,3),leg:0});}
+function hurt(e,d,sz){if(e.dead)return;if(e.type=='plate')d*=({L:.3,M:.6,H:1})[sz]||1;e.hp-=d;if(e.hp<=0){e.dead=1;kills++;qEv('kill',{t:e.type||'hill',sz});if(e.type){boom(e.x,e.y,'#300',14)}else{boom(e.x,e.y,'#a75',40);shake=12}}}
 function explode(x,y,r,d,sz){for(const e of [...ants,...hills])if(Math.hypot(e.x-x,e.y-y)<r+e.r)hurt(e,d,sz);boom(x,y,'#f93',26);boom(x,y,'#555',12);shake=Math.max(shake,6);}
 function fireW(m,ax,ay){const w=WEAPONS[m.w],d=w.dmg*P.dm,a=m.a,x=m.wx+Math.cos(a)*14,y=m.wy+Math.sin(a)*14;
  if(w.rail){let ex=x,ey=y;for(let k=0;k<w.range;k+=6){ex=x+Math.cos(a)*k;ey=y+Math.sin(a)*k;if(hitWall(ex,ey,1))break;}
@@ -199,11 +218,16 @@ function pad(el,o,isF){const h=e=>{e.preventDefault();const r=el.getBoundingClie
  ['touchstart','touchmove','touchend','touchcancel'].forEach(ev=>el.addEventListener(ev,h,{passive:false}));}
 pad(joy,jv);pad(fire,fv);
 function update(dt){const L=LEVELS[cur];let mx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+jv.x,my=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+jv.y;
- const m=Math.hypot(mx,my);if(m>.1){mx/=Math.max(1,m);my/=Math.max(1,m);P.a=Math.atan2(my,mx);const nx=P.x+mx*P.spd*dt,ny=P.y+my*P.spd*dt;if(!hitWall(nx,P.y,P.r))P.x=nx;if(!hitWall(P.x,ny,P.r))P.y=ny;}
+ if(L.storm){storm.t-=dt;if(storm.t<=0){storm.ph=(storm.ph+1)%3;storm.t=[R(10,15),3,7][storm.ph];if(storm.ph==1){toast='⚠ Snowstorm incoming!';toastT=3;}}}
+ if(P.frz>0){P.frz-=dt;mx=my=0;}
+ const m=Math.hypot(mx,my);if(m>.1){mx/=Math.max(1,m);my/=Math.max(1,m);P.a=Math.atan2(my,mx);}else mx=my=0;
+ const sp=P.spd*(stormOn()?.5:1),onIce=ices.some(c=>D(c,P)<c.r),kk=onIce?Math.min(1,dt*.8):1;P.vx+=(mx*sp-P.vx)*kk;P.vy+=(my*sp-P.vy)*kk;P.onIce=onIce;
+ {const nx=P.x+P.vx*dt,ny=P.y+P.vy*dt;if(!hitWall(nx,P.y,P.r))P.x=nx;else P.vx=0;if(!hitWall(P.x,ny,P.r))P.y=ny;else P.vy=0;}
+ if(L.z=='snow'&&Math.hypot(P.vx,P.vy)>20&&(!trk.length||D(trk[trk.length-1],P)>8)){trk.push({x:P.x,y:P.y,a:P.a});if(trk.length>400)trk.shift();}
 
  let shoot=mouse.down,ax,ay;if(fv.on&&Math.hypot(fv.x,fv.y)>.2){P.ta=Math.atan2(fv.y,fv.x);shoot=true}
  if(isTouch||fv.on){ax=P.x+Math.cos(P.ta)*300;ay=P.y+Math.sin(P.ta)*300}else{ax=mouse.x+cam.x;ay=mouse.y+cam.y;P.ta=Math.atan2(ay-P.y,ax-P.x)}
- if(keys[' '])shoot=true;P.inv-=dt;
+ if(keys[' '])shoot=true;if(P.frz>0)shoot=false;P.inv-=dt;
  for(const m of P.weps){const c=Math.cos(P.a),s=Math.sin(P.a),wx=P.x+m.x*c-m.y*s,wy=P.y+m.x*s+m.y*c;m.wx=wx;m.wy=wy;m.a=Math.atan2(ay-wy,ax-wx);m.cd-=dt;const ww=WEAPONS[m.w];if(ww.spin)m.sp=shoot?Math.min(1,(m.sp||0)+dt):Math.max(0,(m.sp||0)-dt*.7);if(shoot&&m.cd<=0){m.cd=1/(ww.rate*P.rm*(ww.spin?.12+.88*m.sp:1));fireW(m,ax,ay);}}
  for(const b of bul){if(b.mortar){b.t+=dt;b.x=b.sx+(b.tx-b.sx)*b.t/b.T;b.y=b.sy+(b.ty-b.sy)*b.t/b.T;if(b.t>=b.T){b.l=0;explode(b.tx,b.ty,b.splash,b.dmg,b.sz)}continue;}
   b.x+=b.vx*dt;b.y+=b.vy*dt;b.l-=dt;if(b.rkt)parts.push({x:b.x,y:b.y,vx:R(-20,20),vy:R(-20,20),l:.25,c:'#bbb'});
@@ -211,53 +235,66 @@ function update(dt){const L=LEVELS[cur];let mx=(keys.d||keys.arrowright?1:0)-(ke
   for(const e of [...ants,...hills])if(b.l>0&&!e.dead&&D(e,b)<e.r+b.r){b.l=0;if(b.splash)explode(b.x,b.y,b.splash,b.dmg,b.sz);else{hurt(e,b.dmg,b.sz);boom(b.x,b.y,e.max>140&&!e.type?'#a75':'#6b1',5)}}}
  for(const bm of beams)bm.l-=dt;beams=beams.filter(b=>b.l>0);
  bul=bul.filter(b=>b.l>0);ants=ants.filter(a=>!a.dead&&a.hp>0);hills=hills.filter(h=>!h.dead&&h.hp>0);
- for(const h of hills){h.sp-=dt;if(h.sp<=0&&ants.length<60){h.sp=R(3,6)-cur*.2;spawnAnt(h.x,h.y,L);total++;}}
+ for(const h of hills){h.sp-=dt;if(h.sp<=0&&ants.length<60){h.sp=Math.max(1.8,R(3,6)-Math.min(cur,7)*.2);spawnAnt(h.x,h.y,L);total++;}}
  for(const a of ants){a.leg+=dt*10;const d=D(a,P),ta=Math.atan2(P.y-a.y,P.x-a.x);
-  if(d<500||a.type=='queen'){let da=ta-a.a;da=Math.atan2(Math.sin(da),Math.cos(da));a.a+=da*Math.min(1,dt*4)}else a.a+=R(-2,2)*dt;
+  if(d<500||a.q){let da=ta-a.a;da=Math.atan2(Math.sin(da),Math.cos(da));a.a+=da*Math.min(1,dt*4)}else a.a+=R(-2,2)*dt;
   const keep=a.type=='spit'&&d<220;if(!keep){const nx=a.x+Math.cos(a.a)*a.spd*dt,ny=a.y+Math.sin(a.a)*a.spd*dt;if(!hitWall(nx,ny,a.r)){a.x=nx;a.y=ny}else a.a+=R(1,3);}
   if(hitWall(a.x,a.y,a.r)){const f=nearSpot(a.x,a.y,a.r);a.x=f.x;a.y=f.y;}
-  a.cd-=dt;if(a.type=='spit'&&d<350&&a.cd<=0){a.cd=2;ebul.push({x:a.x,y:a.y,vx:Math.cos(ta)*220,vy:Math.sin(ta)*220,l:2.5,dmg:8,c:'#cf3'})}
+  a.cd-=dt;if(a.type=='snow'&&d<320&&d>60&&a.cd<=0){a.cd=R(2.5,4);ebul.push({x:a.x,y:a.y,vx:Math.cos(ta)*200,vy:Math.sin(ta)*200,l:2,dmg:4,c:'#fff',frz:1,r:6})}
+  if(a.type=='fqueen'&&a.cd<=0){a.ph++;a.cd=a.hp<a.max/2?1.3:1.8;if(a.ph%3==0){for(let k=0;k<14;k++){const q=k/14*6.28;ebul.push({x:a.x,y:a.y,vx:Math.cos(q)*170,vy:Math.sin(q)*170,l:3.2,dmg:10,c:'#9df',frz:1})}}else if(a.ph%3==1){for(let k=-2;k<=2;k++){const q=ta+k*.16;ebul.push({x:a.x,y:a.y,vx:Math.cos(q)*290,vy:Math.sin(q)*290,l:2.5,dmg:12,c:'#cff'})}}else{if(ants.length<45){spawnAnt(a.x-60,a.y+50,L);spawnAnt(a.x+60,a.y+50,L);}if(ices.length<14)ices.push({x:P.x,y:P.y,r:70});toast='❄ The Frost Queen freezes the ground!';toastT=1.5;}}
+  if(a.type=='spit'&&d<350&&a.cd<=0){a.cd=2;ebul.push({x:a.x,y:a.y,vx:Math.cos(ta)*220,vy:Math.sin(ta)*220,l:2.5,dmg:8,c:'#cf3'})}
   if(a.type=='queen'&&a.cd<=0){a.cd=1.6;for(let k=0;k<10;k++){const q=k/10*6.28;ebul.push({x:a.x,y:a.y,vx:Math.cos(q)*180,vy:Math.sin(q)*180,l:3,dmg:12,c:'#f6a'})}if(ants.length<50)spawnAnt(a.x,a.y+50,L);}
-  if(d<a.r+P.r&&P.inv<=0&&a.type!='queen'){P.hp-=a.dmg;P.inv=.5;shake=8;}else if(a.type=='queen'&&d<a.r+P.r&&P.inv<=0){P.hp-=25;P.inv=.6;}}
- for(const b of ebul){b.x+=b.vx*dt;b.y+=b.vy*dt;b.l-=dt;if(hitWall(b.x,b.y,2))b.l=0;if(D(b,P)<P.r){b.l=0;if(P.inv<=0){P.hp-=b.dmg;P.inv=.25;shake=6}}}
+  if(d<a.r+P.r&&P.inv<=0&&!a.q){P.hp-=a.dmg;P.inv=.5;shake=8;if(a.type=='snow')P.frz=1;}else if(a.q&&d<a.r+P.r&&P.inv<=0){P.hp-=25;P.inv=.6;}}
+ for(const b of ebul){b.x+=b.vx*dt;b.y+=b.vy*dt;b.l-=dt;if(hitWall(b.x,b.y,2))b.l=0;if(D(b,P)<P.r){b.l=0;if(P.inv<=0){P.hp-=b.dmg;P.inv=.25;shake=6;if(b.frz)P.frz=Math.max(P.frz,.8)}}}
  ebul=ebul.filter(b=>b.l>0);for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.92;p.vy*=.92;p.l-=dt}parts=parts.filter(p=>p.l>0);
  cam.x=Math.max(0,Math.min(MW-W,P.x-W/2));cam.y=Math.max(0,Math.min(MH-H,P.y-H/2));if(MW<W)cam.x=(MW-W)/2;if(MH<H)cam.y=(MH-H)/2;
  if(P.hp<=0)finish(false);else if(!ants.length&&!hills.length)finish(true);
  if(toastT>0)toastT-=dt;
- hud.innerHTML=(toastT>0?`<div style="color:#fc3">${toast}</div>`:'')+`${L.n} &nbsp; ❤️ ${Math.ceil(P.hp)}/${Math.round(P.max)} &nbsp; 🐜 ${ants.length} &nbsp; ⛰️ ${hills.length} &nbsp; <span class="coin">🪙 ${S.coins}</span>`;}
+ hud.innerHTML=(stormOn()?'<div style="color:#9cf">🌨 SNOWSTORM: speed halved</div>':'')+(P.frz>0?'<div style="color:#9df">❄ FROZEN!</div>':'')+(toastT>0?`<div style="color:#fc3">${toast}</div>`:'')+`${L.n} &nbsp; ❤️ ${Math.ceil(P.hp)}/${Math.round(P.max)} &nbsp; 🐜 ${ants.length} &nbsp; ⛰️ ${hills.length} &nbsp; <span class="coin">🪙 ${S.coins}</span>`;}
 function finish(win){playing=false;const L=LEVELS[cur];let msg;
  if(win){const t=(performance.now()-tStart)/1000,hp=P.hp/P.max,st=1+(hp>.5)+(hp>.8&&t<90);const first=cur>=S.done;let rew=L.rew+(first?L.rew/2|0:0)+st*10;
-  S.coins+=rew;S.stars[cur]=Math.max(S.stars[cur]||0,st);if(first)S.done=Math.min(LEVELS.length,cur+1);qEv('clear',{st});save();
-  endt.textContent=cur==LEVELS.length-1?'👑 Colony Conquered!':'Area Captured!';msg=`${'⭐'.repeat(st)}<br>+🪙${rew} coins${first?' (first clear bonus!)':''}`;}
+  S.coins+=rew;S.stars[cur]=Math.max(S.stars[cur]||0,st);if(first)S.done=Math.min(LEVELS.length,cur+1);qEv('clear',{st,w:LEVELS[cur].w||1});save();
+  endt.textContent=cur==LEVELS.length-1?'❄️👑 Frost Queen Defeated!':cur==W2-1?'👑 Colony Conquered! World 2 unlocked!':'Area Captured!';if(cur>=W2)lvW=2;msg=`${'⭐'.repeat(st)}<br>+🪙${rew} coins${first?' (first clear bonus!)':''}`;}
  else{const rew=kills*2;S.coins+=rew;save();endt.textContent='Tank Destroyed!';msg=`Salvaged 🪙${rew} coins. Try new weapons in the Hangar!`;}
  endp.innerHTML=msg;nextb.style.display=win&&cur<LEVELS.length-1?'':'none';nextb.onclick=()=>startLevel(cur+1);show('end');}
-function ant(a){X.save();X.translate(a.x,a.y);X.rotate(a.a);const r=a.r,c=a.type=='queen'?'#5a0a0a':a.type=='sold'?'#7a1a0a':a.type=='spit'?'#3a4a0a':'#1a0d06';
+function ant(a){X.save();X.translate(a.x,a.y);X.rotate(a.a);const r=a.r,c=a.type=='fqueen'?'#3b7fb0':a.type=='snow'?'#8fb4d6':a.type=='plate'?'#3a3f47':a.type=='scur'?'#5a6f8a':a.type=='queen'?'#5a0a0a':a.type=='sold'?'#7a1a0a':a.type=='spit'?'#3a4a0a':'#1a0d06';
  X.strokeStyle=c;X.lineWidth=Math.max(1.5,r/6);for(let s=-1;s<=1;s+=2)for(let k=-1;k<=1;k++){const w=Math.sin(a.leg+k*2)*r*.3;X.beginPath();X.moveTo(k*r*.4,0);X.lineTo(k*r*.4+w,s*r*1.1);X.stroke();}
  X.fillStyle=c;X.beginPath();X.ellipse(-r*.9,0,r*.7,r*.5,0,0,7);X.fill();X.beginPath();X.ellipse(0,0,r*.4,r*.3,0,0,7);X.fill();X.beginPath();X.ellipse(r*.65,0,r*.4,r*.38,0,0,7);X.fill();
  if(a.type=='sold'){X.strokeStyle='#000';X.lineWidth=2;X.beginPath();X.moveTo(r,-3);X.lineTo(r*1.5,-6);X.moveTo(r,3);X.lineTo(r*1.5,6);X.stroke();}
- if(a.type=='queen'){X.fillStyle='#ffd23f';X.fillRect(r*.4,-8,14,16);}X.restore();
+ if(a.type=='queen'){X.fillStyle='#ffd23f';X.fillRect(r*.4,-8,14,16);}
+ if(a.type=='fqueen'){X.fillStyle='#dff6ff';for(let k=-1;k<=1;k++){X.beginPath();X.moveTo(r*.5,k*10-5);X.lineTo(r*.5+20,k*10);X.lineTo(r*.5,k*10+5);X.fill();}}
+ if(a.type=='snow'){X.fillStyle='#fff';X.beginPath();X.arc(-r*.9,0,r*.35,0,7);X.fill();}
+ if(a.type=='plate'){const n=Math.ceil(4*a.hp/a.max);X.fillStyle='#9aa4b0';X.strokeStyle='#222';X.lineWidth=1;for(let k=0;k<n;k++){X.fillRect(-r*1.4+k*r*.42,-r*.55,r*.38,r*1.1);X.strokeRect(-r*1.4+k*r*.42,-r*.55,r*.38,r*1.1);}}
+ X.restore();
  if(a.hp<a.max){X.fillStyle='#000';X.fillRect(a.x-r,a.y-r-8,r*2,4);X.fillStyle='#e33';X.fillRect(a.x-r,a.y-r-8,r*2*a.hp/a.max,4);}}
+function envFX(L){const px=P.x-cam.x,py=P.y-cam.y;
+ if(L.fog){const g=X.createRadialGradient(px,py,150,px,py,260);g.addColorStop(0,'rgba(200,215,230,0)');g.addColorStop(1,'rgba(205,218,232,.985)');X.fillStyle=g;X.fillRect(0,0,W,H);}
+ if(L.z=='snow'){const st=stormOn();if(flakes.length<160)for(let k=0;k<160;k++)flakes.push({x:R(0,W),y:R(0,H),s:R(1,3)});const n=st?160:60;X.fillStyle='#fff';
+  for(let k=0;k<n;k++){const f=flakes[k];f.y+=(st?6:1.2)*f.s;f.x+=st?8*f.s:Math.sin(f.y/40)*.5;if(f.y>H)f.y=-5;if(f.x>W)f.x=0;if(st)X.fillRect(f.x,f.y,6*f.s,1.5);else{X.beginPath();X.arc(f.x,f.y,f.s,0,7);X.fill();}}
+  if(st){X.fillStyle='rgba(235,242,250,.35)';X.fillRect(0,0,W,H);}if(storm.ph==1){X.fillStyle='rgba(255,80,80,'+(.15+.1*Math.sin(performance.now()/120))+')';X.fillRect(0,0,W,8);}}
+ if(P.frz>0){X.fillStyle='rgba(120,190,255,'+Math.min(.45,P.frz*.5)+')';X.fillRect(0,0,W,H);X.strokeStyle='#dff';X.lineWidth=3;X.beginPath();X.arc(px,py,26,0,7);X.stroke();}}
 let arrowLog=[];
 function arrows(){arrowLog=[];const T=[...ants,...hills];if(T.length>5)return;const m=34,cx=W/2,cy=H/2;
  for(const e of T){const sx=e.x-cam.x,sy=e.y-cam.y;if(sx>-e.r&&sx<W+e.r&&sy>-e.r&&sy<H+e.r)continue;
   const a=Math.atan2(sy-cy,sx-cx),c=Math.cos(a),s=Math.sin(a),k=Math.min((W/2-m)/Math.abs(c||1e-9),(H/2-m)/Math.abs(s||1e-9)),x=cx+c*k,y=cy+s*k;
-  const col=e.type=='queen'?'#ffd23f':!e.type?'#c8894a':e.type=='sold'?'#ff5b3b':e.type=='spit'?'#b6f03c':'#ff8a8a';arrowLog.push({a,x,y});
+  const col=e.type=='fqueen'?'#7fe0ff':e.type=='snow'?'#bfe4ff':e.type=='plate'?'#c0c8d0':e.type=='scur'?'#8fa8c8':e.type=='queen'?'#ffd23f':!e.type?'#c8894a':e.type=='sold'?'#ff5b3b':e.type=='spit'?'#b6f03c':'#ff8a8a';arrowLog.push({a,x,y});
   X.save();X.translate(x,y);X.rotate(a);X.globalAlpha=.6+.3*Math.sin(performance.now()/200);X.fillStyle=col;X.strokeStyle='#000';X.lineWidth=2;
   X.beginPath();X.moveTo(16,0);X.lineTo(-10,-11);X.lineTo(-5,0);X.lineTo(-10,11);X.closePath();X.fill();X.stroke();X.restore();
-  X.globalAlpha=1;X.font='bold 12px system-ui';X.textAlign='center';X.textBaseline='middle';X.lineWidth=3;X.strokeStyle='#000';const tx=x-c*24,ty=y-s*24,t=(!e.type?'⛰ ':e.type=='queen'?'👑 ':'')+Math.round(D(e,P)/10)+'m';
+  X.globalAlpha=1;X.font='bold 12px system-ui';X.textAlign='center';X.textBaseline='middle';X.lineWidth=3;X.strokeStyle='#000';const tx=x-c*24,ty=y-s*24,t=(!e.type?'⛰ ':e.q?'👑 ':'')+Math.round(D(e,P)/10)+'m';
   X.strokeText(t,tx,ty);X.fillStyle=col;X.fillText(t,tx,ty);}}
 function draw(){const L=LEVELS[cur];X.fillStyle='#120a05';X.fillRect(0,0,W,H);X.save();X.translate(-cam.x+R(-shake,shake),-cam.y+R(-shake,shake));shake*=.85;
  X.fillStyle=L.bg;X.fillRect(0,0,MW,MH);X.fillStyle='rgba(0,0,0,.08)';for(let i=0;i<120;i++){X.beginPath();X.arc((i*397)%MW,(i*211)%MH,8+(i%5)*4,0,7);X.fill()}
  if(L.z=='surface'){X.strokeStyle='rgba(30,80,10,.5)';for(let i=0;i<300;i++){const x=(i*733)%MW,y=(i*577)%MH;X.beginPath();X.moveTo(x,y);X.lineTo(x+3,y-10);X.stroke()}}
- X.fillStyle=L.z=='surface'?'#777':'#24150a';for(const w of walls){X.fillRect(w.x,w.y,w.w,w.h);X.strokeStyle='#000';X.strokeRect(w.x,w.y,w.w,w.h)}
- for(const h of hills){X.fillStyle='#9a6a3a';X.beginPath();X.arc(h.x,h.y,h.r,0,7);X.fill();X.fillStyle='#000';X.beginPath();X.arc(h.x,h.y,10,0,7);X.fill();X.fillStyle='#e33';X.fillRect(h.x-30,h.y-h.r-10,60*h.hp/h.max,5);}
+ if(L.z=='snow'){X.fillStyle='rgba(150,190,230,.55)';for(const c of ices){X.beginPath();X.arc(c.x,c.y,c.r,0,7);X.fill();}X.fillStyle='rgba(90,100,120,.18)';for(const t of trk){X.save();X.translate(t.x,t.y);X.rotate(t.a);X.fillRect(-3,-16,6,6);X.fillRect(-3,10,6,6);X.restore();}}
+ X.fillStyle=L.z=='surface'?'#777':L.z=='snow'?'#b7d0e6':'#24150a';for(const w of walls){X.fillRect(w.x,w.y,w.w,w.h);X.strokeStyle=L.z=='snow'?'#6e93b8':'#000';X.strokeRect(w.x,w.y,w.w,w.h)}
+ for(const h of hills){X.fillStyle=L.z=='snow'?'#a9c6de':'#9a6a3a';X.beginPath();X.arc(h.x,h.y,h.r,0,7);X.fill();X.fillStyle='#000';X.beginPath();X.arc(h.x,h.y,10,0,7);X.fill();X.fillStyle='#e33';X.fillRect(h.x-30,h.y-h.r-10,60*h.hp/h.max,5);}
  ants.forEach(ant);
  X.save();X.translate(P.x,P.y);X.rotate(P.a);X.globalAlpha=P.inv>0&&(P.inv*20|0)%2?.5:1;drawHull(X,P.col,P.look);X.restore();for(const m of P.weps)if(m.wx!=null){drawWeapon.sp=m.sp||0;drawWeapon(X,m.wx,m.wy,m.w,m.a,1);drawWeapon.sp=0;}
  for(const b of bul){X.fillStyle=b.col;if(b.mortar){const h=Math.sin(Math.PI*b.t/b.T);X.strokeStyle='rgba(255,80,80,.6)';X.beginPath();X.arc(b.tx,b.ty,b.splash*.5,0,7);X.stroke();X.fillStyle='rgba(0,0,0,.3)';X.beginPath();X.arc(b.x,b.y,5,0,7);X.fill();X.fillStyle=b.col;X.beginPath();X.arc(b.x,b.y-h*60,6+h*5,0,7);X.fill();}
   else if(b.rkt){X.save();X.translate(b.x,b.y);X.rotate(Math.atan2(b.vy,b.vx));X.fillRect(-6,-2.5,12,5);X.restore();}else{X.beginPath();X.arc(b.x,b.y,b.r,0,7);X.fill()}}
  for(const bm of beams){X.globalAlpha=Math.min(1,bm.l*4);X.strokeStyle=bm.c;X.lineWidth=6;X.beginPath();X.moveTo(bm.x1,bm.y1);X.lineTo(bm.x2,bm.y2);X.stroke();X.strokeStyle='#fff';X.lineWidth=2;X.stroke();X.globalAlpha=1;}for(const b of ebul){X.fillStyle=b.c;X.beginPath();X.arc(b.x,b.y,5,0,7);X.fill()}
- for(const p of parts){X.globalAlpha=Math.max(0,p.l*1.5);X.fillStyle=p.c;X.fillRect(p.x-2,p.y-2,4,4)}X.globalAlpha=1;X.restore();arrows();
- if(L.z!='surface'){const g=X.createRadialGradient(P.x-cam.x,P.y-cam.y,120,P.x-cam.x,P.y-cam.y,Math.max(W,H)*.6);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.75)');X.fillStyle=g;X.fillRect(0,0,W,H)}}
+ for(const p of parts){X.globalAlpha=Math.max(0,p.l*1.5);X.fillStyle=p.c;X.fillRect(p.x-2,p.y-2,4,4)}X.globalAlpha=1;X.restore();envFX(L);arrows();
+ if(L.z=='tunnels'||L.z=='deep'){const g=X.createRadialGradient(P.x-cam.x,P.y-cam.y,120,P.x-cam.x,P.y-cam.y,Math.max(W,H)*.6);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.75)');X.fillStyle=g;X.fillRect(0,0,W,H)}}
 function loop(t){const dt=Math.min(.05,(t-lt)/1000);lt=t;if(playing){update(dt);if(playing||P)draw();}requestAnimationFrame(loop)}
 addEventListener('keydown',e=>{if(e.key=='Escape'&&playing)show('levels')});
 la.onclick=()=>selMove(-1);ra.onclick=()=>selMove(1);
