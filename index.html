@@ -68,7 +68,7 @@ const SC={L:'#8d5',M:'#fc3',H:'#f64'},SN={L:'LIGHT',M:'MEDIUM',H:'HEAVY'},RR={L:
 const UPG=[{k:'spd',n:'Engine',d:'+10% speed'},{k:'hp',n:'Armor',d:'+20% HP'},{k:'rate',n:'Loader',d:'+15% fire rate, all weapons'},{k:'dmg',n:'Shells',d:'+20% damage, all weapons'}];
 let S=JSON.parse(localStorage.getItem('ttc_save')||'null')||{coins:0,done:0,stars:{},owned:['scout'],tank:'scout',up:{spd:0,hp:0,rate:0,dmg:0}};
 if(!S.items){S.items=[{u:1,w:'mg'},{u:2,w:'can'}];S.nu=3;S.load={scout:[2,1,null]};}
-S.load=S.load||{};if(!TANKS.some(t=>t.id==S.tank))S.tank='scout';
+S.load=S.load||{};if(!S.items.length){S.items=[{u:S.nu||1,w:'mg'},{u:(S.nu||1)+1,w:'can'}];S.nu=(S.nu||1)+2;}if(!TANKS.some(t=>t.id==S.tank))S.tank='scout';
 function lo(id){const t=TANKS.find(t=>t.id==id);let L=S.load[id];if(!L||L.length!=t.slots.length){L=t.slots.map((_,i)=>L&&L[i]!=null?L[i]:null);S.load[id]=L;}return L;}
 const itm=u=>S.items.find(i=>i.u==u);
 localStorage.setItem('ttc_save',JSON.stringify(S));
@@ -103,7 +103,7 @@ function drawPreview(){const t=TANKS[sel],pc=prev.getContext('2d');pc.clearRect(
 function renderInv(){const t=TANKS[sel],L=S.owned.includes(t.id)?lo(t.id):[];
  inv.innerHTML=S.items.map(i=>{const w=WEAPONS[i.w];let where='';for(const tk of TANKS){if(S.load[tk.id]&&S.load[tk.id].includes(i.u))where=tk.id==t.id?'mounted':'on '+tk.n;}
  return `<div class="chip ${tapSel==i.u?'tsel':''} ${where=='mounted'?'on':''}" data-u="${i.u}"><span class="sz" style="background:${SC[w.s]}">${w.s}</span>${w.n}${where?` <small>(${where})</small>`:''}</div>`}).join('')||'<i>No weapons. Buy some below!</i>';}
-function hmsgSet(m,c){hmsg.innerHTML=`<span style="color:${c||'#fff'}">${m}</span>`;clearTimeout(hmsgSet.t);hmsgSet.t=setTimeout(()=>hmsg.innerHTML='',2500);}
+function hmsgSet(m,c,sticky){hmsg.innerHTML=`<span style="color:${c||'#fff'}">${m}</span>`;clearTimeout(hmsgSet.t);if(!sticky)hmsgSet.t=setTimeout(()=>hmsg.innerHTML='',2500);}
 function unmountEverywhere(u){for(const k in S.load)S.load[k]=S.load[k].map(x=>x==u?null:x);}
 function place(u,ti,from){const t=TANKS[sel];if(!S.owned.includes(t.id)){hmsgSet('Buy this tank first!','#f66');return false;}
  const it=itm(u),sl=t.slots[ti];if(WEAPONS[it.w].s!=sl[0]){flash={i:ti,t:performance.now()+600};hmsgSet(`✖ ${WEAPONS[it.w].n} is ${SN[WEAPONS[it.w].s]}: needs a ${SN[WEAPONS[it.w].s]} slot (this is ${SN[sl[0]]})`,'#f66');return false;}
@@ -132,8 +132,16 @@ function buildReach(){const gw=MW/CS,gh=MH/CS,g=new Uint8Array(gw*gh);const q=[]
  while(q.length){const c=q.pop(),x=c%gw,y=c/gw|0;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=gw||ny>=gh)continue;const n=ny*gw+nx;if(g[n])continue;if(hitWall(nx*CS+CS/2,ny*CS+CS/2,P.r+1))continue;g[n]=1;q.push(n);}}reach=g;}
 function freeSpot(r,x0,y0,x1,y1){for(let k=0;k<400;k++){const x=R(x0,x1),y=R(y0,y1);if(okSpot(x,y,r))return{x,y};}for(let k=0;k<4000;k++){const x=R(r+10,MW-r-10),y=R(r+10,MH-r-10);if(okSpot(x,y,r))return{x,y};}return{x:P.x,y:P.y-200};}
 function nearSpot(x,y,r){if(okSpot(x,y,r))return{x,y};for(let d=CS;d<600;d+=CS)for(let k=0;k<16;k++){const a=k/16*6.283,nx=x+Math.cos(a)*d,ny=y+Math.sin(a)*d;if(okSpot(nx,ny,r))return{x:nx,y:ny};}return freeSpot(r,50,50,MW-50,MH-50);}
-function startLevel(i){const t=TANKS.find(t=>t.id==S.tank),u=S.up,LO=lo(t.id);
- if(!LO.some(x=>x!=null&&itm(x))){sel=TANKS.indexOf(t);show('shop');hmsgSet('⚠ Your '+t.n+' has no weapons! Mount at least one before deploying.','#fc3');return;}
+function armed(id){return lo(id).some(x=>x!=null&&itm(x));}
+function autoArm(id){const t=TANKS.find(t=>t.id==id),L=lo(id);let n=0;const mounted=u=>Object.values(S.load).some(a=>a.includes(u));
+ t.slots.forEach((sl,i)=>{if(L[i]!=null&&itm(L[i]))return;L[i]=null;let it=S.items.find(x=>WEAPONS[x.w].s==sl[0]&&!mounted(x.u));
+  if(!it)it=S.items.find(x=>WEAPONS[x.w].s==sl[0]&&!L.includes(x.u));if(it){unmountEverywhere(it.u);lo(id)[i]=it.u;n++;}});save();return n;}
+let toast='',toastT=0;
+function startLevel(i){let t=TANKS.find(t=>t.id==S.tank);const u=S.up;
+ if(!armed(t.id)){const n=autoArm(t.id);if(armed(t.id)){toast='Auto-mounted weapons on your '+t.n+' (change them in the Hangar)';toastT=4;}
+  else{const o=TANKS.find(x=>S.owned.includes(x.id)&&armed(x.id));if(o){toast='Your '+t.n+' had no fitting weapons, so you deployed in the '+o.n+'. Buy matching weapons in the Hangar.';toastT=5;S.tank=o.id;save();t=o;}
+  else{sel=TANKS.indexOf(t);show('shop');hmsgSet('⚠ Your '+t.n+' has no weapons that fit its slots. Buy one in the Weapon Shop below, then mount it here.','#fc3',true);return;}}}
+ const LO=lo(t.id);
  cur=i;const L=LEVELS[i];
  P={x:MW/2,y:MH-100,a:-Math.PI/2,ta:0,r:18,spd:t.spd*(1+.1*u.spd),max:t.hp*(1+.2*u.hp),rm:1+.15*u.rate,dm:1+.2*u.dmg,col:t.col,inv:0,weps:t.slots.map((sl,k)=>LO[k]!=null&&itm(LO[k])?{w:itm(LO[k]).w,x:sl[1],y:sl[2],cd:R(0,.2),a:-Math.PI/2}:null).filter(Boolean)};beams=[];P.hp=P.max;
  ants=[];hills=[];bul=[];ebul=[];parts=[];walls=[];reach=null;kills=0;tStart=performance.now();
@@ -188,7 +196,8 @@ function update(dt){const L=LEVELS[cur];let mx=(keys.d||keys.arrowright?1:0)-(ke
  ebul=ebul.filter(b=>b.l>0);for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.92;p.vy*=.92;p.l-=dt}parts=parts.filter(p=>p.l>0);
  cam.x=Math.max(0,Math.min(MW-W,P.x-W/2));cam.y=Math.max(0,Math.min(MH-H,P.y-H/2));if(MW<W)cam.x=(MW-W)/2;if(MH<H)cam.y=(MH-H)/2;
  if(P.hp<=0)finish(false);else if(!ants.length&&!hills.length)finish(true);
- hud.innerHTML=`${L.n} &nbsp; ❤️ ${Math.ceil(P.hp)}/${Math.round(P.max)} &nbsp; 🐜 ${ants.length} &nbsp; ⛰️ ${hills.length} &nbsp; <span class="coin">🪙 ${S.coins}</span>`;}
+ if(toastT>0)toastT-=dt;
+ hud.innerHTML=(toastT>0?`<div style="color:#fc3">${toast}</div>`:'')+`${L.n} &nbsp; ❤️ ${Math.ceil(P.hp)}/${Math.round(P.max)} &nbsp; 🐜 ${ants.length} &nbsp; ⛰️ ${hills.length} &nbsp; <span class="coin">🪙 ${S.coins}</span>`;}
 function finish(win){playing=false;const L=LEVELS[cur];let msg;
  if(win){const t=(performance.now()-tStart)/1000,hp=P.hp/P.max,st=1+(hp>.5)+(hp>.8&&t<90);const first=cur>=S.done;let rew=L.rew+(first?L.rew/2|0:0)+st*10;
   S.coins+=rew;S.stars[cur]=Math.max(S.stars[cur]||0,st);if(first)S.done=Math.min(LEVELS.length,cur+1);save();
