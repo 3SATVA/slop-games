@@ -20,13 +20,13 @@ button:disabled{background:#555;cursor:default}.grid{display:flex;flex-wrap:wrap
 .tc.sel{border-color:#ffd23f;background:#5d4428}
 #pinfo{text-align:center}
 #bay{display:flex;gap:10px;align-items:stretch;max-width:100%}
-#invp{width:230px;height:246px;display:flex;flex-direction:column;background:#2e2012;border:3px solid #000;border-radius:14px;padding:6px;box-sizing:border-box}
+#invp{width:230px;height:306px;display:flex;flex-direction:column;background:#2e2012;border:3px solid #000;border-radius:14px;padding:6px;box-sizing:border-box}
 #invh{font-weight:bold;font-size:14px;margin-bottom:4px}#invh small{display:block;font-weight:normal;opacity:.7;font-size:11px}
 #inv{display:flex;flex-direction:column;gap:6px;overflow-y:auto;flex:1}
-#prev{width:320px;height:240px;flex:none}
-@media (max-width:600px) and (orientation:portrait){#bay{flex-direction:column;align-items:center}#invp{width:min(326px,94vw);height:auto}#inv{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding-bottom:4px}#inv .chip{flex:none}#prev{width:min(320px,94vw);height:auto}}
-@media (max-height:500px){#shop h1{font-size:26px}#shop{gap:6px;padding:8px}#prev{width:auto;height:min(240px,62vh)}#invp{height:calc(min(240px,62vh) + 6px)}}
-#inv .chip{flex:none}.chip{display:flex;align-items:center;gap:6px;background:#4a3520;border:3px solid #000;border-radius:10px;padding:6px 10px;cursor:grab;touch-action:none;user-select:none;font-weight:bold;font-size:14px}
+#prev{width:300px;height:300px;flex:none}
+@media (max-width:600px){#shop{padding:8px}#bay{gap:6px}#prev{width:calc(100vw - 16px - 6px - 140px);height:calc(100vw - 16px - 6px - 140px);max-width:300px;max-height:300px}#invp{width:140px;height:calc(min(300px,100vw - 162px) + 6px);padding:4px}#invh small{display:none}.chip{font-size:12px;padding:5px 6px;gap:4px;flex-wrap:wrap}}
+@media (max-height:500px){#shop h1{font-size:26px}#shop{gap:6px;padding:8px}#prev{width:min(300px,62vh);height:min(300px,62vh)}#invp{height:calc(min(300px,62vh) + 6px)}}
+#inv .chip{flex:none}.chip{display:flex;align-items:center;gap:6px;background:#4a3520;border:3px solid #000;border-radius:10px;padding:6px 10px;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-weight:bold;font-size:14px}
 .chip.tsel{border-color:#6ff;box-shadow:0 0 8px #6ff}.chip small{opacity:.7;font-weight:normal}.chip.on{opacity:.55}
 .sz{display:inline-block;width:20px;height:20px;border-radius:50%;color:#000;text-align:center;line-height:20px;font-size:12px;font-weight:bold}
 #ghost{position:fixed;pointer-events:none;z-index:99;display:none;transform:translate(-50%,-50%)}
@@ -37,7 +37,7 @@ button:disabled{background:#555;cursor:default}.grid{display:flex;flex-wrap:wrap
 <p class="coin" id="mcoin"></p><button onclick="show('levels')">Play</button><button onclick="show('shop')">Hangar</button>
 <p style="opacity:.7;max-width:420px;text-align:center">WASD/arrows to drive, mouse to aim, click to shoot. On touch: left stick drives, right pad aims &amp; fires. Destroy every ant and the ant hills to take the colony!</p></div>
 <div class="scr" id="levels"><h1>Levels</h1><div class="grid" id="lvgrid"></div><button onclick="show('menu')">Back</button></div>
-<div class="scr" id="shop"><h1>Hangar</h1><p class="coin" id="scoin"></p><div id="bay"><canvas id="prev" width="320" height="240"></canvas><div id="invp"><div id="invh">Your weapons <small>drag onto a matching slot, or tap weapon → tap slot</small></div><div id="inv"></div></div></div><div id="hmsg"></div><div id="pinfo"></div><div class="car"><button id="la">&#9664;</button><div id="track"></div><button id="ra">&#9654;</button></div><h3 style="margin:4px">Weapon Shop</h3><div class="grid" id="wshop"></div><h3 style="margin:4px">Upgrades (apply to all weapons)</h3><div class="grid" id="shopgrid"></div><button onclick="show('menu')">Back</button></div>
+<div class="scr" id="shop"><h1>Hangar</h1><p class="coin" id="scoin"></p><div id="bay"><canvas id="prev" width="240" height="240"></canvas><div id="invp"><div id="invh">Your weapons <small>drag sideways onto a slot (or hold, or tap → tap slot)</small></div><div id="inv"></div></div></div><div id="hmsg"></div><div id="pinfo"></div><div class="car"><button id="la">&#9664;</button><div id="track"></div><button id="ra">&#9654;</button></div><h3 style="margin:4px">Weapon Shop</h3><div class="grid" id="wshop"></div><h3 style="margin:4px">Upgrades (apply to all weapons)</h3><div class="grid" id="shopgrid"></div><button onclick="show('menu')">Back</button></div>
 <div class="scr" id="end"><h1 id="endt"></h1><p id="endp"></p><button onclick="startLevel(cur)">Retry</button><button id="nextb">Next level</button><button onclick="show('levels')">Level select</button><button onclick="show('menu')">Menu</button><button onclick="show('shop')">Hangar</button></div>
 <div id="ghost"></div>
 <script>
@@ -91,11 +91,11 @@ function drawWeapon(cx,x,y,id,ang,sc){const w=WEAPONS[id];cx.save();cx.translate
  cx.fillStyle=w.col;cx.globalAlpha=.85;cx.beginPath();cx.arc(0,0,r,0,7);cx.fill();cx.globalAlpha=1;cx.strokeStyle='#000';cx.lineWidth=1.2;cx.stroke();cx.restore();}
 function drawTank(cx,x,y,sc,t){cx.save();cx.translate(x,y);cx.scale(sc,sc);cx.rotate(-Math.PI/2);drawHull(cx,t.col);const L=S.owned.includes(t.id)?lo(t.id):[];
  t.slots.forEach((sl,i)=>{const it=L[i]!=null&&itm(L[i]);if(it)drawWeapon(cx,sl[1],sl[2],it.w,0,1);else{cx.strokeStyle=SC[sl[0]];cx.lineWidth=1.2;cx.beginPath();cx.arc(sl[1],sl[2],RR[sl[0]]*.7,0,7);cx.stroke();}});cx.restore();}
-const PV={cx:160,cy:125,sc:4.2};let tapSel=null,DR=null,hover=-1,flash={i:-1,t:0};
+const PV={cx:120,cy:120,sc:4.2};let tapSel=null,DR=null,hover=-1,flash={i:-1,t:0};
 function slotXY(sl){return{x:PV.cx+sl[2]*PV.sc,y:PV.cy-sl[1]*PV.sc};}
-function drawPreview(){const t=TANKS[sel],pc=prev.getContext('2d');pc.clearRect(0,0,320,240);pc.save();pc.translate(PV.cx,PV.cy);pc.scale(PV.sc,PV.sc);pc.rotate(-Math.PI/2);drawHull(pc,t.col);pc.restore();
+function drawPreview(){const t=TANKS[sel],pc=prev.getContext('2d');pc.clearRect(0,0,240,240);pc.save();pc.translate(PV.cx,PV.cy);pc.scale(PV.sc,PV.sc);pc.rotate(-Math.PI/2);drawHull(pc,t.col);pc.restore();
  const L=S.owned.includes(t.id)?lo(t.id):[],now=performance.now();
- t.slots.forEach((sl,i)=>{const p=slotXY(sl),R=RR[sl[0]]*PV.sc,it=L[i]!=null&&itm(L[i]);
+ t.slots.forEach((sl,i)=>{const p=slotXY(sl),R=Math.max(RR[sl[0]]*PV.sc,19*240/(prev.clientWidth||240)),it=L[i]!=null&&itm(L[i]);
   pc.lineWidth=3;pc.strokeStyle=(flash.i==i&&now<flash.t)?'#f00':hover==i?'#fff':SC[sl[0]];pc.setLineDash(it?[]:[6,4]);pc.beginPath();pc.arc(p.x,p.y,R,0,7);pc.stroke();pc.setLineDash([]);
   if(hover==i||(flash.i==i&&now<flash.t)){pc.fillStyle=(flash.i==i&&now<flash.t)?'rgba(255,0,0,.3)':'rgba(255,255,255,.15)';pc.fill();}
   if(it)drawWeapon(pc,p.x,p.y,it.w,-Math.PI/2+Math.sin(now/700+i)*.25,PV.sc*.8);
@@ -110,7 +110,7 @@ function place(u,ti,from){const t=TANKS[sel];if(!S.owned.includes(t.id)){hmsgSet
  const occ=lo(t.id)[ti];unmountEverywhere(u);const L=lo(t.id);L[ti]=u;if(from!=null&&occ!=null&&occ!=u&&WEAPONS[itm(occ).w].s==t.slots[from][0])L[from]=occ;
  save();hmsgSet('✔ Mounted '+WEAPONS[it.w].n,'#9f6');render();return true;}
 function unmount(ti){const L=lo(TANKS[sel].id);if(L[ti]!=null){const n=WEAPONS[itm(L[ti]).w].n;L[ti]=null;save();hmsgSet('Unmounted '+n);render();}}
-function hitSlot(cx,cy){const r=prev.getBoundingClientRect();if(!r.width)return -1;const x=(cx-r.left-prev.clientLeft)*320/prev.clientWidth,y=(cy-r.top-prev.clientTop)*240/prev.clientHeight;let best=-1;TANKS[sel].slots.forEach((sl,i)=>{const p=slotXY(sl);if(Math.hypot(p.x-x,p.y-y)<RR[sl[0]]*PV.sc+6)best=i;});return best;}
+function hitSlot(cx,cy){const r=prev.getBoundingClientRect();if(!r.width)return -1;const k=240/prev.clientWidth,x=(cx-r.left-prev.clientLeft)*k,y=(cy-r.top-prev.clientTop)*240/prev.clientHeight;let best=-1,bd=1e9;TANKS[sel].slots.forEach((sl,i)=>{const p=slotXY(sl),d=Math.hypot(p.x-x,p.y-y);if(d<Math.max(RR[sl[0]]*PV.sc,19*k)+6&&d<bd){bd=d;best=i;}});return best;}
 function buyW(k){const w=WEAPONS[k];if(S.coins>=w.cost){S.coins-=w.cost;S.items.push({u:S.nu++,w:k});save();hmsgSet('Bought '+w.n+'! Drag it onto a '+SN[w.s]+' slot.','#9f6');render();}}
 function renderCar(){const tr=document.getElementById('track');if(!tr.children.length){tr.innerHTML=TANKS.map((t,i)=>`<div class="tc" data-i="${i}"><canvas width="100" height="70"></canvas><br><b>${t.n}</b><br><span class="st"></span></div>`).join('');
  tr.querySelectorAll('.tc').forEach(el=>el.onclick=()=>{if(!dragMoved){sel=+el.dataset.i;renderCar()}});}
@@ -221,11 +221,14 @@ track.addEventListener('wheel',e=>{e.preventDefault();track.style.scrollBehavior
 addEventListener('pointermove',e=>{if(dn){if(Math.abs(e.clientX-sx)>5)dragMoved=true;track.scrollLeft=sl-(e.clientX-sx);}});addEventListener('pointerup',()=>{dn=false;setTimeout(()=>{dragMoved=false;track.style.scrollBehavior='smooth'},0)});}
 addEventListener('keydown',e=>{if(document.getElementById('shop').classList.contains('on')){if(e.key=='ArrowLeft')selMove(-1);if(e.key=='ArrowRight')selMove(1);}});
 setInterval(()=>{if(document.getElementById('shop').classList.contains('on'))drawPreview();},50);
-function dStart(e,u,from){DR={u,from,sx:e.clientX,sy:e.clientY,moved:false};}
-inv.addEventListener('pointerdown',e=>{const c=e.target.closest('.chip');if(!c)return;e.preventDefault();dStart(e,+c.dataset.u,null);});
+function beginDrag(e){DR.moved=true;const w=WEAPONS[itm(DR.u).w];ghost.innerHTML=`<div class="chip"><span class="sz" style="background:${SC[w.s]}">${w.s}</span>${w.n}</div>`;ghost.style.display='block';ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px';}
+function dStart(e,u,from){DR={u,from,sx:e.clientX,sy:e.clientY,moved:false,touch:e.pointerType!='mouse',t0:performance.now()};
+ if(DR.touch&&from==null){const d=DR;setTimeout(()=>{if(DR===d&&!d.moved){beginDrag({clientX:d.sx,clientY:d.sy});if(navigator.vibrate)navigator.vibrate(20);}},380);}}
+inv.addEventListener('touchmove',e=>{if(DR&&DR.moved)e.preventDefault();},{passive:false});
+inv.addEventListener('pointerdown',e=>{const c=e.target.closest('.chip');if(!c)return;if(e.pointerType=='mouse')e.preventDefault();dStart(e,+c.dataset.u,null);});
 prev.addEventListener('pointerdown',e=>{e.preventDefault();const i=hitSlot(e.clientX,e.clientY);if(i<0)return;const L=S.owned.includes(TANKS[sel].id)?lo(TANKS[sel].id):[];
  if(L[i]!=null)dStart(e,L[i],i);else if(tapSel!=null){if(place(tapSel,i,null))tapSel=null;renderInv();}else hmsgSet(`Empty ${SN[TANKS[sel].slots[i][0]]} slot: drag a ${SN[TANKS[sel].slots[i][0]]} weapon here`);});
-addEventListener('pointermove',e=>{if(!DR)return;if(!DR.moved&&Math.hypot(e.clientX-DR.sx,e.clientY-DR.sy)>6){DR.moved=true;const w=WEAPONS[itm(DR.u).w];ghost.innerHTML=`<div class="chip"><span class="sz" style="background:${SC[w.s]}">${w.s}</span>${w.n}</div>`;ghost.style.display='block';}
+addEventListener('pointermove',e=>{if(!DR)return;const dx=e.clientX-DR.sx,dy=e.clientY-DR.sy;if(!DR.moved&&Math.hypot(dx,dy)>6){if(!DR.touch||DR.from!=null||Math.abs(dx)>Math.abs(dy))beginDrag(e);else{DR=null;return;}}
  if(DR.moved){const sh=document.getElementById('shop');if(e.clientY<70)sh.scrollTop-=14;else if(e.clientY>innerHeight-70)sh.scrollTop+=14;ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px';hover=hitSlot(e.clientX,e.clientY);}});
 addEventListener('pointerup',e=>{if(!DR)return;const d=DR;DR=null;ghost.style.display='none';hover=-1;
  if(!d.moved){if(d.from==null){tapSel=tapSel==d.u?null:d.u;renderInv();if(tapSel!=null)hmsgSet('Now tap a '+SN[WEAPONS[itm(d.u).w].s]+' slot on the tank','#6ff');}else{if(tapSel!=null){if(place(tapSel,d.from,null))tapSel=null;renderInv();}else unmount(d.from);}return;}
