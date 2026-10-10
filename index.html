@@ -2,8 +2,8 @@
 <title>Tiny Tank: Colony Siege</title>
 <style>
 html,body{margin:0;height:100%;background:#2b1d12;overflow:hidden;font-family:system-ui,sans-serif;color:#fff;touch-action:none}
-canvas{display:block;width:100vw;height:100vh}
-.scr{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(30,20,10,.92);gap:12px;overflow:auto;padding:20px;box-sizing:border-box}
+#c{display:block;width:100vw;height:100vh}
+.scr{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:safe center;background:rgba(30,20,10,.92);gap:12px;overflow:auto;padding:20px;box-sizing:border-box}
 .scr.on{display:flex}h1{font-size:42px;margin:0;color:#9bd36b;text-shadow:3px 3px #000}
 button{font-size:18px;padding:10px 22px;border:3px solid #000;border-radius:10px;background:#6b8e23;color:#fff;cursor:pointer;font-weight:bold}
 button:disabled{background:#555;cursor:default}.grid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:800px}
@@ -11,15 +11,22 @@ button:disabled{background:#555;cursor:default}.grid{display:flex;flex-wrap:wrap
 #hud{position:fixed;top:8px;left:8px;font-weight:bold;text-shadow:2px 2px #000;display:none;pointer-events:none}
 .coin{color:#ffd23f}
 #joy,#fire{position:fixed;bottom:30px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.15);display:none}
-#joy{left:30px}#fire{right:30px}
+#joy{left:30px}
+#prev{background:#3a2816;border:3px solid #000;border-radius:14px}
+.car{display:flex;align-items:center;gap:8px;max-width:100%}
+#track{display:flex;gap:10px;overflow-x:auto;scroll-behavior:smooth;scroll-snap-type:x mandatory;max-width:min(80vw,720px);padding:6px;cursor:grab}
+#track::-webkit-scrollbar{height:8px}#track::-webkit-scrollbar-thumb{background:#6b8e23;border-radius:4px}
+.tc{flex:0 0 120px;scroll-snap-align:center;background:#4a3520;border:3px solid #000;border-radius:10px;text-align:center;padding:6px;font-size:13px;cursor:pointer}
+.tc.sel{border-color:#ffd23f;background:#5d4428}
+#pinfo{text-align:center}#fire{right:30px}
 </style></head><body>
 <canvas id="c"></canvas><div id="hud"></div><div id="joy"></div><div id="fire"></div>
 <div class="scr on" id="menu"><h1>🪖 Tiny Tank</h1><h2 style="margin:0">Colony Siege</h2>
-<p class="coin" id="mcoin"></p><button onclick="show('levels')">Play</button><button onclick="show('shop')">Garage</button>
+<p class="coin" id="mcoin"></p><button onclick="show('levels')">Play</button><button onclick="show('shop')">Hangar</button>
 <p style="opacity:.7;max-width:420px;text-align:center">WASD/arrows to drive, mouse to aim, click to shoot. On touch: left stick drives, right pad aims &amp; fires. Destroy every ant and the ant hills to take the colony!</p></div>
 <div class="scr" id="levels"><h1>Levels</h1><div class="grid" id="lvgrid"></div><button onclick="show('menu')">Back</button></div>
-<div class="scr" id="shop"><h1>Garage</h1><p class="coin" id="scoin"></p><div class="grid" id="shopgrid"></div><button onclick="show('menu')">Back</button></div>
-<div class="scr" id="end"><h1 id="endt"></h1><p id="endp"></p><button onclick="startLevel(cur)">Retry</button><button id="nextb">Next level</button><button onclick="show('levels')">Level select</button></div>
+<div class="scr" id="shop"><h1>Hangar</h1><p class="coin" id="scoin"></p><canvas id="prev" width="260" height="170"></canvas><div id="pinfo"></div><div class="car"><button id="la">&#9664;</button><div id="track"></div><button id="ra">&#9654;</button></div><h3 style="margin:4px">Upgrades (apply to all tanks)</h3><div class="grid" id="shopgrid"></div><button onclick="show('menu')">Back</button></div>
+<div class="scr" id="end"><h1 id="endt"></h1><p id="endp"></p><button onclick="startLevel(cur)">Retry</button><button id="nextb">Next level</button><button onclick="show('levels')">Level select</button><button onclick="show('menu')">Menu</button><button onclick="show('shop')">Hangar</button></div>
 <script>
 const C=document.getElementById('c'),X=C.getContext('2d');
 const LEVELS=[
@@ -44,24 +51,42 @@ function show(id){document.querySelectorAll('.scr').forEach(e=>e.classList.remov
  const t=isTouch&&!id?'block':'none';joy.style.display=fire.style.display=t;render();}
 function render(){mcoin.textContent=scoin.textContent='🪙 '+S.coins+' coins';
  lvgrid.innerHTML=LEVELS.map((l,i)=>`<div class="card"><b>${i+1}. ${l.n}</b><br><small>${l.z.toUpperCase()}</small><br>${'⭐'.repeat(S.stars[i]||0)}<br>Reward 🪙${l.rew}<br><button ${i>S.done?'disabled':''} onclick="startLevel(${i})">${i>S.done?'🔒 Locked':'Go'}</button></div>`).join('');
- shopgrid.innerHTML=TANKS.map(t=>{const own=S.owned.includes(t.id);return `<div class="card"><b>${t.n}</b><br>Spd ${t.spd} · HP ${t.hp}<br>Rate ${t.rate}/s · Dmg ${t.dmg}${t.shots>1?' ×'+t.shots:''}<br>${own?(S.tank==t.id?'<button disabled>Equipped</button>':`<button onclick="S.tank='${t.id}';save();render()">Equip</button>`):`<button ${S.coins<t.cost?'disabled':''} onclick="buyT('${t.id}')">Buy 🪙${t.cost}</button>`}</div>`}).join('')
+ renderCar();
+ shopgrid.innerHTML=''
  +UPG.map(u=>{const lv=S.up[u.k],c=60+lv*60;return `<div class="card"><b>${u.n} Lv ${lv}/5</b><br>${u.d}<br>${lv>=5?'<button disabled>MAX</button>':`<button ${S.coins<c?'disabled':''} onclick="buyU('${u.k}',${c})">Upgrade 🪙${c}</button>`}</div>`}).join('');}
+let sel=Math.max(0,TANKS.findIndex(t=>t.id==S.tank));
+function drawTank(cx,x,y,sc,t,ang){cx.save();cx.translate(x,y);cx.scale(sc,sc);cx.rotate(-Math.PI/2);cx.fillStyle='#222';cx.fillRect(-20,-17,40,8);cx.fillRect(-20,9,40,8);cx.fillStyle='#444';for(let i=-18;i<20;i+=6){cx.fillRect(i,-17,2,8);cx.fillRect(i,9,2,8)}cx.fillStyle=t.col;cx.fillRect(-16,-11,32,22);cx.rotate(ang||0);cx.fillStyle='#333';if(t.shots==2){cx.fillRect(0,-7,24,4);cx.fillRect(0,3,24,4)}else if(t.shots>2){cx.fillRect(0,-5,22,10)}else cx.fillRect(0,-3,26,6);cx.fillStyle=t.col;cx.beginPath();cx.arc(0,0,9,0,7);cx.fill();cx.strokeStyle='#000';cx.stroke();cx.restore();}
+function renderCar(){const tr=document.getElementById('track');if(!tr.children.length){tr.innerHTML=TANKS.map((t,i)=>`<div class="tc" data-i="${i}"><canvas width="100" height="70"></canvas><br><b>${t.n}</b><br><span class="st"></span></div>`).join('');
+ tr.querySelectorAll('.tc').forEach(el=>el.onclick=()=>{if(!dragMoved){sel=+el.dataset.i;renderCar()}});}
+ tr.querySelectorAll('.tc').forEach((el,i)=>{const t=TANKS[i];el.classList.toggle('sel',i==sel);const c=el.querySelector('canvas').getContext('2d');c.clearRect(0,0,100,70);drawTank(c,50,35,1.2,t);el.querySelector('.st').textContent=S.owned.includes(t.id)?(S.tank==t.id?'Equipped':'Owned'):'🪙'+t.cost;});
+ const t=TANKS[sel],own=S.owned.includes(t.id),pc=prev.getContext('2d');pc.clearRect(0,0,260,170);drawTank(pc,130,90,3,t,Math.sin(performance.now()/600)*.4);
+ pinfo.innerHTML=`<h2 style="margin:2px">${t.n}</h2>Speed ${t.spd} · Armor ${t.hp} · Fire ${t.rate}/s · Damage ${t.dmg}${t.shots>1?' ×'+t.shots:''}<br>`+(own?(S.tank==t.id?'<button disabled>Equipped</button>':`<button onclick="S.tank='${t.id}';save();render()">Equip</button>`):`<button ${S.coins<t.cost?'disabled':''} onclick="buyT('${t.id}')">Buy 🪙${t.cost}</button>`);
+ const el=tr.children[sel];if(el)tr.scrollLeft=el.offsetLeft-tr.clientWidth/2+el.offsetWidth/2-tr.offsetLeft;}
+function selMove(d){sel=Math.max(0,Math.min(TANKS.length-1,sel+d));renderCar();}
+let dragMoved=false;
 function buyT(id){const t=TANKS.find(t=>t.id==id);if(S.coins>=t.cost){S.coins-=t.cost;S.owned.push(id);S.tank=id;save();render();}}
 function buyU(k,c){if(S.coins>=c){S.coins-=c;S.up[k]++;save();render();}}
 let W,H,playing=false,cur=0,P,ants,hills,bul,ebul,parts,walls,lt=0,keys={},mouse={x:0,y:0,down:false},cam={x:0,y:0},MW=1600,MH=1200,kills,total,tStart,shake=0;
 const isTouch='ontouchstart'in window;
 function resize(){W=C.width=innerWidth;H=C.height=innerHeight;}addEventListener('resize',resize);resize();
 const R=(a,b)=>a+Math.random()*(b-a),D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+let reach=null;const CS=20;
+function okSpot(x,y,r){if(hitWall(x,y,r+6))return false;if(!reach)return true;const gx=x/CS|0,gy=y/CS|0;return !!reach[gy*(MW/CS)+gx];}
+function buildReach(){const gw=MW/CS,gh=MH/CS,g=new Uint8Array(gw*gh);const q=[];const s0=(P.y/CS|0)*gw+(P.x/CS|0);g[s0]=1;q.push(s0);
+ while(q.length){const c=q.pop(),x=c%gw,y=c/gw|0;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=gw||ny>=gh)continue;const n=ny*gw+nx;if(g[n])continue;if(hitWall(nx*CS+CS/2,ny*CS+CS/2,P.r+1))continue;g[n]=1;q.push(n);}}reach=g;}
+function freeSpot(r,x0,y0,x1,y1){for(let k=0;k<400;k++){const x=R(x0,x1),y=R(y0,y1);if(okSpot(x,y,r))return{x,y};}for(let k=0;k<4000;k++){const x=R(r+10,MW-r-10),y=R(r+10,MH-r-10);if(okSpot(x,y,r))return{x,y};}return{x:P.x,y:P.y-200};}
+function nearSpot(x,y,r){if(okSpot(x,y,r))return{x,y};for(let d=CS;d<600;d+=CS)for(let k=0;k<16;k++){const a=k/16*6.283,nx=x+Math.cos(a)*d,ny=y+Math.sin(a)*d;if(okSpot(nx,ny,r))return{x:nx,y:ny};}return freeSpot(r,50,50,MW-50,MH-50);}
 function startLevel(i){cur=i;const L=LEVELS[i],t=TANKS.find(t=>t.id==S.tank),u=S.up;
  P={x:MW/2,y:MH-100,a:-Math.PI/2,ta:0,r:18,spd:t.spd*(1+.1*u.spd),max:t.hp*(1+.2*u.hp),rate:t.rate*(1+.15*u.rate),dmg:t.dmg*(1+.2*u.dmg),shots:t.shots,col:t.col,cd:0,inv:0};P.hp=P.max;
- ants=[];hills=[];bul=[];ebul=[];parts=[];walls=[];kills=0;tStart=performance.now();
- if(L.z!='surface')for(let k=0;k<10+i*2;k++){const w={x:R(100,MW-200),y:R(100,MH-350),w:R(60,180),h:R(40,120)};walls.push(w);}
- for(let k=0;k<L.hills;k++)hills.push({x:R(150,MW-150),y:R(120,MH/2),hp:150+i*30,max:150+i*30,r:34,sp:R(1,3)});
+ ants=[];hills=[];bul=[];ebul=[];parts=[];walls=[];reach=null;kills=0;tStart=performance.now();
+ if(L.z!='surface')for(let k=0;k<10+i*2;k++){const w={x:R(100,MW-200),y:R(100,MH-350),w:R(60,180),h:R(40,120)};if(w.y+w.h<MH-200||Math.abs(w.x+w.w/2-MW/2)>200)walls.push(w);}
+ buildReach();
+ for(let k=0;k<L.hills;k++)hills.push({...freeSpot(40,150,120,MW-150,MH/2),hp:150+i*30,max:150+i*30,r:34,sp:R(1,3)});
  for(let k=0;k<L.ants;k++)spawnAnt(R(50,MW-50),R(50,MH/2+100),L,k);
- if(L.boss)ants.push({x:MW/2,y:180,r:46,hp:1500,max:1500,spd:35,type:'queen',a:0,cd:1,leg:0});
+ if(L.boss)ants.push({...nearSpot(MW/2,180,46),r:46,hp:1500,max:1500,spd:35,type:'queen',a:0,cd:1,leg:0});
  total=ants.length+hills.length;show(null);}
 function spawnAnt(x,y,L,k){const ty=L.spit&&Math.random()<.25?'spit':L.sold&&Math.random()<.35?'sold':'work';const lv=LEVELS.indexOf(L);
- const st={work:[14,9,30,8],sold:[45,12,40,15],spit:[25,10,30,6]}[ty];
+ const st={work:[14,9,30,8],sold:[45,12,40,15],spit:[25,10,30,6]}[ty];({x,y}=nearSpot(x,y,st[1]));
  ants.push({x,y,r:st[1],hp:st[0]*(1+lv*.12),max:st[0]*(1+lv*.12),spd:st[2]+R(0,25)+lv*4,dmg:st[3],type:ty,a:R(0,6.28),cd:R(1,3),leg:0});}
 function hitWall(x,y,r){if(x<r||y<r||x>MW-r||y>MH-r)return true;return walls.some(w=>x+r>w.x&&x-r<w.x+w.w&&y+r>w.y&&y-r<w.y+w.h);}
 function boom(x,y,c,n){for(let k=0;k<n;k++)parts.push({x,y,vx:R(-150,150),vy:R(-150,150),l:R(.3,.7),c});}
@@ -84,6 +109,7 @@ function update(dt){const L=LEVELS[cur];let mx=(keys.d||keys.arrowright?1:0)-(ke
  for(const a of ants){a.leg+=dt*10;const d=D(a,P),ta=Math.atan2(P.y-a.y,P.x-a.x);
   if(d<500||a.type=='queen'){let da=ta-a.a;da=Math.atan2(Math.sin(da),Math.cos(da));a.a+=da*Math.min(1,dt*4)}else a.a+=R(-2,2)*dt;
   const keep=a.type=='spit'&&d<220;if(!keep){const nx=a.x+Math.cos(a.a)*a.spd*dt,ny=a.y+Math.sin(a.a)*a.spd*dt;if(!hitWall(nx,ny,a.r)){a.x=nx;a.y=ny}else a.a+=R(1,3);}
+  if(hitWall(a.x,a.y,a.r)){const f=nearSpot(a.x,a.y,a.r);a.x=f.x;a.y=f.y;}
   a.cd-=dt;if(a.type=='spit'&&d<350&&a.cd<=0){a.cd=2;ebul.push({x:a.x,y:a.y,vx:Math.cos(ta)*220,vy:Math.sin(ta)*220,l:2.5,dmg:8,c:'#cf3'})}
   if(a.type=='queen'&&a.cd<=0){a.cd=1.6;for(let k=0;k<10;k++){const q=k/10*6.28;ebul.push({x:a.x,y:a.y,vx:Math.cos(q)*180,vy:Math.sin(q)*180,l:3,dmg:12,c:'#f6a'})}if(ants.length<50)spawnAnt(a.x,a.y+50,L);}
   if(d<a.r+P.r&&P.inv<=0&&a.type!='queen'){P.hp-=a.dmg;P.inv=.5;shake=8;}else if(a.type=='queen'&&d<a.r+P.r&&P.inv<=0){P.hp-=25;P.inv=.6;}}
@@ -96,7 +122,7 @@ function finish(win){playing=false;const L=LEVELS[cur];let msg;
  if(win){const t=(performance.now()-tStart)/1000,hp=P.hp/P.max,st=1+(hp>.5)+(hp>.8&&t<90);const first=cur>=S.done;let rew=L.rew+(first?L.rew/2|0:0)+st*10;
   S.coins+=rew;S.stars[cur]=Math.max(S.stars[cur]||0,st);if(first)S.done=Math.min(LEVELS.length,cur+1);save();
   endt.textContent=cur==LEVELS.length-1?'👑 Colony Conquered!':'Area Captured!';msg=`${'⭐'.repeat(st)}<br>+🪙${rew} coins${first?' (first clear bonus!)':''}`;}
- else{const rew=kills*2;S.coins+=rew;save();endt.textContent='Tank Destroyed!';msg=`Salvaged 🪙${rew} coins. Try upgrading in the Garage!`;}
+ else{const rew=kills*2;S.coins+=rew;save();endt.textContent='Tank Destroyed!';msg=`Salvaged 🪙${rew} coins. Try upgrading in the Hangar!`;}
  endp.innerHTML=msg;nextb.style.display=win&&cur<LEVELS.length-1?'':'none';nextb.onclick=()=>startLevel(cur+1);show('end');}
 function ant(a){X.save();X.translate(a.x,a.y);X.rotate(a.a);const r=a.r,c=a.type=='queen'?'#5a0a0a':a.type=='sold'?'#7a1a0a':a.type=='spit'?'#3a4a0a':'#1a0d06';
  X.strokeStyle=c;X.lineWidth=Math.max(1.5,r/6);for(let s=-1;s<=1;s+=2)for(let k=-1;k<=1;k++){const w=Math.sin(a.leg+k*2)*r*.3;X.beginPath();X.moveTo(k*r*.4,0);X.lineTo(k*r*.4+w,s*r*1.1);X.stroke();}
@@ -117,5 +143,11 @@ function draw(){const L=LEVELS[cur];X.fillStyle='#120a05';X.fillRect(0,0,W,H);X.
  if(L.z!='surface'){const g=X.createRadialGradient(P.x-cam.x,P.y-cam.y,120,P.x-cam.x,P.y-cam.y,Math.max(W,H)*.6);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.75)');X.fillStyle=g;X.fillRect(0,0,W,H)}}
 function loop(t){const dt=Math.min(.05,(t-lt)/1000);lt=t;if(playing){update(dt);if(playing||P)draw();}requestAnimationFrame(loop)}
 addEventListener('keydown',e=>{if(e.key=='Escape'&&playing)show('levels')});
+la.onclick=()=>selMove(-1);ra.onclick=()=>selMove(1);
+track.addEventListener('wheel',e=>{e.preventDefault();track.style.scrollBehavior='auto';track.scrollLeft+=e.deltaY+e.deltaX;},{passive:false});
+{let sx=0,sl=0,dn=false;track.addEventListener('pointerdown',e=>{if(e.pointerType=='mouse'){dn=true;dragMoved=false;sx=e.clientX;sl=track.scrollLeft;track.style.scrollBehavior='auto';}});
+addEventListener('pointermove',e=>{if(dn){if(Math.abs(e.clientX-sx)>5)dragMoved=true;track.scrollLeft=sl-(e.clientX-sx);}});addEventListener('pointerup',()=>{dn=false;setTimeout(()=>{dragMoved=false;track.style.scrollBehavior='smooth'},0)});}
+addEventListener('keydown',e=>{if(document.getElementById('shop').classList.contains('on')){if(e.key=='ArrowLeft')selMove(-1);if(e.key=='ArrowRight')selMove(1);}});
+setInterval(()=>{if(document.getElementById('shop').classList.contains('on')){const t=TANKS[sel],pc=prev.getContext('2d');pc.clearRect(0,0,260,170);drawTank(pc,130,90,3,t,Math.sin(performance.now()/600)*.4);}},50);
 render();requestAnimationFrame(loop);
 </script></body></html>
