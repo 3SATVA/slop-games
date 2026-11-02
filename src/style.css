@@ -437,3 +437,159 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5
 }
 @media (prefers-reduced-motion: reduce) { .shop-sparks i, .btn.roll .shine, .rv-rays { animation: none !important; } }
 @media (min-width: 901px) and (min-height: 521px) { .johnny { width: 111px; height: 200px; } .johnny-wrap::before { width: 120px; } }
+
+/* ================= v12: big Johnny stall + SR / SSR reveals ================= */
+/* Johnny's stall: Johnny 3x his sprite (222x400, crisp pixels), big speech bubble. */
+.gacha { grid-template-columns: auto 1fr; gap: 22px; padding: 18px 22px 16px; border-radius: 24px; position: relative; overflow: hidden;
+  background: radial-gradient(ellipse at 22% 85%, rgba(230,140,255,0.55), transparent 45%), radial-gradient(circle at 20% 40%, rgba(200,110,255,0.35), rgba(40,10,80,0.6) 72%);
+  border-width: 3px; box-shadow: inset 0 0 40px rgba(190,90,255,0.35), 0 0 30px rgba(170,80,255,0.35); }
+/* little lights strung along the top of the stall */
+.gacha::before { content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 8px; pointer-events: none;
+  background: radial-gradient(circle, #ffe9a8 0 3px, transparent 4px) 0 0 / 28px 8px repeat-x; filter: drop-shadow(0 0 4px #ffd36b); opacity: 0.85;
+  animation: stallLights 1.6s steps(2) infinite; }
+@keyframes stallLights { 50% { opacity: 0.45; } }
+.johnny-wrap { gap: 8px; padding-top: 10px; }
+.johnny-wrap::before { width: 230px; height: 34px; bottom: 34px; background: radial-gradient(rgba(220,140,255,0.85), transparent 70%); }
+.johnny-wrap::after { content: ''; position: absolute; left: 50%; top: 0; width: 260px; height: 100%; transform: translateX(-50%); pointer-events: none;
+  background: radial-gradient(ellipse at 50% 30%, rgba(255,230,255,0.22), transparent 60%); }
+@media (min-width: 901px) and (min-height: 521px) { .johnny { width: 222px; height: 400px; } .johnny-wrap::before { width: 230px; } }
+.johnny { filter: drop-shadow(0 0 14px rgba(210,130,255,0.75)); }
+.johnny-name { font-size: 17px; padding: 4px 14px; border-radius: 10px; border-width: 2px; }
+@keyframes johnnyBob { 50% { transform: translateY(-8px); } }
+@keyframes jHop { 40% { transform: translateY(-30px) scaleY(1.05); } 70% { transform: translateY(0) scaleY(0.94); } }
+@keyframes jSpin { 50% { transform: translateY(-36px) rotateY(180deg); } 100% { transform: rotateY(360deg); } }
+@keyframes jSSR { 0% { filter: drop-shadow(0 0 8px #c06bff); } 25% { transform: translateY(-46px) scale(1.1) rotate(-6deg); filter: drop-shadow(0 0 30px #e7a6ff) brightness(1.5); }
+  50% { transform: translateY(-16px) scale(1.1) rotate(6deg); } 75% { transform: translateY(-34px) scale(1.06) rotate(-4deg); filter: drop-shadow(0 0 24px #c06bff) brightness(1.3); } }
+.gacha-side { gap: 14px; }
+.johnny-say { font-size: 19px; line-height: 1.35; padding: 16px 20px; border-radius: 20px; min-height: 92px; display: flex; align-items: center;
+  box-shadow: 0 5px 0 #b07ce0, 0 0 24px rgba(240,200,255,0.35); border: 3px solid #e7c6ff; }
+.johnny-say::before { left: -16px; margin-top: -14px; border-width: 14px; border-left: 0; border-right-color: #e7c6ff; }
+.johnny-say::after { content: ''; position: absolute; left: -11px; top: 50%; margin-top: -11px; border: 11px solid transparent; border-left: 0; border-right-color: #fbf1ff; }
+.btn.roll { min-height: 66px; font-size: 27px; }
+
+/* ---- SR: gold coin rain, spinning star rings, card flip + shine sweep ---- */
+.rv-coins { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+.rv-coins i { position: absolute; top: -40px; width: var(--s); height: var(--s); border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff6c8 0 12%, #ffd84a 30%, #e9a514 65%, #a86a06 100%); box-shadow: inset 0 0 0 2px #b97c0a, 0 0 8px rgba(255,210,60,0.8);
+  animation: coinFall var(--t) cubic-bezier(.45,0,.9,.6) var(--d) both, coinSpin var(--sx) linear var(--d) infinite; }
+@keyframes coinFall { from { transform: translateY(0); } to { transform: translateY(calc(100vh + 80px)); } }
+@keyframes coinSpin { 50% { scale: 0.15 1; } }
+.rv-stars { position: absolute; left: 50%; top: 50%; width: 0; height: 0; display: none; pointer-events: none; z-index: 1; }
+.gacha-reveal.open .rv-stars { display: block; }
+.rv-ring { position: absolute; left: 0; top: 0; animation: spin 7s linear infinite, ringIn 0.6s var(--ease-out) both; }
+.rv-ring.ring-b { animation: spin 9s linear infinite reverse, ringIn 0.6s var(--ease-out) 0.1s both; }
+.rv-ring span { position: absolute; left: 0; top: 0; color: #ffe066; font-size: 26px; line-height: 1; text-shadow: 0 0 10px #ffc93c, 0 0 22px #ff9a1f;
+  transform: translate(-50%, -50%) rotate(var(--a)) translateY(var(--rr, -230px)); animation: twinkle 0.9s ease-in-out infinite alternate; }
+.rv-ring.ring-a span { --rr: -235px; }
+.rv-ring.ring-b span { --rr: -290px; font-size: 18px; color: #fff3b0; animation-delay: 0.3s; }
+@keyframes ringIn { from { opacity: 0; scale: 0.3; } }
+@keyframes twinkle { to { opacity: 0.45; } }
+.gacha-reveal.r-SR.open .rv-card { overflow: hidden; animation: cardFlip 0.75s var(--ease-out) both; transform-style: preserve-3d; }
+.gacha-reveal.r-SR .rv-card::before { content: '?'; position: absolute; inset: 0; z-index: 2; border-radius: 19px; display: grid; place-items: center; font-size: 90px; font-weight: 900; color: #fff3b0;
+  background: repeating-linear-gradient(45deg, #b77c10 0 14px, #e3a72a 14px 28px); text-shadow: 0 0 20px #ffc93c; animation: cardBack 0.75s linear both; pointer-events: none; }
+@keyframes cardFlip { 0% { transform: perspective(900px) rotateY(180deg) scale(0.4); opacity: 0; } 25% { opacity: 1; } 100% { transform: perspective(900px) rotateY(0) scale(1); } }
+@keyframes cardBack { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.gacha-reveal.r-SR .rv-card::after { content: ''; position: absolute; top: -20%; left: -70%; width: 45%; height: 140%; z-index: 3; pointer-events: none; transform: skewX(-20deg);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.8), rgba(255,240,180,0.5), transparent); opacity: 0; }
+.gacha-reveal.r-SR.st-shine .rv-card::after { animation: shineSweep 0.8s var(--ease-out) both, shineSweep 0.8s var(--ease-out) 2.2s both; }
+@keyframes shineSweep { 0% { left: -70%; opacity: 1; } 100% { left: 140%; opacity: 1; } }
+.gacha-reveal.r-SR.charging .rv-orb span { border-color: rgba(255,220,120,0.85); }
+
+/* ---- SSR cinematic ---- */
+/* 1. dark */
+.gacha-reveal.r-SSR .rv-tint { background: radial-gradient(circle, rgba(40,6,70,0.9), rgba(4,0,10,0.97)); transition: background 0.6s; animation: fadeIn 0.5s ease both; }
+.gacha-reveal.r-SSR.st-circle .rv-tint { background: radial-gradient(circle, rgba(120,40,200,0.75), rgba(30,4,60,0.92) 55%, rgba(4,0,10,0.97)); }
+.gacha-reveal.r-SSR.open .rv-tint { background: radial-gradient(circle, rgba(190,80,255,0.75), rgba(60,10,120,0.88) 55%, rgba(14,2,30,0.95)); }
+.gacha-reveal.r-SSR.st-dark:not(.st-circle) .rv-orb { filter: brightness(0.6) saturate(0.7); }
+/* 2. magic circle + vortex */
+.rv-circle { position: absolute; left: 50%; top: 50%; width: min(78vmin, 560px); height: min(78vmin, 560px); margin: calc(min(78vmin, 560px) / -2) 0 0 calc(min(78vmin, 560px) / -2);
+  pointer-events: none; opacity: 0; overflow: visible; fill: none; stroke: #e3a8ff; stroke-width: 3; filter: drop-shadow(0 0 6px #c06bff) drop-shadow(0 0 16px #8a2be2); }
+.rv-circle text { fill: #f3d0ff; stroke: none; font-size: 26px; font-weight: 700; }
+.rv-circle .thin { stroke-width: 1.5; stroke-dasharray: 6 8; }
+.rv-circle .c-outer { animation: spin 9s linear infinite; transform-origin: 0 0; }
+.rv-circle .c-inner { animation: spin 6s linear infinite reverse; transform-origin: 0 0; }
+.gacha-reveal.st-circle .rv-circle { animation: circleIn 0.8s var(--ease-out) both; }
+.gacha-reveal.st-lightning .rv-circle { stroke: #fff; }
+.gacha-reveal.open .rv-circle { animation: circleOut 0.6s ease-out both; }
+@keyframes circleIn { from { opacity: 0; transform: scale(0.1) rotate(-90deg); } to { opacity: 0.95; transform: none; } }
+@keyframes circleOut { from { opacity: 0.95; } to { opacity: 0; transform: scale(1.8); } }
+.rv-vortex { position: absolute; left: 50%; top: 50%; width: 140vmax; height: 140vmax; margin: -70vmax 0 0 -70vmax; pointer-events: none; opacity: 0;
+  background: repeating-conic-gradient(from 0deg, rgba(190,90,255,0.5) 0deg 10deg, rgba(40,0,80,0) 10deg 30deg);
+  -webkit-mask: radial-gradient(circle, transparent 0 6%, #000 12%, transparent 48%); mask: radial-gradient(circle, transparent 0 6%, #000 12%, transparent 48%); }
+.gacha-reveal.st-circle .rv-vortex { animation: fadeIn 0.6s ease both, spin 2.4s linear infinite; opacity: 0.85; }
+.gacha-reveal.st-lightning .rv-vortex { animation: fadeIn 0.6s ease both, spin 0.9s linear infinite; }
+.gacha-reveal.open .rv-vortex { animation: fadeOut 0.5s ease both; }
+/* 3. lightning cracks */
+.rv-bolts { position: absolute; left: 50%; top: 50%; width: 130vmax; height: 130vmax; margin: -65vmax 0 0 -65vmax; pointer-events: none; display: none; overflow: visible;
+  fill: none; stroke: #fff; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 6px #e7a6ff) drop-shadow(0 0 16px #a24bff); }
+.rv-bolts .br { stroke-width: 3; }
+.gacha-reveal.st-lightning .rv-bolts { display: block; }
+.rv-bolts path { stroke-dasharray: 1400; stroke-dashoffset: 1400; animation: boltDraw 0.35s ease-out calc(var(--k, 0) * 0.12s) forwards, boltFlick 0.16s steps(2) calc(var(--k, 0) * 0.12s + 0.35s) infinite; }
+@keyframes boltDraw { to { stroke-dashoffset: 0; } }
+@keyframes boltFlick { 50% { opacity: 0.35; } }
+.gacha-reveal.st-lightning:not(.st-shatter) .rv-tint { animation: tintFlicker 0.22s steps(2) infinite; }
+@keyframes tintFlicker { 50% { filter: brightness(1.6); } }
+.gacha-reveal.st-shatter .rv-bolts { animation: fadeOut 0.35s ease-out both; }
+.gacha-reveal.open .rv-bolts { display: none; }
+.gacha-reveal.r-SSR.st-lightning .rv-orb { animation: orbCharge var(--charge) cubic-bezier(.5,0,.75,0) both, orbJitter 0.04s linear infinite; }
+/* 4. orb shatters */
+.gacha-reveal.st-shatter .rv-orb { display: none; }
+.rv-shards { position: relative; z-index: 2; width: 0; height: 0; display: none; }
+.gacha-reveal.st-shatter .rv-shards { display: block; }
+.rv-shards i { position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); margin: calc(var(--s) / -2);
+  clip-path: polygon(50% 0, 100% 70%, 20% 100%); background: linear-gradient(135deg, #fff, #e6b3ff 40%, #9b3cff); filter: drop-shadow(0 0 6px #d77bff);
+  animation: shardFly var(--t) var(--ease-out) both; }
+@keyframes shardFly { 0% { transform: translate(0, 0) rotate(0) scale(1.3); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.3); opacity: 0; } }
+.gacha-reveal.r-SSR.open::after { animation: none; opacity: 0; }
+.gacha-reveal.r-SSR.st-shatter::before { content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  background: radial-gradient(circle, #fff 0%, #f0c8ff 30%, #b24bff 70%, #6a1ab8); animation: ssrFlash 0.9s ease-out both; }
+/* 5. card descends in a purple aura with trailing sparkles */
+.gacha-reveal.r-SSR.open .rv-card { animation: cardDescend 0.9s cubic-bezier(.2,.9,.3,1.15) both, ssrCard 1.8s ease-in-out 0.9s infinite; }
+@keyframes cardDescend { 0% { transform: translateY(-75vh) scale(0.75) rotate(-4deg); opacity: 0; } 15% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+.rv-aura { position: relative; z-index: 1; width: min(460px, 110vw); height: min(560px, 120vh); border-radius: 50%; pointer-events: none; display: none;
+  background: radial-gradient(ellipse, rgba(240,170,255,0.75), rgba(180,70,255,0.45) 35%, transparent 68%); filter: blur(6px); }
+.gacha-reveal.open .rv-aura { display: block; animation: cardDescend 0.9s cubic-bezier(.2,.9,.3,1.15) both, auraPulse 1.6s ease-in-out 0.9s infinite; }
+@keyframes auraPulse { 50% { transform: scale(1.12); opacity: 0.75; } }
+.rv-trail { position: relative; z-index: 3; width: 0; height: 0; display: none; pointer-events: none; }
+.gacha-reveal.open .rv-trail { display: block; }
+.rv-trail i { position: absolute; left: var(--x); top: 0; width: var(--s); height: var(--s); border-radius: 50%; background: #fff; box-shadow: 0 0 8px #f0c0ff, 0 0 16px #b24bff;
+  animation: trailFall var(--t) ease-out var(--d) both; }
+.rv-trail i:nth-child(3n) { border-radius: 1px; transform: rotate(45deg); background: #f3b8ff; }
+@keyframes trailFall { 0% { transform: translateY(-70vh); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(calc(40px + var(--s) * 8)); opacity: 0; } }
+/* 6. pulsing banner + Johnny bursts in */
+.gacha-reveal.r-SSR.st-banner .rv-banner { animation: bannerPulse 0.9s ease-in-out infinite; }
+@keyframes bannerPulse { 0%, 100% { transform: scale(1); text-shadow: 0 0 10px #e7a6ff, 0 0 22px #b24bff; } 50% { transform: scale(1.16); text-shadow: 0 0 18px #fff, 0 0 40px #d77bff; } }
+.gacha-reveal.r-SSR.st-banner .rv-banner b { animation: badgeHue 1.4s linear infinite; }
+@keyframes badgeHue { 50% { filter: hue-rotate(40deg) brightness(1.25); } }
+.rv-johnny { position: absolute; left: max(2vw, calc(50% - 560px)); bottom: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
+  transform: translateY(110%); opacity: 0; }
+.rv-johnny img { width: 222px; height: 400px; image-rendering: pixelated; image-rendering: crisp-edges; filter: drop-shadow(0 0 18px #e7a6ff) drop-shadow(0 0 40px #b24bff); }
+.rv-jsay { max-width: 260px; background: #fbf1ff; color: #3a1270; font-weight: 900; font-size: 20px; padding: 10px 14px; border-radius: 16px; border: 3px solid #e7c6ff; text-align: center;
+  box-shadow: 0 4px 0 #b07ce0, 0 0 22px rgba(240,200,255,0.6); }
+.gacha-reveal.st-banner .rv-johnny { animation: johnnyPop 0.7s var(--ease) both; }
+.gacha-reveal.st-banner .rv-johnny img { animation: johnnyCheer 0.5s ease-in-out 0.7s infinite alternate; }
+.gacha-reveal.closing .rv-johnny { animation: fadeOut 0.26s ease-in both; transform: none; }
+@keyframes johnnyPop { 0% { transform: translateY(110%) rotate(-8deg); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes johnnyCheer { from { transform: translateY(0) rotate(-3deg); } to { transform: translateY(-18px) rotate(3deg); } }
+
+/* phone: Johnny 111x200 in the shop, smaller effects */
+@media (max-width: 900px), (max-height: 520px) {
+  .gacha { gap: 14px; padding: 12px 14px 10px; }
+  .johnny { width: 111px; height: 200px; }
+  .johnny-wrap { padding-top: 6px; gap: 5px; }
+  .johnny-wrap::before { width: 120px; height: 22px; bottom: 26px; }
+  .johnny-wrap::after { width: 150px; }
+  .johnny-name { font-size: 12.5px; padding: 2px 9px; }
+  .johnny-say { font-size: 15px; padding: 10px 14px; min-height: 62px; border-radius: 16px; }
+  .johnny-say::before { left: -12px; margin-top: -10px; border-width: 10px; border-left: 0; }
+  .johnny-say::after { left: -8px; margin-top: -8px; border-width: 8px; border-left: 0; }
+  .btn.roll { min-height: 52px; font-size: 22px; }
+  .gacha-side { gap: 8px; }
+  .rv-ring.ring-a span { --rr: -150px; font-size: 20px; }
+  .rv-ring.ring-b span { --rr: -185px; font-size: 14px; }
+  .rv-johnny { left: 1vw; }
+  .rv-johnny img { width: 92px; height: 166px; }
+  .rv-jsay { font-size: 13px; max-width: 150px; padding: 6px 9px; }
+  .gacha-reveal.r-SR .rv-card::before { font-size: 60px; }
+}
+@media (prefers-reduced-motion: reduce) { .rv-vortex, .rv-circle g, .rv-ring, .rv-coins i, .gacha::before { animation: none !important; } }

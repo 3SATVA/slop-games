@@ -381,7 +381,7 @@ window.__horse = {
       drag: { ...input.drag }, maxDrag: input.maxDrag,
       slots: r?.slots, cooldowns: r ? [...r.cooldowns] : null, aiming: r ? r.aiming : -1, grappleRange: ABILITY.grappleRange, aimMode: input.aimMode,
       cam: { ...renderer.cam }, view: { w: window.innerWidth, h: window.innerHeight },
-      items: r?.abilities.items.map((it) => ({ kind: it.kind, owner: it.owner, t: it.t, ...('pos' in it ? { x: it.pos.x, y: it.pos.y } : {}), ...(it.kind === 'hook' ? { target: it.target, done: it.done, result: it.result } : {}), ...('to' in it ? { tx: it.to.x, ty: it.to.y, done: it.done } : {}), ...('pts' in it ? { pts: it.pts.map((q) => [q.x, q.y]) } : {}), ...('hits' in it ? { hits: it.hits } : {}), ...('vel' in it ? { vx: it.vel.x, vy: it.vel.y } : {}), ...(it.kind === 'robot' ? { s: it.s, lat: it.lat, speed: it.speed, target: it.target, life: it.life } : {}), ...(it.kind === 'banana' ? { r: it.r } : {}), ...(it.kind === 'nade' ? { links: it.links.map((l) => ({ ...l })), life: it.life } : {}) })),
+      items: r?.abilities.items.map((it) => ({ kind: it.kind, owner: it.owner, t: it.t, ...('pos' in it ? { x: it.pos.x, y: it.pos.y } : {}), ...(it.kind === 'hook' ? { target: it.target, done: it.done, result: it.result } : {}), ...('to' in it ? { tx: it.to.x, ty: it.to.y, done: it.done } : {}), ...('pts' in it ? { pts: it.pts.map((q) => [q.x, q.y]) } : {}), ...('hits' in it ? { hits: it.hits } : {}), ...('vel' in it ? { vx: it.vel.x, vy: it.vel.y } : {}), ...(it.kind === 'robot' ? { s: it.s, lat: it.lat, speed: it.speed, target: it.target, life: it.life } : {}), ...(it.kind === 'banana' ? { r: it.r } : {}), ...(it.kind === 'nade' ? { links: it.links.map((l) => ({ ...l })), life: it.life } : {}), ...(it.kind === 'meteor' ? { life: it.life, drops: it.drops.map((d) => ({ at: d.at, done: d.done, hit: [...d.hit], x: d.pos?.x ?? null, y: d.pos?.y ?? null })) } : {}) })),
       used: r ? { ...r.abilities.used } : null,
       pen: pen.debug(),
       tutorial: tut ? { step: tut.step?.id ?? null, index: tut.i, count: tut.steps.length, ids: tut.steps.map((x) => x.id), next: !tutNext.hidden } : null,
@@ -403,10 +403,11 @@ window.__horse = {
     grantCoins: (n: number) => { save = loadSave(); save.coins += n; storeSave(save); ui.updateWallet(save); if (screen === 'shop') refreshShop() },
     /** Roll n times without saving; returns counts per rarity (rate check). */
     rollStats: (n: number) => { const c: Record<string, number> = { C: 0, R: 0, SR: 0, SSR: 0 }; for (let i = 0; i < n; i++) c[abilityDef(rollAbility()).rarity]++; return c },
+    rollIdStats: (n: number) => { const c: Record<string, number> = {}; for (let i = 0; i < n; i++) { const id = rollAbility(); c[id] = (c[id] || 0) + 1 } return c },
     rarities: () => Object.fromEntries(ABILITIES.map((a) => [a.id, a.rarity])),
     /** Make the next gacha roll(s) give these abilities. */
     forceRoll: (...ids: AbilityId[]) => { forcedRolls.length = 0; forcedRolls.push(...ids) },
-    gacha: () => { const el = document.getElementById('gachaReveal')!; return { open: ui.gachaOpen, phase: el.dataset.phase || '', rarity: el.dataset.rarity || '' } },
+    gacha: () => { const el = document.getElementById('gachaReveal')!; return { open: ui.gachaOpen, phase: el.dataset.phase || '', stage: el.dataset.stage || '', rarity: el.dataset.rarity || '' } },
     /** Unlock an ability without paying. */
     grantAbility: (id: AbilityId) => {
       save = loadSave(); save.owned[id] = true; storeSave(save)
@@ -436,6 +437,13 @@ window.__horse = {
     resetSave: () => { localStorage.removeItem('derby.save'); save = loadSave(); ui.updateWallet(save); if (screen === 'shop') refreshShop() },
     useAbility: (slot = 0) => (race ? race.useSlot(slot) : false),
     /** Force horse `id` to use ability `ab` right now (bots included). */
+    /** Meteor Storm test hook: drop one meteor owned by horse `owner` at (x, y), landing `delay` s from now (marker shows meteorWarn before). */
+    meteorAt: (owner: number, x: number, y: number, delay = ABILITY.meteorWarn) => {
+      if (!race) return false
+      const at = delay
+      race.abilities.items.push({ owner, kind: 'meteor', t: 0, life: at + 0.8, hits: 0, drops: [{ at, aimed: false, pos: { x, y }, done: false, hit: [], tilt: 0 }] })
+      return true
+    },
     botUse: (id: number, ab: AbilityId) => !!race && race.abilities.use(ab, race.horses[id], true),
     /** Electricity-nade chain links if horse `owner`'s nade landed at (x, y) right now. */
     nadeChainAt: (owner: number, x: number, y: number) => (race ? race.abilities.nadeChain(owner, { x, y }) : null),

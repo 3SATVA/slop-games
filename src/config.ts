@@ -159,6 +159,15 @@ export const ABILITY = {
   nadeStunSeconds: 1.25,
   nadeSlowMul: 0.85,
   nadeSlowSeconds: 2,
+  /** Meteor Storm (SSR): meteors rain on random spots all over the track (some near rivals). A warning marker shows where each lands. */
+  meteorCount: 30,
+  meteorSeconds: 4.5,
+  meteorWarn: 0.9,
+  /** Impact radius; a horse is hit if its centre is within radius + 10. */
+  meteorRadius: 26,
+  meteorStunSeconds: 1,
+  /** Share of meteors aimed near a random rival (the rest land anywhere on the track). */
+  meteorAimedShare: 0.4,
   /** Banana peel of doom: dropped behind you; whoever steps on it spins out. */
   bananaSpinSeconds: 2.6,
   bananaRadius: 44, // v9: was 20; a horse trips within radius + 14 (34 → 58, 1.7x)
@@ -197,7 +206,7 @@ export const ABILITY = {
   papayaFlySeconds: 0.55,
   papayaStunSeconds: 1.8,
   /** Seconds between uses, per ability (player and bots alike). Stronger = longer. */
-  cooldown: { banana: 8, ball: 10, fireball: 12, grapple: 12, roomba: 16, emp: 14, hay: 16, papaya: 16, rocket: 23, nade: 15 } as Record<'grapple' | 'ball' | 'roomba' | 'banana' | 'fireball' | 'emp' | 'hay' | 'papaya' | 'rocket' | 'nade', number>,
+  cooldown: { banana: 8, ball: 10, fireball: 12, grapple: 12, roomba: 16, emp: 14, hay: 16, papaya: 16, rocket: 23, nade: 15, meteor: 24 } as Record<'grapple' | 'ball' | 'roomba' | 'banana' | 'fireball' | 'emp' | 'hay' | 'papaya' | 'rocket' | 'nade' | 'meteor', number>,
   /** Bots: first use at a random moment this many seconds after GO; then whenever it's ready. */
   botFirstMin: 5,
   botFirstMax: 25,

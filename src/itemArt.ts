@@ -16,6 +16,16 @@ export function drawItems(ctx: CanvasRenderingContext2D, items: Item[], horses: 
       else drawLightning(ctx, it, horses, time)
       continue
     }
+    if (it.kind === 'meteor') {
+      for (const d of it.drops) {
+        if (!d.pos) continue
+        const f = 1 - (d.at - it.t) / ABILITY.meteorWarn // 0 = marker appears, 1 = impact
+        if (ground) { if (!d.done) drawMeteorMarker(ctx, d.pos.x, d.pos.y, ABILITY.meteorRadius, f, time) }
+        else if (!d.done) { if (f > 0.35) drawMeteor(ctx, d.pos.x, d.pos.y, (f - 0.35) / 0.65, d.tilt, time) }
+        else if (it.t - d.at < 0.3) drawMeteorBlast(ctx, d.pos.x, d.pos.y, ABILITY.meteorRadius, (it.t - d.at) / 0.3)
+      }
+      continue
+    }
     if ((it.kind === 'banana') !== ground) continue
     switch (it.kind) {
       case 'emp': drawEmp(ctx, it.pos.x, it.pos.y, it.r, it.t / it.life); break
@@ -213,6 +223,57 @@ export function drawPapayaTarget(ctx: CanvasRenderingContext2D, x: number, y: nu
   ctx.strokeStyle = '#d8231a'; ctx.lineWidth = 3
   ctx.beginPath(); ctx.moveTo(x - 22, y); ctx.lineTo(x + 22, y); ctx.moveTo(x, y - 22); ctx.lineTo(x, y + 22); ctx.stroke()
   ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.stroke()
+  ctx.restore()
+}
+
+/** Meteor warning: a pulsing red ring with a shadow that darkens and tightens as the meteor nears. */
+export function drawMeteorMarker(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f: number, time: number) {
+  f = Math.max(0, Math.min(1, f))
+  ctx.save()
+  const pulse = 0.5 + 0.5 * Math.sin(time * 18)
+  ctx.fillStyle = `rgba(20,0,0,${0.12 + 0.38 * f})`
+  ctx.beginPath(); ctx.ellipse(x, y, r * (0.45 + 0.55 * f), r * (0.35 + 0.45 * f), 0, 0, Math.PI * 2); ctx.fill()
+  ctx.strokeStyle = `rgba(255,${60 + 60 * pulse},40,${0.55 + 0.4 * f})`; ctx.lineWidth = 3
+  ctx.setLineDash([7, 6]); ctx.lineDashOffset = -time * 40
+  ctx.beginPath(); ctx.arc(x, y, r + 8, 0, Math.PI * 2); ctx.stroke()
+  ctx.setLineDash([])
+  ctx.strokeStyle = `rgba(255,70,40,${0.35 + 0.5 * f})`; ctx.lineWidth = 2
+  const c = r * 0.55
+  ctx.beginPath(); ctx.moveTo(x - c, y - c); ctx.lineTo(x + c, y + c); ctx.moveTo(x + c, y - c); ctx.lineTo(x - c, y + c); ctx.stroke()
+  ctx.restore()
+}
+
+/** A falling meteor: a rock with a fiery tail, dropping in from the upper right onto (x, y). `f` 0..1 = impact. */
+export function drawMeteor(ctx: CanvasRenderingContext2D, x: number, y: number, f: number, tilt: number, time: number) {
+  const k = 1 - f
+  const mx = x + (220 + tilt * 120) * k, my = y - 520 * k
+  const ang = Math.atan2(y - my, x - mx)
+  ctx.save()
+  ctx.translate(mx, my); ctx.rotate(ang)
+  const g = ctx.createLinearGradient(-150, 0, 0, 0)
+  g.addColorStop(0, 'rgba(255,90,30,0)'); g.addColorStop(0.6, 'rgba(255,140,40,0.55)'); g.addColorStop(1, 'rgba(255,240,170,0.95)')
+  ctx.fillStyle = g
+  ctx.beginPath(); ctx.moveTo(-150, 0); ctx.lineTo(0, -14); ctx.lineTo(0, 14); ctx.closePath(); ctx.fill()
+  const fl = 1 + 0.15 * Math.sin(time * 40)
+  ctx.fillStyle = 'rgba(255,200,80,0.7)'
+  ctx.beginPath(); ctx.arc(0, 0, 18 * fl, 0, Math.PI * 2); ctx.fill()
+  ctx.rotate(time * 6)
+  ctx.fillStyle = '#5a3d33'
+  ctx.beginPath()
+  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2, rr = i % 2 ? 11 : 14; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) }
+  ctx.closePath(); ctx.fill()
+  ctx.fillStyle = '#ff7a2a'; ctx.fillRect(-4, -4, 6, 6)
+  ctx.fillStyle = '#3a2620'; ctx.fillRect(3, 2, 5, 5)
+  ctx.restore()
+}
+
+/** Impact flash: a white-hot disc and an expanding orange ring the size of the hit box. */
+export function drawMeteorBlast(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f: number) {
+  ctx.save()
+  ctx.fillStyle = `rgba(255,240,190,${0.85 * (1 - f)})`
+  ctx.beginPath(); ctx.arc(x, y, r * (0.6 + 0.6 * f), 0, Math.PI * 2); ctx.fill()
+  ctx.strokeStyle = `rgba(255,120,40,${1 - f})`; ctx.lineWidth = 5
+  ctx.beginPath(); ctx.arc(x, y, r + 10 + 30 * f, 0, Math.PI * 2); ctx.stroke()
   ctx.restore()
 }
 

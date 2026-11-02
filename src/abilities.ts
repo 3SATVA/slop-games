@@ -5,7 +5,7 @@ import { blast, type PhysEvent } from './physics'
 import { locate, sample, type Track } from './track'
 
 /** 'roomba' is the Robot Horse (kept the old id so roomba owners keep it). */
-export type AbilityId = 'grapple' | 'ball' | 'roomba' | 'banana' | 'fireball' | 'emp' | 'hay' | 'papaya' | 'rocket' | 'nade'
+export type AbilityId = 'grapple' | 'ball' | 'roomba' | 'banana' | 'fireball' | 'emp' | 'hay' | 'papaya' | 'rocket' | 'nade' | 'meteor'
 
 export interface AbilityDef { id: AbilityId; name: string; icon: string; rarity: Rarity; desc: string }
 
@@ -20,6 +20,7 @@ export const ABILITIES: AbilityDef[] = [
   { id: 'emp', name: 'EMP', icon: '⚡', rarity: 'SR', desc: 'An electric pulse around you. Every rival inside the ring is stunned for 0.75s, then runs at 0.75x speed for 3s.' },
   { id: 'grapple', name: 'Grappling Hook', icon: '🪝', rarity: 'SSR', desc: 'Hooks the nearest rival within range and reels them in. Only if they reach you do they get a mini explosion: a short stun and no catch-up boost.' },
   { id: 'papaya', name: 'Papaya-Bomb', icon: '🥭', rarity: 'SSR', desc: 'Tap the track to throw it. It lands 1s later and explodes in a big radius: rivals there get a short stun and no catch-up boost.' },
+  { id: 'meteor', name: 'Meteor Storm', icon: '☄️', rarity: 'SSR', desc: `Summons ${ABILITY.meteorCount} meteors that rain down all over the track for ${ABILITY.meteorSeconds}s. A red marker shows where each one lands. Any rival a meteor hits is stunned ${ABILITY.meteorStunSeconds}s with no catch-up boost. You're immune.` },
 ]
 export const abilityDef = (id: AbilityId) => ABILITIES.find((a) => a.id === id)!
 
@@ -27,7 +28,7 @@ export const abilityDef = (id: AbilityId) => ABILITIES.find((a) => a.id === id)!
 
 export interface Save { coins: number; owned: Record<AbilityId, boolean>; equipped: (AbilityId | null)[] }
 const KEY = 'derby.save'
-const IDS: AbilityId[] = ['grapple', 'ball', 'roomba', 'banana', 'fireball', 'emp', 'hay', 'papaya', 'rocket', 'nade']
+const IDS: AbilityId[] = ['grapple', 'ball', 'roomba', 'banana', 'fireball', 'emp', 'hay', 'papaya', 'rocket', 'nade', 'meteor']
 /** Abilities that are aimed: press, then tap/click the track. */
 export const AIMED: AbilityId[] = ['papaya', 'nade']
 
@@ -105,10 +106,14 @@ export type Item = { owner: number } & (
   | { kind: 'hook'; target: number; t: number; life: number; done: boolean; /** 'hit' = reached you and exploded, 'broken' = pull interrupted. */ result: '' | 'hit' | 'broken' }
   | { kind: 'emp'; pos: Vec; t: number; life: number; r: number; hits: number }
   | { kind: 'hay'; t: number; life: number; phase: number; hit: Set<number>[]; hits: number; pts: Vec[] }
+  /** Meteor Storm: `drops` land at time `at`; `pos` is picked when the warning marker appears (at - meteorWarn). */
+  | { kind: 'meteor'; t: number; life: number; drops: MeteorDrop[]; hits: number }
   | { kind: 'papaya'; from: Vec; to: Vec; pos: Vec; z: number; t: number; life: number; r: number; done: boolean; hits: number })
 
+export interface MeteorDrop { at: number; aimed: boolean; pos: Vec | null; done: boolean; hit: number[]; tilt: number }
+
 /** `player`: the player is involved (used it, got hit, or scored), so it's worth a toast + sound. */
-export interface AbilityNotice { text: string; sound?: 'zap' | 'whoosh' | 'boing' | 'sizzle' | 'slip'; player: boolean }
+export interface AbilityNotice { text: string; sound?: 'meteor' | 'zap' | 'whoosh' | 'boing' | 'sizzle' | 'slip'; player: boolean }
 
 /** Runs everyone's abilities during a race: the player's and the bots'. An item never hurts its owner. */
 export class AbilitySystem {
@@ -191,6 +196,23 @@ export class AbilitySystem {
       }
     }
     return links
+  }
+
+  /** A meteor landing spot: anywhere on the track, or (aimed) near where a random rival of `owner` will be. */
+  meteorSpot(owner: number, aimed: boolean): Vec {
+    const tr = this.tr, lim = tr.halfWidth - 10
+    const rivals = this.rivalsOf(owner).filter((h) => h.state !== 'flying')
+    if (aimed && rivals.length) {
+      const h = rivals[(Math.random() * rivals.length) | 0]
+      const a = rand(0, Math.PI * 2), r = rand(0, 110)
+      const q = { x: h.pos.x + h.vel.x * ABILITY.meteorWarn + Math.cos(a) * r, y: h.pos.y + h.vel.y * ABILITY.meteorWarn + Math.sin(a) * r }
+      const loc = locate(tr, q)
+      const l = clamp(loc.lat, -lim, lim)
+      return { x: loc.p.x + loc.nrm.x * l, y: loc.p.y + loc.nrm.y * l }
+    }
+    const at = sample(tr, rand(0, tr.length))
+    const l = rand(-lim, lim)
+    return { x: at.p.x + at.nrm.x * l, y: at.p.y + at.nrm.y * l }
   }
 
   /** Bots: the Electricity-nade landing spot (a rival ahead, or the player) that would zap the most horses. Null if none. */
@@ -290,6 +312,16 @@ export class AbilitySystem {
         if (!to) return false
         this.items.push({ owner: p.id, kind: 'papaya', from: { ...p.pos }, to, pos: { ...p.pos }, z: 0, t: 0, life: ABILITY.papayaFlight + 0.05, r: ABILITY.papayaRadius, done: false, hits: 0 })
         this.say(me ? '🥭 Papaya-Bomb away!' : '', me, 'whoosh')
+        break
+      }
+      case 'meteor': {
+        const n = ABILITY.meteorCount, span = ABILITY.meteorSeconds
+        const drops: MeteorDrop[] = Array.from({ length: n }, (_, k) => ({
+          at: ABILITY.meteorWarn + (k + rand(0, 0.9)) * span / n,
+          aimed: Math.random() < ABILITY.meteorAimedShare, pos: null, done: false, hit: [], tilt: rand(-0.5, 0.5),
+        }))
+        this.items.push({ owner: p.id, kind: 'meteor', t: 0, life: ABILITY.meteorWarn + span + 0.8, drops, hits: 0 })
+        this.say(me ? '☄️ METEOR STORM! Watch the red markers!' : '☄️ Meteor storm incoming! Dodge the red markers!', true, 'meteor')
         break
       }
       case 'banana': {
@@ -452,6 +484,29 @@ export class AbilitySystem {
           break
         }
         case 'emp': break
+        case 'meteor': {
+          for (const d of it.drops) {
+            if (!d.pos && it.t >= d.at - ABILITY.meteorWarn) d.pos = this.meteorSpot(it.owner, d.aimed)
+            if (d.done || !d.pos || it.t < d.at) continue
+            d.done = true
+            let hitMe = false
+            for (const h of this.rivalsOf(it.owner)) {
+              if (!canBeHit(h)) continue
+              if (Math.hypot(h.pos.x - d.pos.x, h.pos.y - d.pos.y) > ABILITY.meteorRadius + 10) continue
+              h.state = 'stunned'; h.stunTimer = ABILITY.meteorStunSeconds; h.noBoost = true
+              h.vel = { x: 0, y: 0 }; h.fwdSpeed = 0; h.reverseTimer = 0; h.boostTimer = 0; h.rocketTimer = 0
+              h.zapTimer = 0
+              d.hit.push(h.id); it.hits++
+              if (h.isPlayer) hitMe = true
+            }
+            ev.push({ type: 'explode', x: d.pos.x, y: d.pos.y, victim: -1, meteor: true })
+            if (d.hit.length && (p.isPlayer || hitMe)) {
+              const names = d.hit.map((id) => this.horses[id].name).join(' & ')
+              this.say(hitMe ? `☄️ A meteor${p.isPlayer ? '' : ` from ${p.name}`} hit you!` : `☄️ Meteor hit ${names}!`, true)
+            }
+          }
+          break
+        }
         case 'hay': {
           const n = ABILITY.hayBundles
           it.pts = []

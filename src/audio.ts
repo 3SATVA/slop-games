@@ -88,6 +88,13 @@ export class Audio {
   }
   chime() { [880, 1175, 1568].forEach((f, i) => this.tone(f, 0.16, 'sine', 0.1, i * 0.07)) }
   coin() { this.tone(988, 0.08, 'square', 0.07); this.tone(1319, 0.2, 'square', 0.07, 0.08) }
+  /** Meteor Storm cast: a low rumble and falling whistles. */
+  meteorStorm() {
+    this.tone(70, 1.4, 'sawtooth', 0.07, 0, 40); this.noise(1.4, 0.1, 1200, 200)
+    for (let i = 0; i < 4; i++) this.tone(1800 - i * 120, 0.5, 'sine', 0.05, 0.15 + i * 0.25, 500)
+  }
+  /** One meteor landing (quieter than a horse explosion). */
+  meteorHit(near = 1) { this.noise(0.45, 0.3 * near, 3000, 150); this.tone(90, 0.3, 'sine', 0.3 * near, 0, 40) }
   whoosh() { this.noise(0.35, 0.18, 2500, 600) }
   bump(s: number) { this.tone(160, 0.12, 'triangle', 0.12 + 0.2 * s, 0, 70) }
   scrape() { this.noise(0.12, 0.06, 1800, 500) }

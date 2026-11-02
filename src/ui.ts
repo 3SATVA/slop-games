@@ -130,57 +130,84 @@ export class UI {
     b.classList.remove('deny'); void b.offsetWidth; b.classList.add('deny')
   }
 
+  private revealToken = 0
+
   /** The roll reveal: a magic orb charges (longer for rarer pulls), then bursts into the ability card.
-   *  C plain, R blue glow, SR gold burst, SSR purple screen flash + shake + spark storm + glowing banner. */
+   *  C plain, R blue glow.
+   *  SR: gold orb, then the card flips over, a shine sweeps across it, gold coins rain and star rings spin.
+   *  SSR cinematic, one stage at a time (el.dataset.stage): dark (screen dims) -> circle (purple magic circle + vortex)
+   *  -> lightning (cracks) -> shatter (orb bursts into shards, flash) -> descend (card floats down in a purple aura,
+   *  trailing sparkles) -> banner (pulsing banner, big Johnny reaction). */
   revealRoll(res: RollResult, onDone: () => void, sound: { charge(r: Rarity): void; reveal(r: Rarity): void }) {
     const el = $('gachaReveal')
     const def = abilityDef(res.id)
     const r = res.rarity
-    const charge = { C: 700, R: 900, SR: 1150, SSR: 1600 }[r]
+    const ssr = r === 'SSR', sr = r === 'SR'
+    const charge = { C: 700, R: 900, SR: 1150, SSR: 2350 }[r]
+    const token = ++this.revealToken
+    const live = () => token === this.revealToken && el.dataset.phase !== 'closing' && el.dataset.phase !== ''
     this.gachaOpen = true
     $<HTMLButtonElement>('btnRoll').disabled = true
     el.className = `gacha-reveal r-${r} charging`
     el.dataset.rarity = r
     el.dataset.phase = 'charging'
-    el.style.setProperty('--charge', `${charge}ms`)
+    el.dataset.stage = ssr ? 'dark' : 'charge'
+    el.style.setProperty('--charge', `${ssr ? 2000 : charge}ms`)
+    const mobile = matchMedia('(max-width: 900px), (max-height: 520px)').matches
     el.innerHTML = `
       <div class="rv-tint"></div>
+      ${ssr ? `<div class="rv-vortex"></div>${magicCircle()}${bolts()}` : ''}
       <div class="rv-rays"></div>
+      ${sr ? starRings() : ''}
       <div class="rv-orb"><span></span></div>
+      ${ssr ? `<div class="rv-shards">${shards(mobile ? 14 : 20)}</div>` : ''}
       <div class="rv-burst"></div>
+      ${ssr ? '<div class="rv-aura"></div>' : ''}
+      ${ssr ? `<div class="rv-trail">${trail(mobile ? 14 : 22)}</div>` : ''}
       <div class="rv-card r-${r}">
-        <div class="rv-banner"><b>${r}</b><span>${GACHA.names[r]}${r === 'SSR' ? '!!' : r === 'SR' ? '!' : ''}</span></div>
+        <div class="rv-banner"><b>${r}</b><span>${GACHA.names[r]}${ssr ? '!!' : sr ? '!' : ''}</span></div>
         <div class="rv-ico">${def.icon}</div>
         <div class="rv-name">${def.name}</div>
         <div class="rv-note">${res.dupe ? `Duplicate! Johnny refunds <b>🪙${res.refund}</b>` : '<b>NEW!</b> Unlocked for good'}</div>
-        <button class="btn rv-ok" type="button">${r === 'SSR' ? 'INCREDIBLE!' : r === 'SR' ? 'Awesome!' : 'Nice!'}</button>
-      </div>`
+        <button class="btn rv-ok" type="button">${ssr ? 'INCREDIBLE!' : sr ? 'Awesome!' : 'Nice!'}</button>
+      </div>
+      ${sr ? `<div class="rv-coins">${coins(mobile ? 18 : 30)}</div>` : ''}
+      ${ssr ? `<div class="rv-johnny"><div class="rv-jsay">${res.dupe ? 'SSR again?! Take some coins, legend!' : 'S-S-SSR!!! NEIGH-CREDIBLE!'}</div><img src="/johnny.png" alt="Johnny Horseshoe the IV cheering" width="74" height="133" /></div>` : ''}`
     el.hidden = false
     sound.charge(r)
     const shop = this.shop.querySelector<HTMLElement>('.shop-panel')!
+    const stage = (name: string, at: number) => setTimeout(() => { if (live()) { el.dataset.stage = name; el.classList.add(`st-${name}`) } }, at)
+    if (ssr) { el.classList.add('st-dark'); stage('circle', 380); stage('lightning', 1150); stage('shatter', 2000) }
     let closed = false
     const close = () => {
       if (closed || el.dataset.phase !== 'open') return
       closed = true
       el.dataset.phase = 'closing'
       el.classList.add('closing')
-      setTimeout(() => { el.hidden = true; el.innerHTML = ''; el.dataset.phase = ''; this.gachaOpen = false; onDone() }, 260)
+      setTimeout(() => {
+        if (token !== this.revealToken) return
+        el.hidden = true; el.innerHTML = ''; el.dataset.phase = ''; el.dataset.stage = ''; this.gachaOpen = false; onDone()
+      }, 260)
     }
     setTimeout(() => {
+      if (token !== this.revealToken) return
       el.classList.remove('charging'); el.classList.add('open'); el.dataset.phase = 'open'
+      if (ssr) { el.dataset.stage = 'descend'; el.classList.add('st-descend'); stage('banner', 900) }
+      else if (sr) { el.dataset.stage = 'flip'; el.classList.add('st-flip'); stage('shine', 650) }
+      else el.dataset.stage = 'open'
       sound.reveal(r)
       const n = { C: 0, R: 14, SR: 30, SSR: 64 }[r]
       const burst = el.querySelector('.rv-burst')!
       for (let i = 0; i < n; i++) {
         const p = document.createElement('i')
-        const a = Math.random() * Math.PI * 2, d = 90 + Math.random() * (r === 'SSR' ? 320 : 200)
+        const a = Math.random() * Math.PI * 2, d = 90 + Math.random() * (ssr ? 320 : 200)
         p.style.setProperty('--dx', `${Math.cos(a) * d}px`)
         p.style.setProperty('--dy', `${Math.sin(a) * d}px`)
-        p.style.setProperty('--s', `${4 + Math.random() * (r === 'SSR' ? 9 : 6)}px`)
+        p.style.setProperty('--s', `${4 + Math.random() * (ssr ? 9 : 6)}px`)
         p.style.setProperty('--t', `${0.6 + Math.random() * 0.8}s`)
         burst.appendChild(p)
       }
-      if (r === 'SSR' || r === 'SR') { shop.classList.remove('shake', 'shake-sm'); void shop.offsetWidth; shop.classList.add(r === 'SSR' ? 'shake' : 'shake-sm') }
+      if (ssr || sr) { shop.classList.remove('shake', 'shake-sm'); void shop.offsetWidth; shop.classList.add(ssr ? 'shake' : 'shake-sm') }
       el.querySelector('.rv-ok')!.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); close() })
     }, charge)
     el.onclick = () => close()
@@ -315,4 +342,76 @@ export class UI {
 export function fmtTime(t: number) {
   const m = Math.floor(t / 60), s = t - m * 60
   return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`
+}
+
+// ---- Reveal effect markup (SR / SSR) ----
+const rnd = (a: number, b: number) => a + Math.random() * (b - a)
+
+/** SSR magic circle: two rune rings, a hexagram and dots (SVG, rotated by CSS). */
+function magicCircle(): string {
+  const runes = 'ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ'
+  let txt = ''
+  for (let i = 0; i < 24; i++) {
+    const a = i / 24 * 360
+    txt += `<text x="0" y="-206" transform="rotate(${a})" text-anchor="middle">${runes[i % runes.length]}</text>`
+  }
+  const tri = (rot: number) => [0, 1, 2].map((k) => { const a = (rot + k * 120 - 90) * Math.PI / 180; return `${(Math.cos(a) * 170).toFixed(1)},${(Math.sin(a) * 170).toFixed(1)}` }).join(' ')
+  return `<svg class="rv-circle" viewBox="-250 -250 500 500" aria-hidden="true">
+    <g class="c-outer"><circle r="236" /><circle r="190" />${txt}</g>
+    <g class="c-inner"><polygon points="${tri(0)}" /><polygon points="${tri(60)}" /><circle r="170" /><circle r="96" /><circle r="58" class="thin" /></g>
+  </svg>`
+}
+
+/** SSR lightning cracks radiating from the orb. */
+function bolts(): string {
+  let d = ''
+  const n = 8
+  for (let i = 0; i < n; i++) {
+    let a = (i / n) * Math.PI * 2 + rnd(-0.25, 0.25)
+    let x = Math.cos(a) * 70, y = Math.sin(a) * 70
+    let path = `M${x.toFixed(0)},${y.toFixed(0)}`
+    const len = rnd(320, 470)
+    for (let r = 70; r < len; r += rnd(28, 52)) {
+      a += rnd(-0.32, 0.32)
+      x = Math.cos(a) * r + rnd(-10, 10); y = Math.sin(a) * r + rnd(-10, 10)
+      path += ` L${x.toFixed(0)},${y.toFixed(0)}`
+      if (Math.random() < 0.18) { const b = a + rnd(-0.8, 0.8); d += `<path class="br" d="M${x.toFixed(0)},${y.toFixed(0)} L${(x + Math.cos(b) * 50).toFixed(0)},${(y + Math.sin(b) * 50).toFixed(0)} L${(x + Math.cos(b + 0.3) * 85).toFixed(0)},${(y + Math.sin(b + 0.3) * 85).toFixed(0)}" />` }
+    }
+    d += `<path style="--k:${i % 3}" d="${path}" />`
+  }
+  return `<svg class="rv-bolts" viewBox="-500 -500 1000 1000" aria-hidden="true">${d}</svg>`
+}
+
+/** SSR orb shards flying out when it shatters. */
+function shards(n: number): string {
+  let h = ''
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rnd(-0.2, 0.2), d = rnd(180, 420)
+    h += `<i style="--dx:${(Math.cos(a) * d).toFixed(0)}px;--dy:${(Math.sin(a) * d).toFixed(0)}px;--rot:${rnd(-540, 540).toFixed(0)}deg;--s:${rnd(14, 30).toFixed(0)}px;--t:${rnd(0.55, 0.95).toFixed(2)}s"></i>`
+  }
+  return h
+}
+
+/** SSR sparkles that trail the descending card. */
+function trail(n: number): string {
+  let h = ''
+  for (let i = 0; i < n; i++) h += `<i style="--x:${rnd(-140, 140).toFixed(0)}px;--d:${rnd(0, 0.9).toFixed(2)}s;--t:${rnd(0.8, 1.6).toFixed(2)}s;--s:${rnd(3, 8).toFixed(0)}px"></i>`
+  return h
+}
+
+/** SR gold coins raining down. */
+function coins(n: number): string {
+  let h = ''
+  for (let i = 0; i < n; i++) h += `<i style="left:${rnd(2, 98).toFixed(1)}%;--d:${rnd(0, 1.4).toFixed(2)}s;--t:${rnd(1.3, 2.3).toFixed(2)}s;--s:${rnd(16, 28).toFixed(0)}px;--sx:${rnd(0.6, 1.4).toFixed(2)}s"></i>`
+  return h
+}
+
+/** SR spinning star rings around the card. */
+function starRings(): string {
+  const ring = (cls: string, n: number) => {
+    let h = ''
+    for (let i = 0; i < n; i++) h += `<span style="--a:${(i / n * 360).toFixed(0)}deg">★</span>`
+    return `<div class="rv-ring ${cls}">${h}</div>`
+  }
+  return `<div class="rv-stars">${ring('ring-a', 12)}${ring('ring-b', 9)}</div>`
 }

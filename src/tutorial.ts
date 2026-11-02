@@ -18,7 +18,7 @@ import { ABILITY, GACHA, HORSE } from './config'
 import type { Race } from './race'
 
 /** Bump this whenever you append steps for a new feature. */
-export const TUTORIAL_VERSION = 6
+export const TUTORIAL_VERSION = 7
 export const TUTORIAL_KEY = 'derby.tutorial'
 
 export interface TutCtx {
@@ -124,6 +124,11 @@ export const STEPS: TutStep[] = [
     next: 'Next',
   },
   {
+    id: 'reveals', since: 7, where: 'shop', title: 'Johnny & the big reveals 🌟',
+    text: '<b>Johnny Horseshoe the IV</b> now runs the shop from a much bigger stall up top. Every roll has its own reveal: an <b>SR</b> rains gold coins, spins star rings and flips the card over, and an <b>SSR</b> darkens the shop, opens a purple magic circle, cracks lightning and shatters the orb.',
+    next: 'Next',
+  },
+  {
     id: 'equip', since: 1, where: 'shop', title: 'Equip it',
     text: (c) => {
       const id = c.save.equipped.find(Boolean)
@@ -194,6 +199,11 @@ export const STEPS: TutStep[] = [
     text: (c) => `<b>Electricity-nade</b>: use it, then ${c.mobile ? 'tap' : 'click'} on the track to throw, like the papaya. It lands in just ${ABILITY.nadeFlight}s and stuns rivals near it. The shock <b>jumps between horses close together</b>: each one is stunned ${ABILITY.nadeStunSeconds}s, then runs at ${Math.round(ABILITY.nadeSlowMul * 100)}% speed for ${ABILITY.nadeSlowSeconds}s (no catch-up boost). You're immune.`,
     next: 'Next',
   },
+  {
+    id: 'meteor', since: 7, where: 'any', title: 'New SSR: Meteor Storm ☄️',
+    text: `<b>Meteor Storm</b> (SSR) rains ${ABILITY.meteorCount} meteors on random spots all over the track for ${ABILITY.meteorSeconds}s. A <b>red marker</b> appears ${ABILITY.meteorWarn}s before each one lands, so steer away! Each meteor hits a small spot: a rival it hits is stunned ${ABILITY.meteorStunSeconds}s with <b>no catch-up boost</b>. You're immune to your own storm, but bots can cast it on you too.`,
+    next: 'Next',
+  },
   // ---- always last for new players ----
   {
     id: 'done', since: 1, where: 'any', title: "You're ready! 🏆",
@@ -227,6 +237,10 @@ export const NEWS: NewsItem[] = [
   { id: 'rocket-cd', since: 5, icon: '🚀', title: 'Rocket Hooves cooldown: 23s', text: `Rocket Hooves now take ${ABILITY.cooldown.rocket}s to recharge after each use.` },
   { id: 'gacha', since: 6, icon: '🔮', title: 'The Magic Shop is now a gacha!', text: `Instead of buying abilities, you now <b>roll</b> for them: 🪙${GACHA.price} per roll. Each ability has a rarity: <b>C</b> ${GACHA.rates.C}%, <b>R</b> ${GACHA.rates.R}%, <b>SR</b> ${GACHA.rates.SR}%, <b>SSR</b> ${GACHA.rates.SSR}%. Rolling one you already own refunds coins (C 🪙${GACHA.dupeRefund.C}, R 🪙${GACHA.dupeRefund.R}, SR 🪙${GACHA.dupeRefund.SR}, SSR 🪙${GACHA.dupeRefund.SSR}). Abilities you already unlocked stay yours.` },
   { id: 'johnny', since: 6, icon: '🐴', title: 'Meet Johnny Horseshoe the IV', text: 'The Magic Shop has a new keeper: <b>Johnny Horseshoe the IV</b>. He reacts to every roll, and he goes wild for an <b>SSR</b>. Pull the rarest abilities for a purple magic explosion!' },
+  // v7
+  { id: 'meteor', since: 7, icon: '☄️', title: 'New SSR ability: Meteor Storm', text: `Summons ${ABILITY.meteorCount} meteors that rain down all over the track for ${ABILITY.meteorSeconds}s. Red markers show where they land. A hit stuns for ${ABILITY.meteorStunSeconds}s with no catch-up boost. The caster is immune. The SSR pool is now Papaya-Bomb, Grappling Hook and Meteor Storm.` },
+  { id: 'johnny-big', since: 7, icon: '🐴', title: 'Johnny got a bigger stall', text: 'Johnny Horseshoe the IV is much bigger at the top of the Magic Shop, with a bigger speech bubble and bigger reactions.' },
+  { id: 'reveals', since: 7, icon: '🌟', title: 'New SR and SSR reveals', text: 'SR rolls now rain gold coins, spin star rings and flip the card. SSR rolls get a full cinematic: the shop goes dark, a purple magic circle opens, lightning cracks, the orb shatters and the card floats down in a purple aura.' },
 ]
 
 /** News for a player who last saw version `seen` (nothing for brand-new players). */

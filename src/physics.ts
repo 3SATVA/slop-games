@@ -4,7 +4,7 @@ import { approach, clamp, dot, fromAngle, wrapAngle } from './math'
 import { locate, type Track } from './track'
 
 export type PhysEvent =
-  | { type: 'explode'; x: number; y: number; victim: number; mini?: boolean; big?: boolean }
+  | { type: 'explode'; x: number; y: number; victim: number; mini?: boolean; big?: boolean; meteor?: boolean }
   | { type: 'launch'; x: number; y: number; victim: number; attacker: number; kind: HitKind }
   | { type: 'bump'; x: number; y: number; strength: number; a: number; b: number }
   | { type: 'scrape'; x: number; y: number; horse: number }

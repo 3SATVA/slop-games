@@ -158,7 +158,8 @@ export class Race {
     for (const n of this.abilities.notices) {
       if (!n.player) continue
       if (n.text) this.toast(n.text, 1.5)
-      if (n.sound === 'zap') this.audio.zap()
+      if (n.sound === 'meteor') this.audio.meteorStorm()
+      else if (n.sound === 'zap') this.audio.zap()
       else if (n.sound === 'boing') this.audio.boing()
       else if (n.sound === 'sizzle') this.audio.sizzle()
       else if (n.sound === 'slip') this.audio.slip()
@@ -324,6 +325,17 @@ export class Race {
         break
       }
       case 'explode': {
+        if (e.meteor) {
+          const d = dist(p.pos, { x: e.x, y: e.y })
+          this.fx.meteorImpact(e.x, e.y)
+          if (d < 1100) {
+            const k = 1 - d / 1100
+            this.fx.addShake(14 * k)
+            this.fx.flash = Math.max(this.fx.flash, 0.25 * k)
+            this.audio.meteorHit(0.7 * k + 0.1)
+          }
+          break
+        }
         const k = near(e.x, e.y)
         const m = e.big ? 1.6 : e.mini ? 0.5 : 1
         this.fx.explode(e.x, e.y, m)
