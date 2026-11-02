@@ -1,5 +1,5 @@
-import { ABILITIES, abilityDef, type AbilityId, type Save } from './abilities'
-import { ABILITY, HORSE, SLOTS } from './config'
+import { ABILITIES, abilityDef, type AbilityId, type RollResult, type Save } from './abilities'
+import { ABILITY, GACHA, HORSE, SLOTS, type Rarity } from './config'
 import { ordinal, type Race } from './race'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -26,6 +26,7 @@ export class UI {
     this.pause.hidden = s !== 'pause'
     this.results.hidden = s !== 'results'
     this.shop.hidden = s !== 'shop'
+    if (s !== 'shop') delete this.shop.dataset.shown
     this.hud.hidden = s === 'menu' || s === 'shop'
     if (s === 'menu' || s === 'results' || s === 'shop') { this.countdownEl.hidden = true; this.toastEl.hidden = true }
   }
@@ -45,10 +46,21 @@ export class UI {
     $('menuEquippedName').textContent = eq.length ? eq.map((id) => `${abilityDef(id).icon} ${abilityDef(id).name}`).join(', ') : 'nothing - visit the Magic Shop'
   }
 
-  /** Draw the magic shop. */
-  renderShop(save: Save, onBuy: (id: AbilityId) => void, onEquip: (id: AbilityId) => void, flash?: AbilityId) {
+  /** True while a gacha roll is charging or its result card is showing. */
+  gachaOpen = false
+
+  /** Draw the magic shop (gacha banner, rates, slots, collection). */
+  renderShop(save: Save, onEquip: (id: AbilityId) => void, flash?: AbilityId) {
     this.updateWallet(save)
+    this.ensureSparks()
     $('shopSlotsText').textContent = SLOTS === 1 ? 'one ability' : `${SLOTS} abilities`
+    $('rollPrice').textContent = String(GACHA.price)
+    const rollBtn = $<HTMLButtonElement>('btnRoll')
+    rollBtn.classList.toggle('cant', save.coins < GACHA.price)
+    rollBtn.disabled = this.gachaOpen
+    $('gachaRates').innerHTML = GACHA.order.map((r) =>
+      `<span class="rate r-${r}" title="${GACHA.names[r]}: ${ABILITIES.filter((a) => a.rarity === r).map((a) => a.name).join(', ')}"><b class="rb">${r}</b> ${GACHA.rates[r]}%</span>`).join('') +
+      `<span class="dupe-note">Dupes refund ${GACHA.order.map((r) => `${r} 🪙${GACHA.dupeRefund[r]}`).join(' · ')}</span>`
     const slots = $('shopSlots')
     slots.innerHTML = ''
     save.equipped.forEach((id, i) => {
@@ -62,25 +74,116 @@ export class UI {
     })
     const list = $('shopList')
     list.innerHTML = ''
-    for (const a of ABILITIES) {
+    list.classList.toggle('intro', this.shop.dataset.shown !== '1')
+    this.shop.dataset.shown = '1'
+    ABILITIES.forEach((a, k) => {
       const owned = save.owned[a.id]
       const isEq = save.equipped.includes(a.id)
-      const cant = !owned && save.coins < a.price
       const card = document.createElement('div')
-      card.className = 'shop-item' + (isEq ? ' equipped' : '') + (owned ? ' owned' : '') + (cant ? ' cant' : '') + (flash === a.id ? ' bought' : '')
+      card.className = `shop-item r-${a.rarity}` + (isEq ? ' equipped' : '') + (owned ? ' owned' : ' locked') + (flash === a.id ? ' bought' : '')
       card.dataset.id = a.id
+      card.dataset.rarity = a.rarity
+      card.style.setProperty('--i', String(k))
       card.innerHTML = `
-        ${isEq ? '<span class="badge">EQUIPPED</span>' : owned ? '<span class="badge own">OWNED</span>' : ''}
-        <div class="top"><span class="ico">${a.icon}</span><div><div class="name">${a.name}</div><div class="owned">⏱ ${ABILITY.cooldown[a.id]}s cooldown</div></div></div>
+        <span class="rarity-badge r-${a.rarity}" title="${GACHA.names[a.rarity]}">${a.rarity}</span>
+        ${isEq ? '<span class="badge">EQUIPPED</span>' : owned ? '<span class="badge own">OWNED</span>' : '<span class="badge lock">🔒 ROLL IT</span>'}
+        <div class="top"><span class="ico">${a.icon}</span><div><div class="name">${a.name}</div><div class="owned">${GACHA.names[a.rarity]} · ⏱ ${ABILITY.cooldown[a.id]}s cooldown</div></div></div>
         <p class="desc">${a.desc}</p>
         <div class="acts">
-          <button class="btn buy${owned ? ' is-owned' : ''}" type="button" ${owned || cant ? 'disabled' : ''}>${owned ? '✔ OWNED' : `Unlock 🪙${a.price}`}</button>
-          <button class="btn eq" type="button" ${owned && !isEq ? '' : 'disabled'}>${isEq ? 'Equipped' : 'Equip'}</button>
+          <button class="btn eq" type="button" ${owned && !isEq ? '' : 'disabled'}>${isEq ? 'Equipped' : owned ? 'Equip' : 'Not rolled yet'}</button>
         </div>`
-      card.querySelector('.buy')!.addEventListener('click', (e) => { e.preventDefault(); onBuy(a.id) })
       card.querySelector('.eq')!.addEventListener('click', (e) => { e.preventDefault(); onEquip(a.id) })
       list.appendChild(card)
+    })
+  }
+
+  /** Johnny Horseshoe the IV says something (and does a little reaction). */
+  johnny(text: string, react: Rarity | 'sad' | 'talk' = 'talk') {
+    const say = $('johnnySay')
+    say.textContent = text
+    say.classList.remove('pop'); void say.offsetWidth; say.classList.add('pop')
+    const j = $('johnny')
+    j.className = 'johnny-wrap'
+    void j.offsetWidth
+    j.classList.add(`react-${react}`)
+  }
+
+  /** Little purple magic sparks drifting up the shop. */
+  private ensureSparks() {
+    const box = $('shopSparks')
+    if (box.childElementCount) return
+    const n = matchMedia('(max-width: 900px)').matches ? 18 : 28
+    for (let i = 0; i < n; i++) {
+      const sp = document.createElement('i')
+      sp.style.left = `${Math.random() * 100}%`
+      sp.style.setProperty('--d', `${5 + Math.random() * 7}s`)
+      sp.style.setProperty('--delay', `${-Math.random() * 12}s`)
+      sp.style.setProperty('--s', `${3 + Math.random() * 5}px`)
+      sp.style.setProperty('--x', `${(Math.random() - 0.5) * 80}px`)
+      box.appendChild(sp)
     }
+  }
+
+  /** Not enough coins: shake the roll button. */
+  rollDenied() {
+    const b = $('btnRoll')
+    b.classList.remove('deny'); void b.offsetWidth; b.classList.add('deny')
+  }
+
+  /** The roll reveal: a magic orb charges (longer for rarer pulls), then bursts into the ability card.
+   *  C plain, R blue glow, SR gold burst, SSR purple screen flash + shake + spark storm + glowing banner. */
+  revealRoll(res: RollResult, onDone: () => void, sound: { charge(r: Rarity): void; reveal(r: Rarity): void }) {
+    const el = $('gachaReveal')
+    const def = abilityDef(res.id)
+    const r = res.rarity
+    const charge = { C: 700, R: 900, SR: 1150, SSR: 1600 }[r]
+    this.gachaOpen = true
+    $<HTMLButtonElement>('btnRoll').disabled = true
+    el.className = `gacha-reveal r-${r} charging`
+    el.dataset.rarity = r
+    el.dataset.phase = 'charging'
+    el.style.setProperty('--charge', `${charge}ms`)
+    el.innerHTML = `
+      <div class="rv-tint"></div>
+      <div class="rv-rays"></div>
+      <div class="rv-orb"><span></span></div>
+      <div class="rv-burst"></div>
+      <div class="rv-card r-${r}">
+        <div class="rv-banner"><b>${r}</b><span>${GACHA.names[r]}${r === 'SSR' ? '!!' : r === 'SR' ? '!' : ''}</span></div>
+        <div class="rv-ico">${def.icon}</div>
+        <div class="rv-name">${def.name}</div>
+        <div class="rv-note">${res.dupe ? `Duplicate! Johnny refunds <b>🪙${res.refund}</b>` : '<b>NEW!</b> Unlocked for good'}</div>
+        <button class="btn rv-ok" type="button">${r === 'SSR' ? 'INCREDIBLE!' : r === 'SR' ? 'Awesome!' : 'Nice!'}</button>
+      </div>`
+    el.hidden = false
+    sound.charge(r)
+    const shop = this.shop.querySelector<HTMLElement>('.shop-panel')!
+    let closed = false
+    const close = () => {
+      if (closed || el.dataset.phase !== 'open') return
+      closed = true
+      el.dataset.phase = 'closing'
+      el.classList.add('closing')
+      setTimeout(() => { el.hidden = true; el.innerHTML = ''; el.dataset.phase = ''; this.gachaOpen = false; onDone() }, 260)
+    }
+    setTimeout(() => {
+      el.classList.remove('charging'); el.classList.add('open'); el.dataset.phase = 'open'
+      sound.reveal(r)
+      const n = { C: 0, R: 14, SR: 30, SSR: 64 }[r]
+      const burst = el.querySelector('.rv-burst')!
+      for (let i = 0; i < n; i++) {
+        const p = document.createElement('i')
+        const a = Math.random() * Math.PI * 2, d = 90 + Math.random() * (r === 'SSR' ? 320 : 200)
+        p.style.setProperty('--dx', `${Math.cos(a) * d}px`)
+        p.style.setProperty('--dy', `${Math.sin(a) * d}px`)
+        p.style.setProperty('--s', `${4 + Math.random() * (r === 'SSR' ? 9 : 6)}px`)
+        p.style.setProperty('--t', `${0.6 + Math.random() * 0.8}s`)
+        burst.appendChild(p)
+      }
+      if (r === 'SSR' || r === 'SR') { shop.classList.remove('shake', 'shake-sm'); void shop.offsetWidth; shop.classList.add(r === 'SSR' ? 'shake' : 'shake-sm') }
+      el.querySelector('.rv-ok')!.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); close() })
+    }, charge)
+    el.onclick = () => close()
   }
 
   /** The in-race ability slot(s): icon + cooldown sweep, tap to use. */

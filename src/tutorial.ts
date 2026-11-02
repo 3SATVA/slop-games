@@ -14,11 +14,11 @@
  * no `done`, when the player presses Next.
  */
 import { ABILITIES, abilityDef, type AbilityId, type Save } from './abilities'
-import { ABILITY, HORSE } from './config'
+import { ABILITY, GACHA, HORSE } from './config'
 import type { Race } from './race'
 
 /** Bump this whenever you append steps for a new feature. */
-export const TUTORIAL_VERSION = 5
+export const TUTORIAL_VERSION = 6
 export const TUTORIAL_KEY = 'derby.tutorial'
 
 export interface TutCtx {
@@ -29,6 +29,8 @@ export interface TutCtx {
   t: number
   /** Scratch space for the current step (cleared on every step). */
   data: Record<string, number>
+  /** A gacha roll reveal is playing right now. */
+  rolling: boolean
   /** Give the player coins (tutorial grant). */
   grant(coins: number): void
 }
@@ -56,7 +58,6 @@ const dummies = (c: TutCtx) => (c.race ? c.race.horses.filter((h) => h.dummy) : 
 const exploded = (c: TutCtx) => dummies(c).reduce((n, h) => n + h.timesExploded, 0)
 const key = (c: TutCtx, desk: string, phone: string) => (c.mobile ? phone : desk)
 const owned = (c: TutCtx) => Object.values(c.save.owned).filter(Boolean).length
-const cheapest = () => Math.min(...ABILITIES.map((a) => a.price))
 
 export const STEPS: TutStep[] = [
   // ---- v1: the basics ----
@@ -109,13 +110,18 @@ export const STEPS: TutStep[] = [
   },
   {
     id: 'coins', since: 1, where: 'shop', title: 'Coins & the Magic Shop ✨',
-    text: (c) => `You earn <b>coins</b> from every race. Spend them in the <b>Magic Shop</b> on abilities. Here are some coins to start: you have <b>${c.save.coins}</b> 🪙. Tap <b>Unlock</b> on any ability you can afford.`,
+    text: (c) => `You earn <b>coins</b> from every race. Spend them in the <b>Magic Shop</b>, run by <b>Johnny Horseshoe the IV</b>. Here are some coins to start: you have <b>${c.save.coins}</b> 🪙. Tap <b>🔮 Roll</b> (🪙${GACHA.price}) to roll a random ability!`,
     setup: (c) => {
       c.data.own0 = owned(c)
-      if (c.save.coins < cheapest() && c.data.own0 < ABILITIES.length) c.grant(cheapest() * 2 - c.save.coins)
+      if (c.save.coins < GACHA.price && c.data.own0 < ABILITIES.length) c.grant(GACHA.price - c.save.coins)
     },
-    done: (c) => owned(c) > (c.data.own0 ?? 0),
-    canNext: (c) => (c.data.own0 ?? 0) > 0,
+    done: (c) => owned(c) > (c.data.own0 ?? 0) && !c.rolling,
+    canNext: (c) => (c.data.own0 ?? 0) > 0 && !c.rolling,
+  },
+  {
+    id: 'gacha', since: 6, where: 'shop', title: 'Rarities: C, R, SR, SSR 🔮',
+    text: `Every ability has a <b>rarity</b>: <b>C</b> Common ${GACHA.rates.C}%, <b>R</b> Rare ${GACHA.rates.R}%, <b>SR</b> Super Rare ${GACHA.rates.SR}% and <b>SSR</b> Super Super Rare ${GACHA.rates.SSR}%, the rarest and strongest. Rolled one you already own? Johnny pays some coins back (C 🪙${GACHA.dupeRefund.C} up to SSR 🪙${GACHA.dupeRefund.SSR}).`,
+    next: 'Next',
   },
   {
     id: 'equip', since: 1, where: 'shop', title: 'Equip it',
@@ -123,7 +129,7 @@ export const STEPS: TutStep[] = [
       const id = c.save.equipped.find(Boolean)
       return id
         ? `<b>${abilityDef(id).icon} ${abilityDef(id).name}</b> is <b>equipped</b>: you take it into every race. To swap, tap <b>Equip</b> on another ability you own.`
-        : 'Tap <b>Equip</b> on the ability you bought to take it into races.'
+        : 'Tap <b>Equip</b> on the ability you rolled to take it into races.'
     },
     done: (c) => c.save.equipped.some(Boolean) && c.t > 6,
     canNext: (c) => c.save.equipped.some(Boolean),
@@ -219,6 +225,8 @@ export const NEWS: NewsItem[] = [
   { id: 'banana-big', since: 4, icon: '🍌', title: 'Bigger banana peels', text: `Banana peels are ${Math.round(ABILITY.bananaArtScale * 100 - 100)}% bigger and much easier to step on: they now trip horses up to ${ABILITY.bananaRadius + 14} away (was 34).` },
   { id: 'nade-stun', since: 5, icon: '🌩️', title: 'Elec-nade stun: 1.25s', text: `The Electricity-nade now stuns for ${ABILITY.nadeStunSeconds}s (was 0.5s). The ${Math.round(ABILITY.nadeSlowMul * 100)}% speed for ${ABILITY.nadeSlowSeconds}s afterwards and the no-boost rule are unchanged.` },
   { id: 'rocket-cd', since: 5, icon: '🚀', title: 'Rocket Hooves cooldown: 23s', text: `Rocket Hooves now take ${ABILITY.cooldown.rocket}s to recharge after each use.` },
+  { id: 'gacha', since: 6, icon: '🔮', title: 'The Magic Shop is now a gacha!', text: `Instead of buying abilities, you now <b>roll</b> for them: 🪙${GACHA.price} per roll. Each ability has a rarity: <b>C</b> ${GACHA.rates.C}%, <b>R</b> ${GACHA.rates.R}%, <b>SR</b> ${GACHA.rates.SR}%, <b>SSR</b> ${GACHA.rates.SSR}%. Rolling one you already own refunds coins (C 🪙${GACHA.dupeRefund.C}, R 🪙${GACHA.dupeRefund.R}, SR 🪙${GACHA.dupeRefund.SR}, SSR 🪙${GACHA.dupeRefund.SSR}). Abilities you already unlocked stay yours.` },
+  { id: 'johnny', since: 6, icon: '🐴', title: 'Meet Johnny Horseshoe the IV', text: 'The Magic Shop has a new keeper: <b>Johnny Horseshoe the IV</b>. He reacts to every roll, and he goes wild for an <b>SSR</b>. Pull the rarest abilities for a purple magic explosion!' },
 ]
 
 /** News for a player who last saw version `seen` (nothing for brand-new players). */

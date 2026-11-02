@@ -73,6 +73,19 @@ export class Audio {
   boing() { this.tone(300, 0.18, 'sine', 0.14, 0, 600) }
   sizzle() { this.noise(0.6, 0.14, 5000, 1500); this.tone(200, 0.3, 'sawtooth', 0.05, 0, 90) }
   slip() { this.tone(700, 0.45, 'triangle', 0.12, 0, 160) }
+  /** Gacha orb charging: a rising shimmer, longer for rarer pulls. */
+  gachaCharge(r: string) {
+    const n = { C: 4, R: 5, SR: 7, SSR: 10 }[r] ?? 4
+    for (let i = 0; i < n; i++) this.tone(520 + i * 90, 0.12, 'triangle', 0.05, i * 0.13)
+    this.noise(0.15 * n, 0.04, 6000, 2500)
+  }
+  /** Gacha reveal fanfare by rarity. */
+  gachaReveal(r: string) {
+    const notes: Record<string, number[]> = { C: [784, 988], R: [784, 988, 1175], SR: [659, 880, 1109, 1319], SSR: [523, 659, 784, 1047, 1319, 1568, 2093] }
+    ;(notes[r] ?? notes.C).forEach((f, i) => { this.tone(f, 0.28, 'sine', 0.11, i * 0.08); if (r === 'SSR') this.tone(f / 2, 0.4, 'triangle', 0.06, i * 0.08) })
+    if (r === 'SSR') { this.tone(110, 0.9, 'sawtooth', 0.08, 0, 55); this.noise(0.9, 0.12, 7000, 900) }
+    else if (r === 'SR') this.noise(0.4, 0.07, 6000, 1500)
+  }
   chime() { [880, 1175, 1568].forEach((f, i) => this.tone(f, 0.16, 'sine', 0.1, i * 0.07)) }
   coin() { this.tone(988, 0.08, 'square', 0.07); this.tone(1319, 0.2, 'square', 0.07, 0.08) }
   whoosh() { this.noise(0.35, 0.18, 2500, 600) }

@@ -97,11 +97,24 @@
             <h2 class="shop-title">✨ Magic Shop ✨</h2>
             <div class="coin-chip"><span aria-hidden="true">🪙</span> <span class="coins" id="shopCoins">0</span></div>
           </div>
-          <p class="shop-sub">Unlock abilities for good, then equip <b id="shopSlotsText">one ability</b> to take into the race. Use it as often as its cooldown allows.</p>
+          <div class="gacha">
+            <div class="johnny-wrap" id="johnny">
+              <img class="johnny" src="/johnny.png" alt="Johnny Horseshoe the IV, the shopkeeper horse" width="74" height="133" />
+              <div class="johnny-name">Johnny Horseshoe the IV</div>
+            </div>
+            <div class="gacha-side">
+              <div id="johnnySay" class="johnny-say">Neigh-hello, traveler! Care to roll for some magic?</div>
+              <button id="btnRoll" class="btn roll" type="button"><span class="roll-txt">🔮 Roll</span> <span class="roll-price">🪙<span id="rollPrice">100</span></span><span class="shine" aria-hidden="true"></span></button>
+              <div id="gachaRates" class="rates"></div>
+            </div>
+          </div>
+          <p class="shop-sub">Every roll unlocks a random ability for good. Duplicates pay coins back. Equip <b id="shopSlotsText">one ability</b> to take into the race.</p>
           <div id="shopSlots" class="shop-slots"></div>
           <div id="shopList" class="shop-list"></div>
           <button id="btnShopPlay" class="btn play small" type="button"><span class="play-ico" aria-hidden="true">▶</span><span class="play-txt">PLAY</span><span class="shine" aria-hidden="true"></span></button>
         </div>
+        <div id="shopSparks" class="shop-sparks" aria-hidden="true"></div>
+        <div id="gachaReveal" class="gacha-reveal" hidden></div>
       </section>
 
       <section id="screenPause" class="screen dim" hidden>

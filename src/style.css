@@ -258,3 +258,182 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5
   .news-list p { font-size: 12px; }
   .news-ok { margin: 6px 12px 10px; min-height: 36px; font-size: 15px; }
 }
+
+/* ================= v11: gacha Magic Shop ================= */
+.shop-screen { --ease: cubic-bezier(.34,1.56,.64,1); --ease-out: cubic-bezier(.22,1,.36,1);
+  background: radial-gradient(circle at 50% 0%, #7a35d0, #3a1270 45%, #170730 75%, #0c0318); }
+/* purple wash over everything */
+.shop-screen::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background: radial-gradient(ellipse at 50% 110%, rgba(190,90,255,0.35), transparent 60%), linear-gradient(rgba(120,40,220,0.12), rgba(120,40,220,0.12)); }
+.shop-screen > .panel { position: relative; z-index: 1; }
+.shop-screen:not([hidden]) .shop-panel { animation: panelIn 0.55s var(--ease-out) both; }
+@keyframes panelIn { from { opacity: 0; transform: translateY(24px) scale(0.96); } }
+.shop-panel { background: linear-gradient(170deg, rgba(60,18,110,0.86), rgba(22,6,44,0.9)); border-color: rgba(214,160,255,0.55);
+  box-shadow: 0 0 50px rgba(170,80,255,0.45), inset 0 0 40px rgba(170,80,255,0.12); }
+.shop-screen .btn { transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease-out), filter 0.25s, opacity 0.25s; }
+@media (hover: hover) { .shop-screen .btn:not(:disabled):hover { transform: translateY(-2px) scale(1.04); filter: brightness(1.08); } }
+.shop-screen .btn:not(:disabled):active { transform: translateY(2px) scale(0.96); transition-duration: 0.08s; }
+
+/* sparks */
+.shop-sparks { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+.shop-sparks i { position: absolute; bottom: -12px; width: var(--s); height: var(--s); border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, #e2a8ff 35%, rgba(170,70,255,0) 70%); box-shadow: 0 0 8px 2px rgba(190,100,255,0.7);
+  animation: sparkUp var(--d) linear var(--delay) infinite; opacity: 0; }
+.shop-sparks i:nth-child(3n) { border-radius: 0; transform: rotate(45deg); background: #f0d0ff; }
+@keyframes sparkUp { 0% { opacity: 0; transform: translate(0, 0) scale(0.6); } 10% { opacity: 0.9; }
+  50% { transform: translate(var(--x), -50vh) scale(1); } 85% { opacity: 0.8; } 100% { opacity: 0; transform: translate(calc(var(--x) * -0.5), -105vh) scale(0.4); } }
+
+/* gacha banner + Johnny */
+.gacha { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 18px;
+  background: radial-gradient(circle at 20% 60%, rgba(200,110,255,0.35), rgba(40,10,80,0.55) 70%); border: 2px solid rgba(230,180,255,0.45);
+  box-shadow: inset 0 0 24px rgba(190,90,255,0.3); }
+.johnny-wrap { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.johnny-wrap::before { content: ''; position: absolute; left: 50%; bottom: 22px; width: 90px; height: 18px; transform: translateX(-50%);
+  border-radius: 50%; background: radial-gradient(rgba(200,120,255,0.7), transparent 70%); }
+.johnny { position: relative; width: 74px; height: 133px; image-rendering: pixelated; image-rendering: crisp-edges;
+  filter: drop-shadow(0 0 8px rgba(200,120,255,0.65)); animation: johnnyBob 2.4s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes johnnyBob { 50% { transform: translateY(-5px); } }
+.johnny-name { font-weight: 900; font-size: 13px; color: #f3d9ff; text-shadow: 0 0 8px #b24bff; white-space: nowrap; padding: 2px 8px;
+  border-radius: 8px; background: rgba(30,6,60,0.7); border: 1px solid rgba(230,180,255,0.5); }
+.johnny-wrap.react-C .johnny { animation: jHop 0.5s var(--ease) 1, johnnyBob 2.4s ease-in-out 0.5s infinite; }
+.johnny-wrap.react-R .johnny { animation: jHop 0.45s var(--ease) 2, johnnyBob 2.4s ease-in-out 0.9s infinite; }
+.johnny-wrap.react-SR .johnny { animation: jSpin 0.8s var(--ease-out) 1, johnnyBob 2.4s ease-in-out 0.8s infinite; }
+.johnny-wrap.react-SSR .johnny { animation: jSSR 1.4s var(--ease-out) 1, johnnyBob 2.4s ease-in-out 1.4s infinite; }
+.johnny-wrap.react-sad .johnny { animation: jSad 0.6s ease 1, johnnyBob 2.4s ease-in-out 0.6s infinite; }
+@keyframes jHop { 40% { transform: translateY(-16px) scaleY(1.05); } 70% { transform: translateY(0) scaleY(0.94); } }
+@keyframes jSpin { 50% { transform: translateY(-20px) rotateY(180deg); } 100% { transform: rotateY(360deg); } }
+@keyframes jSSR { 0% { filter: drop-shadow(0 0 8px #c06bff); } 25% { transform: translateY(-26px) scale(1.12) rotate(-6deg); filter: drop-shadow(0 0 22px #e7a6ff) brightness(1.5); }
+  50% { transform: translateY(-10px) scale(1.12) rotate(6deg); } 75% { transform: translateY(-20px) scale(1.08) rotate(-4deg); filter: drop-shadow(0 0 18px #c06bff) brightness(1.3); } }
+@keyframes jSad { 25% { transform: translateX(-5px) rotate(-4deg); } 75% { transform: translateX(5px) rotate(4deg); } }
+.gacha-side { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.johnny-say { position: relative; text-align: left; background: #fbf1ff; color: #3a1270; font-weight: 800; font-size: 14px; line-height: 1.3;
+  padding: 8px 12px; border-radius: 14px; box-shadow: 0 3px 0 #b07ce0; }
+.johnny-say::before { content: ''; position: absolute; left: -9px; top: 50%; margin-top: -8px; border: 8px solid transparent; border-left: 0; border-right-color: #fbf1ff; }
+.johnny-say.pop { animation: sayPop 0.4s var(--ease); }
+@keyframes sayPop { from { opacity: 0.2; transform: scale(0.85); } }
+.btn.roll { position: relative; overflow: hidden; min-height: 58px; font-size: 24px; color: #fff; text-shadow: 0 2px 0 #4a1590;
+  background: linear-gradient(180deg, #d58bff, #9b3cff 55%, #7a22e0); box-shadow: 0 5px 0 #4a1590, 0 0 22px rgba(190,90,255,0.75);
+  animation: rollPulse 2s ease-in-out infinite; }
+.btn.roll .roll-price { display: inline-block; margin-left: 6px; padding: 1px 10px; border-radius: 10px; background: rgba(20,4,40,0.45); color: #ffe27a; font-size: 19px; text-shadow: none; }
+.btn.roll .shine { position: absolute; top: 0; left: -60%; width: 40%; height: 100%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,0.55), transparent); animation: shine 2.8s var(--ease-out) infinite; }
+@keyframes shine { 0%, 55% { left: -60%; } 100% { left: 130%; } }
+@keyframes rollPulse { 50% { box-shadow: 0 5px 0 #4a1590, 0 0 36px rgba(220,140,255,0.95); } }
+.btn.roll.cant { filter: grayscale(0.6) brightness(0.85); animation: none; }
+.btn.roll:disabled { opacity: 0.6; }
+.btn.roll.deny { animation: deny 0.45s ease; }
+@keyframes deny { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+.rates { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; }
+.rate { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 4px; border-radius: 10px; background: rgba(10,2,24,0.45); border: 1px solid var(--rc); }
+.rate .rb, .rarity-badge { display: inline-grid; place-items: center; min-width: 26px; padding: 1px 5px; border-radius: 6px; font-weight: 900; font-size: 12px; color: #1a0630; background: var(--rc); }
+.dupe-note { width: 100%; font-size: 11.5px; font-weight: 700; opacity: 0.8; }
+.r-C { --rc: #b9c2cf; } .r-R { --rc: #4fa3ff; } .r-SR { --rc: #ffc93c; } .r-SSR { --rc: #d77bff; }
+.rate.r-SSR .rb, .rarity-badge.r-SSR { background: linear-gradient(90deg, #ff8be4, #c06bff, #7d8bff); color: #fff; text-shadow: 0 1px 2px #4a0d7a; box-shadow: 0 0 10px #c06bff; }
+
+/* collection cards */
+.shop-item { border-color: color-mix(in srgb, var(--rc) 55%, transparent);
+  transition: transform 0.3s var(--ease), box-shadow 0.3s var(--ease-out), border-color 0.3s; }
+.shop-list.intro .shop-item { animation: cardIn 0.5s var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
+@keyframes cardIn { from { opacity: 0; transform: translateY(14px) scale(0.94); } }
+@media (hover: hover) { .shop-item.owned:hover { transform: translateY(-3px) scale(1.02); box-shadow: 0 8px 22px rgba(0,0,0,0.35), 0 0 18px color-mix(in srgb, var(--rc) 50%, transparent); } }
+.shop-item .rarity-badge { position: absolute; top: -9px; left: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
+.shop-item.r-R { background: linear-gradient(160deg, rgba(60,110,230,0.35), rgba(40,14,70,0.6)); }
+.shop-item.r-SR { background: linear-gradient(160deg, rgba(220,160,40,0.3), rgba(60,16,80,0.65)); }
+.shop-item.r-SSR { background: linear-gradient(160deg, rgba(220,90,255,0.45), rgba(60,10,110,0.7)); box-shadow: 0 0 16px rgba(200,100,255,0.45); }
+.shop-item.r-SSR.owned { animation: ssrGlow 2.6s ease-in-out infinite; }
+.shop-list.intro .shop-item.r-SSR.owned { animation: cardIn 0.5s var(--ease) both, ssrGlow 2.6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 40ms), 0s; }
+@keyframes ssrGlow { 50% { box-shadow: 0 0 28px rgba(220,130,255,0.85); border-color: #f0c0ff; } }
+.shop-item.locked .top, .shop-item.locked .desc { filter: grayscale(0.85) brightness(0.7); }
+.shop-item.locked .ico { filter: blur(1.5px) grayscale(1); }
+.shop-item .badge.lock { background: #3a1a5e; color: #e6c3ff; border: 1px solid rgba(230,180,255,0.5); }
+.shop-item.equipped { border-color: #ffd23f; }
+.shop-item.bought { animation: bought 0.9s var(--ease) both; }
+@keyframes bought { 0% { transform: scale(0.8); opacity: 0; } 40% { transform: scale(1.07); box-shadow: 0 0 34px var(--rc); opacity: 1; } }
+.shop-panel.shake { animation: shake 0.6s ease; }
+.shop-panel.shake-sm { animation: shakeSm 0.35s ease; }
+@keyframes shake { 10%, 50%, 90% { transform: translate(-8px, 4px) rotate(-0.6deg); } 30%, 70% { transform: translate(8px, -4px) rotate(0.6deg); } }
+@keyframes shakeSm { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+/* roll reveal */
+.gacha-reveal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; overflow: hidden; cursor: pointer; --rc2: var(--rc); }
+.gacha-reveal[hidden] { display: none; }
+.gacha-reveal > * { grid-area: 1 / 1; }
+.rv-tint { position: absolute; inset: 0; background: radial-gradient(circle, rgba(90,30,160,0.7), rgba(12,3,26,0.92)); animation: fadeIn 0.3s ease both; }
+@keyframes fadeIn { from { opacity: 0; } }
+.rv-orb { position: relative; width: 110px; height: 110px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, #fff, #e6b3ff 25%, #9b3cff 60%, #4a1590); box-shadow: 0 0 40px #b24bff, 0 0 90px rgba(180,80,255,0.6);
+  animation: orbCharge var(--charge) cubic-bezier(.5,0,.75,0) both; }
+.rv-orb span { position: absolute; inset: -26px; border-radius: 50%; border: 3px dashed rgba(240,200,255,0.75); animation: spin 1.1s linear infinite; }
+@keyframes orbCharge { 0% { transform: scale(0.2); opacity: 0; } 20% { transform: scale(1); opacity: 1; }
+  70% { transform: scale(0.9) rotate(10deg); } 85% { transform: scale(1.25) rotate(-10deg); filter: brightness(1.6); } 100% { transform: scale(0.1); filter: brightness(3); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+.gacha-reveal.r-R.charging .rv-orb { box-shadow: 0 0 50px #4fa3ff, 0 0 100px rgba(80,160,255,0.6); }
+.gacha-reveal.r-SR.charging .rv-orb { box-shadow: 0 0 60px #ffc93c, 0 0 120px rgba(255,200,60,0.6); }
+.gacha-reveal.r-SSR.charging .rv-orb { box-shadow: 0 0 70px #e07bff, 0 0 160px rgba(200,90,255,0.9); animation: orbCharge var(--charge) cubic-bezier(.5,0,.75,0) both, orbJitter 0.08s linear infinite; }
+@keyframes orbJitter { 50% { translate: 2px -2px; } }
+.gacha-reveal.open .rv-orb { display: none; }
+.rv-card { position: relative; z-index: 2; width: min(300px, 80vw); padding: 18px 18px 16px; border-radius: 22px; text-align: center; display: none; flex-direction: column; gap: 8px; align-items: center;
+  background: linear-gradient(170deg, rgba(70,20,130,0.95), rgba(25,6,50,0.97)); border: 3px solid var(--rc); box-shadow: 0 0 30px color-mix(in srgb, var(--rc) 60%, transparent); cursor: default; }
+.gacha-reveal.open .rv-card { display: flex; animation: cardPop 0.6s var(--ease) both; }
+.gacha-reveal.closing .rv-card { animation: cardOut 0.26s ease-in both; }
+.gacha-reveal.closing .rv-tint, .gacha-reveal.closing .rv-rays { animation: fadeOut 0.26s ease-in both; }
+@keyframes cardPop { 0% { transform: scale(0.2) rotate(-8deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes cardOut { to { transform: scale(0.85); opacity: 0; } }
+@keyframes fadeOut { to { opacity: 0; } }
+.rv-banner { display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 15px; color: var(--rc); letter-spacing: 0.04em; text-transform: uppercase; }
+.rv-banner b { padding: 2px 9px; border-radius: 8px; background: var(--rc); color: #1a0630; font-size: 18px; }
+.rv-ico { font-size: 78px; line-height: 1.1; filter: drop-shadow(0 0 14px var(--rc)); }
+.rv-name { font-weight: 900; font-size: 22px; }
+.rv-note { font-size: 15px; opacity: 0.92; }
+.rv-note b { color: #ffe27a; }
+.rv-ok { min-width: 160px; background: linear-gradient(180deg, #d58bff, #9b3cff); color: #fff; box-shadow: 0 5px 0 #4a1590; }
+.gacha-reveal.r-R.open .rv-card { box-shadow: 0 0 40px rgba(80,160,255,0.8); }
+.gacha-reveal.r-SR.open .rv-card { box-shadow: 0 0 50px rgba(255,200,60,0.85), 0 0 120px rgba(255,200,60,0.35); }
+.gacha-reveal.r-SR.open .rv-ico { animation: icoPulse 1.2s ease-in-out infinite; }
+@keyframes icoPulse { 50% { transform: scale(1.1); } }
+/* burst particles */
+.rv-burst { position: relative; z-index: 1; width: 0; height: 0; }
+.rv-burst i { position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); margin: calc(var(--s) / -2); border-radius: 50%;
+  background: var(--rc); box-shadow: 0 0 10px var(--rc); animation: burst var(--t) var(--ease-out, ease-out) both; }
+.gacha-reveal.r-SSR .rv-burst i:nth-child(odd) { background: #fff; box-shadow: 0 0 12px #e7a6ff, 0 0 24px #b24bff; }
+.gacha-reveal.r-SSR .rv-burst i:nth-child(3n) { border-radius: 1px; transform: rotate(45deg); background: #f3b8ff; }
+@keyframes burst { 0% { transform: translate(0, 0) scale(1.4); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; } }
+/* rotating rays (SR gold, SSR purple) */
+.rv-rays { position: absolute; left: 50%; top: 50%; width: 170vmax; height: 170vmax; margin: -85vmax 0 0 -85vmax; display: none; pointer-events: none; opacity: 0.55;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rc) 55%, transparent) 0deg 7deg, transparent 7deg 22deg);
+  -webkit-mask: radial-gradient(circle, #000 0%, transparent 55%); mask: radial-gradient(circle, #000 0%, transparent 55%); }
+.gacha-reveal.r-SR.open .rv-rays, .gacha-reveal.r-SSR.open .rv-rays { display: block; animation: fadeIn 0.4s ease both, spin 14s linear infinite; }
+/* SSR: purple screen flash, glowing banner */
+.gacha-reveal.r-SSR.open::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: radial-gradient(circle, #fff 0%, #f0c8ff 30%, #b24bff 70%, #6a1ab8); animation: ssrFlash 0.9s ease-out both; }
+@keyframes ssrFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
+.gacha-reveal.r-SSR .rv-tint { background: radial-gradient(circle, rgba(190,80,255,0.75), rgba(60,10,120,0.88) 55%, rgba(14,2,30,0.95)); }
+.gacha-reveal.r-SSR .rv-rays { opacity: 0.8; background: repeating-conic-gradient(from 0deg, rgba(240,170,255,0.6) 0deg 6deg, transparent 6deg 15deg); }
+.gacha-reveal.r-SSR .rv-card { border-width: 3px; border-color: #f0c0ff; background: linear-gradient(170deg, rgba(150,50,230,0.97), rgba(50,8,100,0.98));
+  box-shadow: 0 0 40px #c06bff, 0 0 120px rgba(200,100,255,0.7), inset 0 0 30px rgba(255,200,255,0.25); }
+.gacha-reveal.r-SSR.open .rv-card { animation: cardPop 0.7s var(--ease) both, ssrCard 1.8s ease-in-out 0.7s infinite; }
+@keyframes ssrCard { 50% { box-shadow: 0 0 60px #e7a6ff, 0 0 160px rgba(220,120,255,0.85), inset 0 0 30px rgba(255,200,255,0.35); } }
+.gacha-reveal.r-SSR .rv-banner { font-size: 17px; color: #fff; text-shadow: 0 0 10px #e7a6ff, 0 0 22px #b24bff; animation: bannerGlow 1.2s ease-in-out infinite; }
+.gacha-reveal.r-SSR .rv-banner b { background: linear-gradient(90deg, #ff8be4, #c06bff, #7d8bff); color: #fff; font-size: 22px; box-shadow: 0 0 16px #e7a6ff; }
+@keyframes bannerGlow { 50% { text-shadow: 0 0 16px #fff, 0 0 34px #d77bff; transform: scale(1.06); } }
+.gacha-reveal.r-SSR .rv-ico { font-size: 92px; filter: drop-shadow(0 0 18px #fff) drop-shadow(0 0 30px #c06bff); animation: icoPulse 1s ease-in-out infinite; }
+.gacha-reveal.r-SSR .rv-name { font-size: 26px; text-shadow: 0 0 12px #e7a6ff; }
+
+@media (max-width: 900px), (max-height: 520px) {
+  .gacha { gap: 10px; padding: 8px 10px; }
+  .johnny { width: 52px; height: 94px; }
+  .johnny-name { font-size: 10.5px; padding: 1px 6px; }
+  .johnny-wrap::before { width: 64px; bottom: 18px; }
+  .johnny-say { font-size: 12px; padding: 5px 9px; }
+  .btn.roll { min-height: 46px; font-size: 20px; }
+  .btn.roll .roll-price { font-size: 16px; }
+  .rates { font-size: 11.5px; gap: 4px; }
+  .dupe-note { font-size: 10.5px; }
+  .gacha-side { gap: 6px; }
+  .rv-ico { font-size: 58px; }
+  .gacha-reveal.r-SSR .rv-ico { font-size: 70px; }
+  .rv-card { padding: 12px 14px; gap: 5px; }
+  .rv-name { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) { .shop-sparks i, .btn.roll .shine, .rv-rays { animation: none !important; } }
+@media (min-width: 901px) and (min-height: 521px) { .johnny { width: 111px; height: 200px; } .johnny-wrap::before { width: 120px; } }

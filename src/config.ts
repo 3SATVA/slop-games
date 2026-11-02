@@ -213,6 +213,18 @@ export const COINS = {
   start: 150,
 }
 
+export type Rarity = 'C' | 'R' | 'SR' | 'SSR'
+
+/** Magic Shop gacha: every roll costs `price`; rarity by `rates` (percent), then a random ability of
+ *  that rarity. A duplicate refunds `dupeRefund[rarity]` coins (an SSR dupe pays more than a roll). */
+export const GACHA = {
+  price: 100,
+  order: ['C', 'R', 'SR', 'SSR'] as Rarity[],
+  rates: { C: 55, R: 28, SR: 13, SSR: 4 } as Record<Rarity, number>,
+  dupeRefund: { C: 30, R: 50, SR: 75, SSR: 150 } as Record<Rarity, number>,
+  names: { C: 'Common', R: 'Rare', SR: 'Super Rare', SSR: 'Super Super Rare' } as Record<Rarity, string>,
+}
+
 export const HORSE_NAMES = [
   'Thunder', 'Biscuit', 'Clover', 'Comet', 'Pepper', 'Duchess', 'Ziggy', 'Noodle',
   'Pickles', 'Sir Gallops', 'Buttercup', 'Rocket', 'Waffles', 'Maple', 'Blaze', 'Pudding',

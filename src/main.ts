@@ -1,6 +1,6 @@
-import { ABILITIES, buy, equip, loadSave, raceReward, storeSave, type AbilityId } from './abilities'
+import { ABILITIES, abilityDef, equip, forcedRolls, loadSave, rollAbility, raceReward, roll, storeSave, type AbilityId } from './abilities'
 import { Audio } from './audio'
-import { ABILITY, HORSE, RACE, TRACK } from './config'
+import { ABILITY, GACHA, HORSE, RACE, TRACK, type Rarity } from './config'
 import { NEWS, STEPS, TUTORIAL_KEY, TUTORIAL_VERSION, Tutorial, initSeen, markSeen, newsFor, seenVersion, type NewsItem, type TutCtx } from './tutorial'
 import { Effects } from './effects'
 import { Input } from './input'
@@ -33,11 +33,34 @@ const pen = new Pen(document.getElementById('pen') as HTMLCanvasElement, audio)
 window.addEventListener('resize', () => pen.resize())
 
 function refreshShop(flash?: AbilityId) {
-  ui.renderShop(save, (id) => {
-    audio.unlock()
-    if (buy(save, id)) { audio.coin(); audio.chime(); refreshShop(id); ui.updateWallet(save, true) }
-    else audio.bump(0.3)
-  }, (id) => { equip(save, id, 0); audio.chime(); refreshShop() }, flash)
+  ui.renderShop(save, (id) => { equip(save, id, 0); audio.chime(); refreshShop(); ui.johnny(`${abilityDef(id).icon} ${abilityDef(id).name}? Fine choice, partner.`) }, flash)
+}
+
+const JOHNNY_LINES: Record<Rarity, string[]> = {
+  C: ['A trusty Common! Every legend starts somewhere.', 'Common, but honest work. Neigh bad!'],
+  R: ['Ooh, a Rare one! The horseshoes are smiling on you.', 'Rare! My great-grandpappy Johnny I would be proud.'],
+  SR: ['SUPER RARE! My cone is tingling!', 'Whoa there! A Super Rare! Hold your horses!'],
+  SSR: ['S-S-SSR!!! In all my four generations, I have never seen such magic!', 'SUPER SUPER RARE!!! Somebody hold my cone!'],
+}
+const pick = <T,>(a: T[]) => a[(Math.random() * a.length) | 0]
+
+/** Spend coins on one gacha roll and play the reveal. */
+function doRoll() {
+  audio.unlock()
+  if (ui.gachaOpen) return
+  save = loadSave()
+  const res = roll(save)
+  if (!res) {
+    audio.bump(0.3); ui.rollDenied()
+    ui.johnny(`A roll costs 🪙${GACHA.price}, partner. Win some races and come back!`, 'sad')
+    return
+  }
+  ui.updateWallet(save, true)
+  ui.johnny('The magic is swirling... 🔮')
+  ui.revealRoll(res, () => {
+    refreshShop(res.dupe ? undefined : res.id)
+    ui.johnny(res.dupe ? `Already got that one! Here's 🪙${res.refund} back.` : pick(JOHNNY_LINES[res.rarity]), res.rarity)
+  }, { charge: (r) => audio.gachaCharge(r), reveal: (r) => audio.gachaReveal(r) })
 }
 ui.updateWallet(save)
 
@@ -98,7 +121,7 @@ const appEl = document.getElementById('app') as HTMLElement
 
 function tutCtx(): TutCtx {
   return {
-    race, save, mobile, t: tut?.t ?? 0, data: tut?.data ?? {},
+    race, save, mobile, t: tut?.t ?? 0, data: tut?.data ?? {}, rolling: ui.gachaOpen,
     grant: (n) => { save = loadSave(); save.coins += n; storeSave(save); ui.updateWallet(save, true); refreshShop(); audio.coin() },
   }
 }
@@ -230,6 +253,8 @@ function play() {
 
 ui.on('btnPlay', play)
 ui.on('btnShopPlay', play)
+ui.on('btnRoll', doRoll)
+ui.on('btnRoll', doRoll)
 ui.on('btnShop', () => { audio.unlock(); setScreen('shop') })
 ui.on('menuEquipped', () => { audio.unlock(); setScreen('shop') })
 ui.on('btnShopBack', () => setScreen('menu'))
@@ -376,6 +401,12 @@ window.__horse = {
   ...(debug ? {
     /** Wallet / inventory helpers for tests. */
     grantCoins: (n: number) => { save = loadSave(); save.coins += n; storeSave(save); ui.updateWallet(save); if (screen === 'shop') refreshShop() },
+    /** Roll n times without saving; returns counts per rarity (rate check). */
+    rollStats: (n: number) => { const c: Record<string, number> = { C: 0, R: 0, SR: 0, SSR: 0 }; for (let i = 0; i < n; i++) c[abilityDef(rollAbility()).rarity]++; return c },
+    rarities: () => Object.fromEntries(ABILITIES.map((a) => [a.id, a.rarity])),
+    /** Make the next gacha roll(s) give these abilities. */
+    forceRoll: (...ids: AbilityId[]) => { forcedRolls.length = 0; forcedRolls.push(...ids) },
+    gacha: () => { const el = document.getElementById('gachaReveal')!; return { open: ui.gachaOpen, phase: el.dataset.phase || '', rarity: el.dataset.rarity || '' } },
     /** Unlock an ability without paying. */
     grantAbility: (id: AbilityId) => {
       save = loadSave(); save.owned[id] = true; storeSave(save)

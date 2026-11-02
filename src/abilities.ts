@@ -1,4 +1,4 @@
-import { ABILITY, COINS, HORSE, SLOTS } from './config'
+import { ABILITY, COINS, GACHA, HORSE, SLOTS, type Rarity } from './config'
 import { canBeHit, type Horse } from './horse'
 import { clamp, dot, fromAngle, rand, type Vec } from './math'
 import { blast, type PhysEvent } from './physics'
@@ -7,19 +7,19 @@ import { locate, sample, type Track } from './track'
 /** 'roomba' is the Robot Horse (kept the old id so roomba owners keep it). */
 export type AbilityId = 'grapple' | 'ball' | 'roomba' | 'banana' | 'fireball' | 'emp' | 'hay' | 'papaya' | 'rocket' | 'nade'
 
-export interface AbilityDef { id: AbilityId; name: string; icon: string; price: number; desc: string }
+export interface AbilityDef { id: AbilityId; name: string; icon: string; rarity: Rarity; desc: string }
 
 export const ABILITIES: AbilityDef[] = [
-  { id: 'grapple', name: 'Grappling Hook', icon: '🪝', price: 140, desc: 'Hooks the nearest rival within range and reels them in. Only if they reach you do they get a mini explosion: a short stun and no catch-up boost.' },
-  { id: 'ball', name: 'Spiked Soccer Ball', icon: '⚽', price: 90, desc: 'Bounces down the track faster than any horse. Rivals it hits get knocked backwards.' },
-  { id: 'roomba', name: 'Robot Horse', icon: '🤖', price: 180, desc: `A metal horse a little faster than any real one. It follows the track and hunts the nearest rival for up to ${ABILITY.robotSeconds}s. When it catches them, they explode.` },
-  { id: 'banana', name: 'Banana Peel of Doom', icon: '🍌', price: 60, desc: 'Drop it behind you. Whoever steps on it spins out of control: they can only pick their speed.' },
-  { id: 'fireball', name: 'Fireball', icon: '🔥', price: 120, desc: 'A fireball that bounces around the track for 4.6s, burning through horses. Rivals it touches crawl at 35% speed for 3.5s.' },
-  { id: 'emp', name: 'EMP', icon: '⚡', price: 130, desc: 'An electric pulse around you. Every rival inside the ring is stunned for 0.75s, then runs at 0.75x speed for 3s.' },
-  { id: 'hay', name: 'Orbiting Hay', icon: '🌾', price: 110, desc: '3 sharp hay bundles orbit you for 8s. Each one that touches a rival slows it to 0.75x for 3s, and hits stack. Get hit by all 3 and you explode (a short stun, no catch-up boost).' },
-  { id: 'rocket', name: 'Rocket Hooves', icon: '🚀', price: 100, desc: `Rockets on your hooves: a ${ABILITY.rocketSeconds}s speed boost as strong as the catch-up boost (+${Math.round((HORSE.boostSpeedMul - 1) * 100)}% top speed).` },
-  { id: 'nade', name: 'Electricity-nade', icon: '🌩️', price: 170, desc: `Tap the track to throw it. It lands in ${ABILITY.nadeFlight}s and stuns rivals near it, and the shock jumps between horses that are close together. Stunned ${ABILITY.nadeStunSeconds}s, then ${ABILITY.nadeSlowMul}x speed for ${ABILITY.nadeSlowSeconds}s.` },
-  { id: 'papaya', name: 'Papaya-Bomb', icon: '🥭', price: 200, desc: 'Tap the track to throw it. It lands 1s later and explodes in a big radius: rivals there get a short stun and no catch-up boost.' },
+  { id: 'ball', name: 'Spiked Soccer Ball', icon: '⚽', rarity: 'C', desc: 'Bounces down the track faster than any horse. Rivals it hits get knocked backwards.' },
+  { id: 'banana', name: 'Banana Peel of Doom', icon: '🍌', rarity: 'C', desc: 'Drop it behind you. Whoever steps on it spins out of control: they can only pick their speed.' },
+  { id: 'rocket', name: 'Rocket Hooves', icon: '🚀', rarity: 'C', desc: `Rockets on your hooves: a ${ABILITY.rocketSeconds}s speed boost as strong as the catch-up boost (+${Math.round((HORSE.boostSpeedMul - 1) * 100)}% top speed).` },
+  { id: 'fireball', name: 'Fireball', icon: '🔥', rarity: 'R', desc: 'A fireball that bounces around the track for 4.6s, burning through horses. Rivals it touches crawl at 35% speed for 3.5s.' },
+  { id: 'hay', name: 'Orbiting Hay', icon: '🌾', rarity: 'R', desc: '3 sharp hay bundles orbit you for 8s. Each one that touches a rival slows it to 0.75x for 3s, and hits stack. Get hit by all 3 and you explode (a short stun, no catch-up boost).' },
+  { id: 'nade', name: 'Electricity-nade', icon: '🌩️', rarity: 'R', desc: `Tap the track to throw it. It lands in ${ABILITY.nadeFlight}s and stuns rivals near it, and the shock jumps between horses that are close together. Stunned ${ABILITY.nadeStunSeconds}s, then ${ABILITY.nadeSlowMul}x speed for ${ABILITY.nadeSlowSeconds}s.` },
+  { id: 'roomba', name: 'Robot Horse', icon: '🤖', rarity: 'SR', desc: `A metal horse a little faster than any real one. It follows the track and hunts the nearest rival for up to ${ABILITY.robotSeconds}s. When it catches them, they explode.` },
+  { id: 'emp', name: 'EMP', icon: '⚡', rarity: 'SR', desc: 'An electric pulse around you. Every rival inside the ring is stunned for 0.75s, then runs at 0.75x speed for 3s.' },
+  { id: 'grapple', name: 'Grappling Hook', icon: '🪝', rarity: 'SSR', desc: 'Hooks the nearest rival within range and reels them in. Only if they reach you do they get a mini explosion: a short stun and no catch-up boost.' },
+  { id: 'papaya', name: 'Papaya-Bomb', icon: '🥭', rarity: 'SSR', desc: 'Tap the track to throw it. It lands 1s later and explodes in a big radius: rivals there get a short stun and no catch-up boost.' },
 ]
 export const abilityDef = (id: AbilityId) => ABILITIES.find((a) => a.id === id)!
 
@@ -44,15 +44,39 @@ export function loadSave(): Save {
 }
 export function storeSave(s: Save) { localStorage.setItem(KEY, JSON.stringify({ coins: s.coins, owned: s.owned, equipped: s.equipped })) }
 
-/** Unlock an ability permanently. Auto-equips into an empty slot. False if owned or unaffordable. */
-export function buy(s: Save, id: AbilityId): boolean {
-  const def = abilityDef(id)
-  if (s.owned[id] || s.coins < def.price) return false
-  s.coins -= def.price
-  s.owned[id] = true
-  if (!s.equipped.includes(id)) { const free = s.equipped.indexOf(null); if (free >= 0) s.equipped[free] = id }
+export interface RollResult { id: AbilityId; rarity: Rarity; dupe: boolean; refund: number }
+
+/** Debug/test hook: the next roll(s) give these abilities. */
+export const forcedRolls: AbilityId[] = []
+
+/** Pick a rarity by the GACHA rates, then an ability of that rarity at random. */
+export function rollAbility(rng = Math.random): AbilityId {
+  const forced = forcedRolls.shift()
+  if (forced) return forced
+  const total = (Object.values(GACHA.rates) as number[]).reduce((a, b) => a + b, 0)
+  let x = rng() * total
+  let rarity: Rarity = 'C'
+  for (const r of GACHA.order) { x -= GACHA.rates[r]; if (x < 0) { rarity = r; break } }
+  const pool = ABILITIES.filter((a) => a.rarity === rarity)
+  return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))].id
+}
+
+/** Spend GACHA.price coins on one roll. New ability: unlocked for good (auto-equips into an empty slot).
+ *  Duplicate: refunds GACHA.dupeRefund[rarity] coins. Null if you can't afford it. */
+export function roll(s: Save): RollResult | null {
+  if (s.coins < GACHA.price) return null
+  s.coins -= GACHA.price
+  const id = rollAbility()
+  const rarity = abilityDef(id).rarity
+  const dupe = !!s.owned[id]
+  let refund = 0
+  if (dupe) { refund = GACHA.dupeRefund[rarity]; s.coins += refund }
+  else {
+    s.owned[id] = true
+    if (!s.equipped.includes(id)) { const free = s.equipped.indexOf(null); if (free >= 0) s.equipped[free] = id }
+  }
   storeSave(s)
-  return true
+  return { id, rarity, dupe, refund }
 }
 
 /** Put an owned ability into a slot (slot 0 by default). An ability sits in one slot at most. */
