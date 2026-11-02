@@ -1,11 +1,11 @@
-import { ABILITY, COINS, GACHA, HORSE, SLOTS, type Rarity } from './config'
+import { ABILITY, COINS, GACHA, HORSE, MAX_SLOTS, SLOT_PRICES, SLOTS, type Rarity } from './config'
 import { canBeHit, type Horse } from './horse'
-import { clamp, dot, fromAngle, rand, type Vec } from './math'
-import { blast, type PhysEvent } from './physics'
+import { clamp, dot, fromAngle, rand, wrapAngle, type Vec } from './math'
+import { blast, vestZap, type PhysEvent } from './physics'
 import { locate, sample, type Track } from './track'
 
 /** 'roomba' is the Robot Horse (kept the old id so roomba owners keep it). */
-export type AbilityId = 'grapple' | 'ball' | 'roomba' | 'banana' | 'fireball' | 'emp' | 'hay' | 'papaya' | 'rocket' | 'nade' | 'meteor'
+export type AbilityId = 'grapple' | 'ball' | 'roomba' | 'banana' | 'fireball' | 'emp' | 'hay' | 'papaya' | 'rocket' | 'nade' | 'meteor' | 'venom' | 'hack' | 'vest'
 
 export interface AbilityDef { id: AbilityId; name: string; icon: string; rarity: Rarity; desc: string }
 
@@ -15,35 +15,55 @@ export const ABILITIES: AbilityDef[] = [
   { id: 'rocket', name: 'Rocket Hooves', icon: '🚀', rarity: 'C', desc: `Rockets on your hooves: a ${ABILITY.rocketSeconds}s speed boost as strong as the catch-up boost (+${Math.round((HORSE.boostSpeedMul - 1) * 100)}% top speed).` },
   { id: 'fireball', name: 'Fireball', icon: '🔥', rarity: 'R', desc: 'A fireball that bounces around the track for 4.6s, burning through horses. Rivals it touches crawl at 35% speed for 3.5s.' },
   { id: 'hay', name: 'Orbiting Hay', icon: '🌾', rarity: 'R', desc: '3 sharp hay bundles orbit you for 8s. Each one that touches a rival slows it to 0.75x for 3s, and hits stack. Get hit by all 3 and you explode (a short stun, no catch-up boost).' },
+  { id: 'vest', name: 'Electric Vest', icon: '🦺', rarity: 'R', desc: `Passive: always on, no button. Any horse that explodes you explodes too, and your own explosion is a bit shorter (${Math.round(ABILITY.vestMul * 100)}% of normal).` },
   { id: 'nade', name: 'Electricity-nade', icon: '🌩️', rarity: 'R', desc: `Tap the track to throw it. It lands in ${ABILITY.nadeFlight}s and stuns rivals near it, and the shock jumps between horses that are close together. Stunned ${ABILITY.nadeStunSeconds}s, then ${ABILITY.nadeSlowMul}x speed for ${ABILITY.nadeSlowSeconds}s.` },
   { id: 'roomba', name: 'Robot Horse', icon: '🤖', rarity: 'SR', desc: `A metal horse a little faster than any real one. It follows the track and hunts the nearest rival for up to ${ABILITY.robotSeconds}s. When it catches them, they explode.` },
-  { id: 'emp', name: 'EMP', icon: '⚡', rarity: 'SR', desc: 'An electric pulse around you. Every rival inside the ring is stunned for 0.75s, then runs at 0.75x speed for 3s.' },
-  { id: 'grapple', name: 'Grappling Hook', icon: '🪝', rarity: 'SSR', desc: 'Hooks the nearest rival within range and reels them in. Only if they reach you do they get a mini explosion: a short stun and no catch-up boost.' },
-  { id: 'papaya', name: 'Papaya-Bomb', icon: '🥭', rarity: 'SSR', desc: 'Tap the track to throw it. It lands 1s later and explodes in a big radius: rivals there get a short stun and no catch-up boost.' },
+  { id: 'emp', name: 'EMP', icon: '⚡', rarity: 'SR', desc: `An electric pulse around you. Every rival inside the ring is stunned for ${ABILITY.empStunSeconds}s, then runs at ${ABILITY.empSlowMul}x speed for ${ABILITY.empSlowSeconds}s. While they're stunned you turn into a ghost and gallop straight through horses.` },
+  { id: 'venom', name: 'Venom Bomb', icon: '🧪', rarity: 'SR', desc: `Tap the track to throw it. It splashes a venom pool as wide as the track for ${ABILITY.venomSeconds}s. Horses in it are slowed to ${Math.round(ABILITY.venomSlowMul * 100)}% and wobble a little, like a much weaker banana peel. You're immune.` },
+  { id: 'grapple', name: 'Grappling Hook', icon: '🪝', rarity: 'SSR', desc: `Hooks up to ${ABILITY.grappleMaxTargets} of the nearest rivals in range at once and reels them in. Each one that reaches you gets a mini explosion: a short stun and no catch-up boost.` },
+  { id: 'hack', name: 'Hacking Interface', icon: '💻', rarity: 'SSR', desc: `Hacks the nearest rival: for ${ABILITY.hackSeconds}s you get a second arrow to drive it (arrow keys or the on-screen pad). Then it explodes, with no catch-up boost.` },
+  { id: 'papaya', name: 'Papaya-Bomb', icon: '🥭', rarity: 'SSR', desc: `Tap the track to throw it. It lands ${ABILITY.papayaFlight}s later and explodes in a big radius: rivals there are stunned ${ABILITY.papayaStunSeconds}s with no catch-up boost.` },
   { id: 'meteor', name: 'Meteor Storm', icon: '☄️', rarity: 'SSR', desc: `Summons ${ABILITY.meteorCount} meteors that rain down all over the track for ${ABILITY.meteorSeconds}s. A red marker shows where each one lands. Any rival a meteor hits is stunned ${ABILITY.meteorStunSeconds}s with no catch-up boost. You're immune.` },
 ]
 export const abilityDef = (id: AbilityId) => ABILITIES.find((a) => a.id === id)!
 
 // ---- Save data (coins, unlocked abilities, equipped slots) -----------------------------------
 
-export interface Save { coins: number; owned: Record<AbilityId, boolean>; equipped: (AbilityId | null)[] }
+export interface Save { coins: number; owned: Record<AbilityId, boolean>; equipped: (AbilityId | null)[]; /** Ability slots bought (1..MAX_SLOTS). */ slots: number }
 const KEY = 'derby.save'
-const IDS: AbilityId[] = ['grapple', 'ball', 'roomba', 'banana', 'fireball', 'emp', 'hay', 'papaya', 'rocket', 'nade', 'meteor']
+const IDS: AbilityId[] = ['grapple', 'ball', 'roomba', 'banana', 'fireball', 'emp', 'hay', 'papaya', 'rocket', 'nade', 'meteor', 'venom', 'hack', 'vest']
 /** Abilities that are aimed: press, then tap/click the track. */
-export const AIMED: AbilityId[] = ['papaya', 'nade']
+export const AIMED: AbilityId[] = ['papaya', 'nade', 'venom']
+/** Passive abilities: always on while equipped, no button press. */
+export const PASSIVE: AbilityId[] = ['vest']
 
 export function loadSave(): Save {
   let s: Partial<Save> & { inv?: Partial<Record<AbilityId, number>> } = {}
   try { s = JSON.parse(localStorage.getItem(KEY) || '{}') } catch { s = {} }
   const owned = Object.fromEntries(IDS.map((id) => [id, !!(s.owned && s.owned[id]) || ((s.inv && s.inv[id]) || 0) > 0])) as Record<AbilityId, boolean>
   // v5 saves had charges: anything with charges left is now unlocked for good.
-  const equipped = Array.from({ length: SLOTS }, (_, i) => {
+  const slots = clamp(Math.floor(Number(s.slots) || SLOTS), SLOTS, MAX_SLOTS)
+  const equipped = Array.from({ length: slots }, (_, i) => {
     const e = s.equipped && s.equipped[i]
     return e && owned[e] ? e : null
   })
-  return { coins: typeof s.coins === 'number' ? s.coins : COINS.start, owned, equipped }
+  return { coins: typeof s.coins === 'number' ? s.coins : COINS.start, owned, equipped, slots }
 }
-export function storeSave(s: Save) { localStorage.setItem(KEY, JSON.stringify({ coins: s.coins, owned: s.owned, equipped: s.equipped })) }
+export function storeSave(s: Save) { localStorage.setItem(KEY, JSON.stringify({ coins: s.coins, owned: s.owned, equipped: s.equipped, slots: s.slots })) }
+
+/** Price of the next ability slot, or null at MAX_SLOTS. */
+export function nextSlotPrice(s: Save): number | null { return s.slots >= MAX_SLOTS ? null : SLOT_PRICES[s.slots - 1] ?? null }
+
+/** Buy one more ability slot (🪙1000 for the 2nd, 🪙10000 for the 3rd). False if maxed or too poor. */
+export function buySlot(s: Save): boolean {
+  const price = nextSlotPrice(s)
+  if (price === null || s.coins < price) return false
+  s.coins -= price
+  s.slots++
+  while (s.equipped.length < s.slots) s.equipped.push(null)
+  storeSave(s)
+  return true
+}
 
 export interface RollResult { id: AbilityId; rarity: Rarity; dupe: boolean; refund: number }
 
@@ -82,7 +102,7 @@ export function roll(s: Save): RollResult | null {
 
 /** Put an owned ability into a slot (slot 0 by default). An ability sits in one slot at most. */
 export function equip(s: Save, id: AbilityId, slot = 0) {
-  if (slot < 0 || slot >= SLOTS || !s.owned[id]) return
+  if (slot < 0 || slot >= s.slots || !s.owned[id]) return
   s.equipped = s.equipped.map((e) => (e === id ? null : e))
   s.equipped[slot] = id
   storeSave(s)
@@ -103,6 +123,12 @@ export type Item = { owner: number } & (
   /** Electricity-nade: flies, lands, then shows the lightning `links` (from = horse id, or -1 for the landing spot). */
   | { kind: 'nade'; from: Vec; to: Vec; pos: Vec; z: number; t: number; life: number; r: number; done: boolean; hits: number; links: { from: number; to: number; depth: number }[] }
   | { kind: 'banana'; pos: Vec; t: number; life: number; r: number; heading: number }
+  /** Venom Bomb: flies to `to`, then a pool of radius r lies there until `life`. */
+  | { kind: 'venom'; from: Vec; to: Vec; pos: Vec; z: number; t: number; life: number; r: number; done: boolean; hits: number; hit: Set<number> }
+  /** Hacking Interface: `target` is driven by the hacker (player: second arrow; bot: steering tug) until `life`, then explodes. */
+  | { kind: 'hack'; target: number; t: number; life: number; done: boolean; aimOff: number; reAim: number; hits: number }
+  /** Electric Vest retaliation zap (visual): from the wearer to the horse it blew up. */
+  | { kind: 'vestzap'; wearer: number; victim: number; t: number; life: number }
   | { kind: 'hook'; target: number; t: number; life: number; done: boolean; /** 'hit' = reached you and exploded, 'broken' = pull interrupted. */ result: '' | 'hit' | 'broken' }
   | { kind: 'emp'; pos: Vec; t: number; life: number; r: number; hits: number }
   | { kind: 'hay'; t: number; life: number; phase: number; hit: Set<number>[]; hits: number; pts: Vec[] }
@@ -142,14 +168,53 @@ export class AbilitySystem {
   }
 
   /** Nearest hookable rival within the hook's straight-line range with a clear line along the track, or null. */
-  grappleTarget(o: Horse): Horse | null {
+  grappleTarget(o: Horse): Horse | null { return this.grappleTargets(o, 1)[0] ?? null }
+
+  /** v13: up to `max` hookable rivals, nearest first (each in range with a clear line, not already hooked by o). */
+  grappleTargets(o: Horse, max: number = ABILITY.grappleMaxTargets): Horse[] {
+    const busy = new Set(this.items.filter((it) => it.kind === 'hook' && !it.done).map((it) => (it as { target: number }).target))
     const cands = this.rivalsOf(o.id)
-      .filter((h) => canBeHit(h))
+      .filter((h) => canBeHit(h) && !busy.has(h.id))
       .map((h) => ({ h, d: Math.hypot(h.pos.x - o.pos.x, h.pos.y - o.pos.y) }))
       .filter((c) => c.d <= ABILITY.grappleRange)
       .sort((x, y) => x.d - y.d)
-    for (const c of cands) if (this.lineOnTrack(o, c.h)) return c.h
-    return null
+    const out: Horse[] = []
+    for (const c of cands) { if (out.length >= max) break; if (this.lineOnTrack(o, c.h)) out.push(c.h) }
+    return out
+  }
+
+  /** Nearest rival the Hacking Interface can take over (normal, not already hacked), or null. */
+  hackTarget(o: Horse): Horse | null {
+    let best: Horse | null = null, bd = ABILITY.hackRange
+    for (const h of this.rivalsOf(o.id)) {
+      if (!canBeHit(h) || h.hackedBy >= 0) continue
+      const d = Math.hypot(h.pos.x - o.pos.x, h.pos.y - o.pos.y)
+      if (d <= bd) { bd = d; best = h }
+    }
+    return best
+  }
+
+  /** Venom pool radius on this track: as wide as the track. */
+  get venomRadius() { return this.tr.halfWidth * 2 * ABILITY.venomRadiusTrackWidths }
+
+  /** Bots: drop venom where a rival ahead (or the player) will be when it lands. Null if nobody is in range. */
+  venomTarget(o: Horse): Vec | null {
+    let best: Vec | null = null, bd = Infinity
+    for (const h of this.rivalsOf(o.id)) {
+      if (!canBeHit(h) || !(h.isPlayer || h.progress > o.progress)) continue
+      const guess = { x: h.pos.x + h.vel.x * ABILITY.venomFlight, y: h.pos.y + h.vel.y * ABILITY.venomFlight }
+      const d = Math.hypot(guess.x - o.pos.x, guess.y - o.pos.y)
+      if (d > ABILITY.venomRange) continue
+      if (d < bd) { bd = d; best = this.clampThrow(o, guess, ABILITY.venomRange) }
+    }
+    return best
+  }
+
+  /** An ability explosion of `h` by `owner`, plus the Electric Vest zap-back if `h` wears one. */
+  private boom(h: Horse, owner: Horse, from: Vec, mini = false, fly?: number, stun?: number, speedMul?: number): PhysEvent[] {
+    const ev = blast(h, from, this.tr, mini, fly, stun, speedMul)
+    ev.push(...vestZap(h, owner, this.tr))
+    return ev
   }
 
   /** Snap a world point onto the racing surface and within throwing range of `o`. */
@@ -243,11 +308,32 @@ export class AbilitySystem {
     const dirA = fwdOnTrack > 0 ? tanA : tanA + Math.PI
     switch (id) {
       case 'grapple': {
-        const best = this.grappleTarget(p)
-        if (!best) { if (me && !quiet) this.say('No rival in hook range!', true); return false }
-        this.items.push({ owner: p.id, kind: 'hook', target: best.id, t: 0, life: ABILITY.grapplePullSeconds + 0.35, done: false, result: '' })
-        this.say(me ? `🪝 Hooked ${best.name}!` : best.isPlayer ? `🪝 ${p.name} hooked you!` : '', me || best.isPlayer, 'zap')
+        const got = this.grappleTargets(p)
+        if (!got.length) { if (me && !quiet) this.say('No rival in hook range!', true); return false }
+        for (const best of got) this.items.push({ owner: p.id, kind: 'hook', target: best.id, t: 0, life: ABILITY.grapplePullSeconds + 0.35, done: false, result: '' })
+        const names = got.map((h) => h.name).join(', ')
+        const meHooked = got.some((h) => h.isPlayer)
+        this.say(me ? `🪝 Hooked ${names}!` : meHooked ? `🪝 ${p.name} hooked you!` : '', me || meHooked, 'zap')
         break
+      }
+      case 'venom': {
+        const to = aim ? this.clampThrow(p, aim, ABILITY.venomRange) : this.venomTarget(p)
+        if (!to) return false
+        this.items.push({ owner: p.id, kind: 'venom', from: { ...p.pos }, to, pos: { ...p.pos }, z: 0, t: 0, life: ABILITY.venomFlight + ABILITY.venomSeconds, r: this.venomRadius, done: false, hits: 0, hit: new Set() })
+        this.say(me ? '🧪 Venom Bomb away!' : '', me, 'whoosh')
+        break
+      }
+      case 'hack': {
+        const h = this.hackTarget(p)
+        if (!h) { if (me && !quiet) this.say('💻 No horse close enough to hack!', true); return false }
+        h.hackedBy = p.id; h.hackTimer = ABILITY.hackSeconds; h.hackTurn = 0
+        this.items.push({ owner: p.id, kind: 'hack', target: h.id, t: 0, life: ABILITY.hackSeconds, done: false, aimOff: 0, reAim: 0, hits: 0 })
+        this.say(me ? `💻 Hacked ${h.name}! Drive it with the second arrow (${'\u2190\u2191\u2192'} keys or the pad).` : h.isPlayer ? `💻 ${p.name} HACKED you! Fight the steering!` : '', me || h.isPlayer, 'zap')
+        break
+      }
+      case 'vest': {
+        p.vest = true // passive: nothing to fire
+        return false
       }
       case 'ball': {
         const a = dirA + rand(-0.35, 0.35)
@@ -296,6 +382,8 @@ export class AbilitySystem {
           h.empSlowTimer = ABILITY.empSlowSeconds; h.zapTimer = ABILITY.empStunSeconds + 0.2
           n++; if (h.isPlayer) hitMe = true
         }
+        // v13: ghost through horses while they're stunned.
+        p.ghostTimer = ABILITY.empGhostSeconds
         this.items.push({ owner: p.id, kind: 'emp', pos: { ...p.pos }, t: 0, life: 0.6, r: ABILITY.empRadius, hits: n })
         this.say(me ? (n ? `⚡ EMP! Zapped ${n} rival${n > 1 ? 's' : ''}!` : '⚡ EMP! Nobody in range.') : hitMe ? `⚡ ${p.name}'s EMP zapped you!` : '', me || hitMe, 'zap')
         break
@@ -361,13 +449,14 @@ export class AbilitySystem {
         case 'hook': {
           const h = this.horses[it.target]
           if (it.done) break
+          h.reelTimer = 0.05
           const dx = p.pos.x - h.pos.x, dy = p.pos.y - h.pos.y
           const d = Math.hypot(dx, dy) || 1
           // Reached you: now (and only now) it explodes.
           if (d < ABILITY.grappleContact && h.state === 'normal' && p.state === 'normal') {
             it.done = true; it.result = 'hit'; it.t = 0
             if (canBeHit(h)) {
-              ev.push(...blast(h, p.pos, this.tr, true)); p.kills++
+              ev.push(...this.boom(h, p, p.pos, true)); p.kills++
               this.say(p.isPlayer ? `💥 Mini explosion on ${h.name}!` : h.isPlayer ? `💥 ${p.name}'s hook blew you up!` : '', p.isPlayer || h.isPlayer)
             }
             break
@@ -453,7 +542,7 @@ export class AbilitySystem {
           for (const h of this.rivalsOf(it.owner)) {
             if (!canBeHit(h)) continue
             if (Math.hypot(h.pos.x - it.pos.x, h.pos.y - it.pos.y) > it.r + 17) continue
-            ev.push(...blast(h, it.pos, this.tr))
+            ev.push(...this.boom(h, p, it.pos))
             p.kills++
             it.hits++
             it.t = it.life
@@ -484,6 +573,48 @@ export class AbilitySystem {
           break
         }
         case 'emp': break
+        case 'vestzap': break
+        case 'venom': {
+          const f = Math.min(1, it.t / ABILITY.venomFlight)
+          it.pos = { x: it.from.x + (it.to.x - it.from.x) * f, y: it.from.y + (it.to.y - it.from.y) * f }
+          it.z = Math.sin(f * Math.PI) * 90
+          if (f < 1) break
+          if (!it.done) { it.done = true; if (p.isPlayer) this.say('', true, 'sizzle') }
+          // The pool: every horse but the thrower that touches it is slowed + wobbles (refreshed while inside).
+          for (const h of this.rivalsOf(it.owner)) {
+            if (h.state === 'flying') continue
+            if (Math.hypot(h.pos.x - it.to.x, h.pos.y - it.to.y) > it.r) continue
+            h.venomTimer = Math.max(h.venomTimer, ABILITY.venomLinger)
+            if (!it.hit.has(h.id)) {
+              it.hit.add(h.id); it.hits++
+              this.say(p.isPlayer ? `🧪 ${h.name} is poisoned by venom!` : h.isPlayer ? `🧪 You ran into ${p.name}'s venom!` : '', p.isPlayer || h.isPlayer, 'slip')
+            }
+          }
+          break
+        }
+        case 'hack': {
+          if (it.done) break
+          const h = this.horses[it.target]
+          h.hackTimer = Math.max(0, it.life - it.t)
+          const end = () => { it.done = true; it.t = it.life; h.hackedBy = -1; h.hackTimer = 0; h.hackTurn = 0 }
+          // Already blown up by something else, or the race is over for it: the hack just ends.
+          if (h.state !== 'normal' || h.finished) { end(); break }
+          if (it.t >= it.life) {
+            end()
+            ev.push(...this.boom(h, p, h.pos, true, ABILITY.hackFlySeconds, ABILITY.hackStunSeconds, 1))
+            p.kills++; it.hits++
+            this.say(p.isPlayer ? `💻💥 Hack complete: ${h.name} exploded!` : h.isPlayer ? `💻💥 ${p.name}'s hack blew you up!` : '', p.isPlayer || h.isPlayer)
+            break
+          }
+          if (!p.isPlayer) {
+            // A bot hacker can only tug at the steering (capped), toward a wobbly line off the track direction.
+            if ((it.reAim -= dt) <= 0) { it.reAim = ABILITY.hackBotEvery; it.aimOff = (Math.random() < 0.5 ? -1 : 1) * rand(0.5, 1.1) }
+            const loc = locate(this.tr, h.pos, h.trackIdx)
+            const goal = Math.atan2(loc.tan.y, loc.tan.x) + it.aimOff
+            h.hackTurn = clamp(wrapAngle(goal - h.heading) * 2.5, -ABILITY.hackBotTurn, ABILITY.hackBotTurn)
+          } else h.hackTurn = 0
+          break
+        }
         case 'meteor': {
           for (const d of it.drops) {
             if (!d.pos && it.t >= d.at - ABILITY.meteorWarn) d.pos = this.meteorSpot(it.owner, d.aimed)
@@ -524,7 +655,7 @@ export class AbilitySystem {
               if (it.hit.every((s) => s.has(h.id))) {
                 // All 3 bundles of this use hit the same horse: it explodes (stun, no catch-up boost).
                 h.haySlow = h.haySlow.map(() => 0)
-                ev.push(...blast(h, p.pos, this.tr, true, ABILITY.hayTripleFlySeconds, ABILITY.hayTripleStunSeconds))
+                ev.push(...this.boom(h, p, p.pos, true, ABILITY.hayTripleFlySeconds, ABILITY.hayTripleStunSeconds))
                 p.kills++
                 this.say(p.isPlayer ? `🌾💥 Triple hay! ${h.name} exploded!` : h.isPlayer ? `🌾💥 ${p.name}'s triple hay blew you up!` : '', p.isPlayer || h.isPlayer)
                 continue
@@ -545,7 +676,7 @@ export class AbilitySystem {
             for (const h of this.rivalsOf(it.owner)) {
               if (!canBeHit(h)) continue
               if (Math.hypot(h.pos.x - it.to.x, h.pos.y - it.to.y) > it.r) continue
-              ev.push(...blast(h, it.to, this.tr, true, ABILITY.papayaFlySeconds, ABILITY.papayaStunSeconds))
+              ev.push(...this.boom(h, p, it.to, true, ABILITY.papayaFlySeconds, ABILITY.papayaStunSeconds))
               p.kills++; it.hits++
               if (h.isPlayer) hitMe = true
             }
@@ -571,7 +702,7 @@ export class AbilitySystem {
         }
       }
     }
-    this.items = this.items.filter((it) => (it.kind === 'hook' ? !(it.done && it.t > 0.6) : it.t < it.life))
+    this.items = this.items.filter((it) => (it.kind === 'hook' ? !(it.done && it.t > 0.6) : it.kind === 'hack' ? !it.done : it.t < it.life))
     return ev
   }
 }

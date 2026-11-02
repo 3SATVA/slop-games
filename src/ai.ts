@@ -21,17 +21,17 @@ export function thinkBot(h: Horse, all: Horse[], tr: Track, dt: number, player: 
   const W = tr.halfWidth
   const loc = locate(tr, h.pos, h.trackIdx)
 
-  // Unstick: if pinned against something, back up for a moment.
+  // Unstick: if pinned against something, creep forward slowly while turning the nose back to the
+  // track direction (v13: nobody can reverse any more).
   if (h.ai.backupTimer > 0) {
     h.ai.backupTimer -= dt
-    c.mode = 'brake'; c.aim = null
-    // Back the nose toward the track direction.
-    c.steer = wrapAngle(Math.atan2(loc.tan.y, loc.tan.x) - h.heading) > 0 ? -1 : 1
+    c.mode = 'drive'; c.targetSpeed = 70
+    c.aim = Math.atan2(loc.tan.y, loc.tan.x) - Math.sign(loc.lat) * 0.5
     return
   }
   if (Math.abs(h.fwdSpeed) < 25 && h.recoverTimer <= 0) h.ai.stuckTimer += dt
   else h.ai.stuckTimer = Math.max(0, h.ai.stuckTimer - dt * 2)
-  if (h.ai.stuckTimer > 1.1) { h.ai.stuckTimer = 0; h.ai.backupTimer = 0.7; return }
+  if (h.ai.stuckTimer > 1.1) { h.ai.stuckTimer = 0; h.ai.backupTimer = 1.0; return }
 
   // Pick a racing lane now and then.
   h.ai.laneTimer -= dt

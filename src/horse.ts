@@ -99,6 +99,19 @@ export interface Horse {
   ability: import('./abilities').AbilityId | null
   abilityCd: number
   abilityFirstAt: number
+  /** v13 EMP: the caster passes through horses while > 0. */
+  ghostTimer: number
+  /** v13 Venom Bomb: slowed + mild wobble while > 0 (refreshed while standing in a pool). */
+  venomTimer: number
+  venomTurn: number
+  /** v13 Hacking Interface: hacked by horse id (-1 = not hacked) for hackTimer s. hackTurn = a bot hacker's steering tug (rad/s). */
+  hackedBy: number
+  hackTimer: number
+  hackTurn: number
+  /** v13 grapple: being reeled in by a hook (refreshed every frame of the pull). */
+  reelTimer: number
+  /** v13 Electric Vest (passive) is worn this race. */
+  vest: boolean
   /** Floating "used X!" label over the horse. */
   label: { text: string; t: number } | null
 }
@@ -117,6 +130,7 @@ export function makeHorse(id: number, name: string, colors: Horse['colors'], isP
     ai: { lane: 0, laneTimer: 0, stuckTimer: 0, backupTimer: 0, aggression: 0, skill: 1, targetId: -1, ramCooldown: 0, hunting: 0, huntCooldown: rand(4, 10), huntsStarted: 0 },
     surge: 0, timesExploded: 0, kills: 0,
     spinOutTimer: 0, spinTurn: 0, slowTimer: 0, empSlowTimer: 0, rocketTimer: 0, nadeSlowTimer: 0, haySlow: [0, 0, 0], zapTimer: 0, knockTimer: 0, flyLen: 0, stunLen: 0, noBoost: false, ability: null, abilityCd: 0, abilityFirstAt: 0, label: null,
+    ghostTimer: 0, venomTimer: 0, venomTurn: 0, hackedBy: -1, hackTimer: 0, hackTurn: 0, reelTimer: 0, vest: false,
   }
 }
 
@@ -143,6 +157,7 @@ export function slowMul(h: Horse) {
   if (h.empSlowTimer > 0) m *= ABILITY.empSlowMul
   if (h.nadeSlowTimer > 0) m *= ABILITY.nadeSlowMul
   for (const t of h.haySlow) if (t > 0) m *= ABILITY.haySlowMul
+  if (h.venomTimer > 0) m *= ABILITY.venomSlowMul
   return m
 }
 

@@ -1,5 +1,5 @@
-import { ABILITIES, abilityDef, type AbilityId, type RollResult, type Save } from './abilities'
-import { ABILITY, GACHA, HORSE, SLOTS, type Rarity } from './config'
+import { ABILITIES, abilityDef, nextSlotPrice, PASSIVE, type AbilityId, type RollResult, type Save } from './abilities'
+import { ABILITY, GACHA, HORSE, MAX_SLOTS, type Rarity } from './config'
 import { ordinal, type Race } from './race'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -50,10 +50,16 @@ export class UI {
   gachaOpen = false
 
   /** Draw the magic shop (gacha banner, rates, slots, collection). */
-  renderShop(save: Save, onEquip: (id: AbilityId) => void, flash?: AbilityId) {
+  /** Shop: which slot the Equip buttons fill (only matters with 2+ slots). */
+  selSlot = 0
+
+  renderShop(save: Save, onEquip: (id: AbilityId, slot: number) => void, flash?: AbilityId, onBuySlot?: () => void) {
     this.updateWallet(save)
     this.ensureSparks()
-    $('shopSlotsText').textContent = SLOTS === 1 ? 'one ability' : `${SLOTS} abilities`
+    const nSlots = save.equipped.length
+    if (this.selSlot >= nSlots) this.selSlot = Math.max(0, save.equipped.indexOf(null))
+    const sel = this.selSlot
+    $('shopSlotsText').textContent = nSlots === 1 ? 'one ability' : `${nSlots} abilities`
     $('rollPrice').textContent = String(GACHA.price)
     const rollBtn = $<HTMLButtonElement>('btnRoll')
     rollBtn.classList.toggle('cant', save.coins < GACHA.price)
@@ -63,15 +69,36 @@ export class UI {
       `<span class="dupe-note">Dupes refund ${GACHA.order.map((r) => `${r} 🪙${GACHA.dupeRefund[r]}`).join(' · ')}</span>`
     const slots = $('shopSlots')
     slots.innerHTML = ''
+    slots.classList.toggle('multi', nSlots > 1)
     save.equipped.forEach((id, i) => {
       const d = document.createElement('div')
-      d.className = 'slot-box' + (id ? '' : ' empty')
+      d.className = 'slot-box' + (id ? '' : ' empty') + (nSlots > 1 && i === sel ? ' sel' : '')
       d.dataset.slot = String(i)
       d.innerHTML = id
-        ? `<span class="ico">${abilityDef(id).icon}</span><span>Slot ${i + 1}: ${abilityDef(id).name} · ${ABILITY.cooldown[id]}s cooldown</span>`
+        ? `<span class="ico">${abilityDef(id).icon}</span><span>Slot ${i + 1}: ${abilityDef(id).name} · ${PASSIVE.includes(id) ? 'passive, always on' : `${ABILITY.cooldown[id]}s cooldown`}</span>`
         : `<span class="ico">⬚</span><span>Slot ${i + 1}: empty</span>`
+      if (nSlots > 1) {
+        d.title = 'Equip into this slot'
+        d.addEventListener('click', () => { this.selSlot = i; this.renderShop(save, onEquip, undefined, onBuySlot) })
+      }
       slots.appendChild(d)
     })
+    // v13: buy more slots (1000, then 10000), up to MAX_SLOTS.
+    const price = nextSlotPrice(save)
+    if (price !== null) {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.id = 'btnBuySlot'
+      b.className = 'slot-buy' + (save.coins < price ? ' cant' : '')
+      b.innerHTML = `<span class="ico">➕</span><span>Unlock slot ${nSlots + 1} · 🪙${price.toLocaleString('en-US')}</span>`
+      b.addEventListener('click', (e) => { e.preventDefault(); onBuySlot?.() })
+      slots.appendChild(b)
+    } else if (nSlots >= MAX_SLOTS) {
+      const d = document.createElement('div')
+      d.className = 'slot-max'
+      d.textContent = `All ${MAX_SLOTS} slots unlocked`
+      slots.appendChild(d)
+    }
     const list = $('shopList')
     list.innerHTML = ''
     list.classList.toggle('intro', this.shop.dataset.shown !== '1')
@@ -79,6 +106,8 @@ export class UI {
     ABILITIES.forEach((a, k) => {
       const owned = save.owned[a.id]
       const isEq = save.equipped.includes(a.id)
+      const inSel = save.equipped[sel] === a.id
+      const eqLabel = nSlots > 1 ? (inSel ? `In slot ${sel + 1}` : isEq ? `Move to slot ${sel + 1}` : `Equip → slot ${sel + 1}`) : (isEq ? 'Equipped' : 'Equip')
       const card = document.createElement('div')
       card.className = `shop-item r-${a.rarity}` + (isEq ? ' equipped' : '') + (owned ? ' owned' : ' locked') + (flash === a.id ? ' bought' : '')
       card.dataset.id = a.id
@@ -87,12 +116,12 @@ export class UI {
       card.innerHTML = `
         <span class="rarity-badge r-${a.rarity}" title="${GACHA.names[a.rarity]}">${a.rarity}</span>
         ${isEq ? '<span class="badge">EQUIPPED</span>' : owned ? '<span class="badge own">OWNED</span>' : '<span class="badge lock">🔒 ROLL IT</span>'}
-        <div class="top"><span class="ico">${a.icon}</span><div><div class="name">${a.name}</div><div class="owned">${GACHA.names[a.rarity]} · ⏱ ${ABILITY.cooldown[a.id]}s cooldown</div></div></div>
+        <div class="top"><span class="ico">${a.icon}</span><div><div class="name">${a.name}</div><div class="owned">${GACHA.names[a.rarity]} · ${PASSIVE.includes(a.id) ? '♾️ passive' : `⏱ ${ABILITY.cooldown[a.id]}s cooldown`}</div></div></div>
         <p class="desc">${a.desc}</p>
         <div class="acts">
-          <button class="btn eq" type="button" ${owned && !isEq ? '' : 'disabled'}>${isEq ? 'Equipped' : owned ? 'Equip' : 'Not rolled yet'}</button>
+          <button class="btn eq" type="button" ${owned && !(nSlots > 1 ? inSel : isEq) ? '' : 'disabled'}>${owned ? eqLabel : 'Not rolled yet'}</button>
         </div>`
-      card.querySelector('.eq')!.addEventListener('click', (e) => { e.preventDefault(); onEquip(a.id) })
+      card.querySelector('.eq')!.addEventListener('click', (e) => { e.preventDefault(); onEquip(a.id, sel) })
       list.appendChild(card)
     })
   }
@@ -230,23 +259,25 @@ export class UI {
     race.slots.forEach((id, i) => {
       const b = this.abilityBar.children[i] as HTMLElement
       const left = race.cooldowns[i] ?? 0
-      const frac = id ? Math.min(1, left / ABILITY.cooldown[id]) : 0
-      const ready = !!id && left <= 0
+      const passive = !!id && PASSIVE.includes(id)
+      const frac = id && !passive ? Math.min(1, left / ABILITY.cooldown[id]) : 0
+      const ready = !!id && left <= 0 && !passive
       b.classList.toggle('empty', !id)
+      b.classList.toggle('passive', passive)
       b.classList.toggle('cooling', !!id && !ready)
       b.classList.toggle('ready', ready && race.aiming !== i)
       b.classList.toggle('aiming', race.aiming === i)
       b.dataset.ability = id ?? ''
       b.style.setProperty('--cd', String(frac))
-      const label = id ? `Use ${abilityDef(id).name}${ready ? '' : ` (ready in ${Math.ceil(left)}s)`}` : 'No ability equipped'
+      const label = !id ? 'No ability equipped' : passive ? `${abilityDef(id).name} (passive, always on)` : `Use ${abilityDef(id).name}${ready ? '' : ` (ready in ${Math.ceil(left)}s)`}`
       if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label)
       const ico = id ? abilityDef(id).icon : '✨'
       const icoEl = b.querySelector('.ico')!
       if (icoEl.textContent !== ico) icoEl.textContent = ico
-      const n = ready || !id ? '' : String(Math.ceil(left))
+      const n = ready || !id || passive ? '' : String(Math.ceil(left))
       const nEl = b.querySelector('.cdn')!
       if (nEl.textContent !== n) nEl.textContent = n
-      const k = i === 0 ? 'E' : String(i + 1)
+      const k = passive ? 'ON' : i === 0 ? 'E' : String(i + 1)
       const kEl = b.querySelector('.key')!
       if (kEl.textContent !== k) kEl.textContent = k
     })
@@ -270,9 +301,8 @@ export class UI {
     const frac = Math.min(1, Math.abs(p.fwdSpeed) / p.topSpeed)
     const fill = $('speedFill')
     fill.style.width = `${frac * 100}%`
-    fill.classList.toggle('reverse', p.fwdSpeed < -2)
     fill.classList.toggle('boost', p.boostTimer > 0 || p.rocketTimer > 0)
-    $('speedLabel').textContent = p.fwdSpeed < -2 ? 'REV' : (p.boostTimer > 0 || p.rocketTimer > 0) && p.fwdSpeed > p.topSpeed ? 'BOOST!' : frac > 0.97 ? 'TOP!' : `${Math.round(frac * 100)}%`
+    $('speedLabel').textContent = (p.boostTimer > 0 || p.rocketTimer > 0) && p.fwdSpeed > p.topSpeed ? 'BOOST!' : frac > 0.97 ? 'TOP!' : `${Math.round(frac * 100)}%`
     // Today's top speed vs. the average horse (it wanders for everyone).
     const pct = Math.round((p.topTarget / HORSE.topSpeed - 1) * 100)
     const top = $('speedTop')
@@ -294,7 +324,10 @@ export class UI {
     else if (p.state === 'stunned') { text = `STUNNED ${p.stunTimer.toFixed(1)}s · boost next!`; cls = 'stun' }
     else if (p.boostTimer > 0) { text = `⚡ CATCH-UP BOOST ${p.boostTimer.toFixed(1)}s`; cls = 'boost' }
     else if (p.rocketTimer > 0) { text = `🚀 ROCKET HOOVES ${p.rocketTimer.toFixed(1)}s`; cls = 'boost' }
-    else if (p.fwdSpeed < -6) { text = 'REVERSING'; cls = 'rev' }
+    else if (race.hacked && race.phase === 'racing') { const hk = race.hacked; text = `💻 HACKING ${hk.name.toUpperCase()} ${hk.hackTimer.toFixed(1)}s`; cls = 'hack' }
+    else if (p.hackedBy >= 0) { text = `💻 HACKED! ${p.hackTimer.toFixed(1)}s`; cls = 'hack' }
+    else if (p.ghostTimer > 0) { text = `👻 GHOST ${p.ghostTimer.toFixed(1)}s · pass through horses`; cls = 'ghost' }
+    else if (p.venomTimer > 0) { text = '🧪 VENOM! Slowed'; cls = 'venom' }
     else if (p.wrongWayTimer > 0.8) { text = 'WRONG WAY'; cls = '' }
     this.status.hidden = !text
     this.status.textContent = text

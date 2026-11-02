@@ -10,6 +10,8 @@ export type PhysEvent =
   | { type: 'scrape'; x: number; y: number; horse: number }
   | { type: 'bounce'; x: number; y: number; horse: number; strength: number }
   | { type: 'boost'; horse: number }
+  /** Electric Vest fired: `victim` wore it, `attacker` got exploded back. */
+  | { type: 'vest'; victim: number; attacker: number; x: number; y: number }
 
 export type HitKind = 'rear' | 'headon' | 'side'
 
@@ -52,6 +54,12 @@ export function classifyHit(a: Horse, b: Horse, n: { x: number; y: number }): { 
   }
 }
 
+/** Venom wobble (rad this step): a random small turn, re-rolled every venomWobbleEvery s. */
+function venomWobble(h: Horse, dt: number) {
+  if (Math.random() < dt / ABILITY.venomWobbleEvery) h.venomTurn = (Math.random() * 2 - 1) * ABILITY.venomWobble
+  return h.venomTurn * dt
+}
+
 function applyControl(h: Horse, dt: number) {
   const c = h.ctrl
   let vF = h.fwdSpeed
@@ -71,10 +79,11 @@ function applyControl(h: Horse, dt: number) {
     case 'stop': vF = approach(vF, 0, HORSE.stopDecel * dt); break
     case 'brake':
     case 'reverse':
-      if (vF > 4) vF = approach(vF, 0, HORSE.brake * dt)
-      else vF = approach(vF, -HORSE.reverseSpeed, HORSE.reverseAccel * dt)
+      // v13: no reversing at all. Brake/reverse just stop the horse; speed never goes below 0.
+      vF = approach(vF, 0, HORSE.brake * dt)
       break
   }
+  if (vF < 0) vF = approach(vF, 0, HORSE.brake * dt) // e.g. after a spiked-ball knock: back to 0, never reverse
 
   const spd = Math.abs(vF)
   const rate = HORSE.turnRate * (0.4 + 0.6 * Math.min(1, spd / 140)) * (1 - 0.3 * clamp(spd / top, 0, 1))
@@ -82,14 +91,20 @@ function applyControl(h: Horse, dt: number) {
     // Banana peel of doom: the nose turns on its own (random, lurching), the rider only has the throttle.
     if (Math.random() < dt * 2.5) h.spinTurn = (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 5)
     h.heading += h.spinTurn * dt
+  } else if (h.venomTimer > 0 && c.aim !== null && c.mode === 'drive') {
+    // Venom: like a very mild banana peel. You still steer, but the nose wobbles on its own.
+    const diff = wrapAngle(c.aim - h.heading)
+    h.heading += clamp(diff, -rate * dt, rate * dt) + venomWobble(h, dt)
   } else if (c.aim !== null && c.mode === 'drive') {
     const diff = wrapAngle(c.aim - h.heading)
     h.heading += clamp(diff, -rate * dt, rate * dt)
   } else {
     // Car-like: steering flips when rolling backwards.
-    const dir = vF < -4 ? -1 : 1
-    h.heading += clamp(c.steer, -1, 1) * rate * dt * dir
+    h.heading += clamp(c.steer, -1, 1) * rate * dt
+    if (h.venomTimer > 0) h.heading += venomWobble(h, dt)
   }
+  // Hacked by a bot: it tugs at your steering (capped, you can fight it).
+  if (h.hackTurn) h.heading += h.hackTurn * dt
   h.heading = wrapAngle(h.heading)
 
   const fwd = fromAngle(h.heading)
@@ -103,6 +118,9 @@ export function stepHorse(h: Horse, tr: Track, dt: number, frozen: boolean): Phy
   const ev: PhysEvent[] = []
   h.recoverTimer = Math.max(0, h.recoverTimer - dt)
   if (h.zapTimer > 0) h.zapTimer = Math.max(0, h.zapTimer - dt)
+  if (h.ghostTimer > 0) h.ghostTimer = Math.max(0, h.ghostTimer - dt)
+  if (h.reelTimer > 0) h.reelTimer = Math.max(0, h.reelTimer - dt)
+  if (h.venomTimer > 0) h.venomTimer = Math.max(0, h.venomTimer - dt)
   const r = HORSE.radius
   const W = tr.halfWidth
 
@@ -161,7 +179,7 @@ export function stepHorse(h: Horse, tr: Track, dt: number, frozen: boolean): Phy
     return ev
   }
 
-  if (frozen || h.frozen) { h.vel = { x: 0, y: 0 }; h.fwdSpeed = 0; return ev }
+  if (frozen || (h.frozen && !(h.reelTimer > 0))) { h.vel = { x: 0, y: 0 }; h.fwdSpeed = 0; return ev }
   if (h.boostTimer > 0) h.boostTimer = Math.max(0, h.boostTimer - dt)
   if (h.spinOutTimer > 0) h.spinOutTimer = Math.max(0, h.spinOutTimer - dt)
   if (h.slowTimer > 0) h.slowTimer = Math.max(0, h.slowTimer - dt)
@@ -197,12 +215,16 @@ export function stepHorse(h: Horse, tr: Track, dt: number, frozen: boolean): Phy
         h.vel.x = tx * 0.85 - n.x * vn * e; h.vel.y = ty * 0.85 - n.y * vn * e
         ev.push({ type: 'scrape', x: h.pos.x + n.x * r, y: h.pos.y + n.y * r, horse: h.id })
       } else {
+        // v13: no clinging. Keep the speed, slide along the rail with a small bounce off it, and turn
+        // the nose to the new direction (slightly away from the fence) so the horse peels off instead
+        // of being glued to the rail and dragged round the bend.
         let t = { x: -n.y, y: n.x }
         if (dot(t, h.vel) < 0) t = { x: -t.x, y: -t.y }
-        h.vel = { x: t.x * spd, y: t.y * spd }
-        // Point the horse along the rail too, so its forward speed isn't lost next step.
-        const back = h.fwdSpeed < 0
-        const want = Math.atan2(back ? -t.y : t.y, back ? -t.x : t.x)
+        const out = clamp(vn * HORSE.fenceSlideBounce, HORSE.fenceSlideBounceMin, HORSE.fenceSlideBounceMax)
+        const along = Math.sqrt(Math.max(0, spd * spd - out * out))
+        h.vel = { x: t.x * along - n.x * out, y: t.y * along - n.y * out }
+        h.pos.x -= n.x * HORSE.fenceSlidePush; h.pos.y -= n.y * HORSE.fenceSlidePush
+        const want = Math.atan2(h.vel.y, h.vel.x)
         if (Math.abs(wrapAngle(want - h.heading)) < 1.2) h.heading = want
         if (vn > 120 && Math.random() < 0.25) ev.push({ type: 'scrape', x: h.pos.x + n.x * r, y: h.pos.y + n.y * r, horse: h.id })
       }
@@ -213,7 +235,7 @@ export function stepHorse(h: Horse, tr: Track, dt: number, frozen: boolean): Phy
   return ev
 }
 
-function launch(victim: Horse, attacker: Horse, tr: Track, kind: HitKind, slowAttacker = true): PhysEvent[] {
+function launch(victim: Horse, attacker: Horse, tr: Track, kind: HitKind, slowAttacker = true, retaliate = true): PhysEvent[] {
   attacker.ai.ramCooldown = 8 // bots don't go hunting again straight away
   if (attacker.ai.hunting > 0) { attacker.ai.hunting = 0; attacker.ai.huntCooldown = BOT.huntRestMin + Math.random() * (BOT.huntRestMax - BOT.huntRestMin) }
   victim.timesExploded++
@@ -237,25 +259,42 @@ function launch(victim: Horse, attacker: Horse, tr: Track, kind: HitKind, slowAt
   victim.bounces = 0
   victim.knockTimer = 0; victim.spinOutTimer = 0; victim.flyLen = 0; victim.stunLen = 0; victim.noBoost = false
   victim.spin = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 6)
+  vestShorten(victim)
   if (slowAttacker) { attacker.vel.x *= 0.72; attacker.vel.y *= 0.72; attacker.fwdSpeed *= 0.72 }
   // The explosion happens right here, at the moment of impact.
   const ix = (victim.pos.x + attacker.pos.x) / 2, iy = (victim.pos.y + attacker.pos.y) / 2
-  return [
+  const out2: PhysEvent[] = [
     { type: 'launch', x: victim.pos.x, y: victim.pos.y, victim: victim.id, attacker: attacker.id, kind },
     { type: 'explode', x: ix, y: iy, victim: victim.id },
   ]
+  if (retaliate) out2.push(...vestZap(victim, attacker, tr))
+  return out2
+}
+
+/** Electric Vest: the wearer's explosion is vestMul x as long (flight and stun). */
+function vestShorten(v: Horse) {
+  if (!v.vest) return
+  v.flyLen = (v.flyLen || HORSE.flightSeconds) * ABILITY.vestMul
+  v.stunLen = (v.stunLen || HORSE.stunSeconds) * ABILITY.vestMul
+}
+
+/** Electric Vest: whoever exploded the wearer explodes too (a normal explosion), if it can be hit. */
+export function vestZap(victim: Horse, attacker: Horse | null | undefined, tr: Track): PhysEvent[] {
+  if (!victim.vest || !attacker || attacker.id === victim.id || !canBeHit(attacker)) return []
+  victim.kills++
+  return [{ type: 'vest', victim: victim.id, attacker: attacker.id, x: attacker.pos.x, y: attacker.pos.y }, ...blast(attacker, victim.pos, tr)]
 }
 
 /**
  * Explode a horse without a horse attacker (abilities). `mini` = grapple: a short hop and short
  * stun, and no catch-up boost afterwards.
  */
-export function blast(victim: Horse, from: { x: number; y: number }, tr: Track, mini = false, fly: number = ABILITY.grappleFlySeconds, stun: number = ABILITY.grappleStunSeconds): PhysEvent[] {
+export function blast(victim: Horse, from: { x: number; y: number }, tr: Track, mini = false, fly: number = ABILITY.grappleFlySeconds, stun: number = ABILITY.grappleStunSeconds, speedMul: number = mini ? 0.4 : 1): PhysEvent[] {
   victim.timesExploded++
   const loc = locate(tr, victim.pos, victim.trackIdx)
   let side = Math.sign(loc.lat) || 1
   if (Math.abs(loc.lat) < 6) side = dot({ x: victim.pos.x - from.x, y: victim.pos.y - from.y }, loc.nrm) >= 0 ? 1 : -1
-  const sp = mini ? HORSE.launchSpeed * 0.4 : HORSE.launchSpeed
+  const sp = HORSE.launchSpeed * speedMul
   victim.vel = { x: loc.nrm.x * side * sp, y: loc.nrm.y * side * sp }
   victim.state = 'flying'
   victim.flyTimer = 0
@@ -269,6 +308,7 @@ export function blast(victim: Horse, from: { x: number; y: number }, tr: Track, 
   victim.flyLen = mini ? fly : 0
   victim.stunLen = mini ? stun : 0
   victim.noBoost = mini
+  vestShorten(victim)
   return [{ type: 'explode', x: victim.pos.x, y: victim.pos.y, victim: victim.id, mini }]
 }
 
@@ -281,6 +321,11 @@ export function collide(horses: Horse[], tr: Track, botRams = true): PhysEvent[]
     for (let j = i + 1; j < horses.length; j++) {
       const a = horses[i], b = horses[j]
       if (a.state === 'flying' || b.state === 'flying') continue
+      // EMP ghost: the caster passes straight through horses (no shove, no ram either way).
+      if (a.ghostTimer > 0 || b.ghostTimer > 0) continue
+      // A horse being reeled in by a grappling hook is towed straight to the hooker: it neither
+      // rams nor gets knocked out of the pull on the way (with 3 hooks the lines cross a lot).
+      if (a.reelTimer > 0 || b.reelTimer > 0) continue
       const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y
       const d = Math.hypot(dx, dy)
       if (d >= R2 || d === 0) continue
@@ -293,8 +338,9 @@ export function collide(horses: Horse[], tr: Track, botRams = true): PhysEvent[]
         if (hit.aHitsB === 'headon' && (aOk || bOk)) {
           // Both explode (whoever can be hit). launch() leaves the victim's fwdSpeed alone and we skip
           // slowing an attacker that is itself about to be launched, so each carry uses pre-impact speed.
-          if (aOk) ev.push(...launch(b, a, tr, 'headon', !bOk))
-          if (bOk) ev.push(...launch(a, b, tr, 'headon', !aOk))
+          // Both explode anyway when both can be hit, so the vest only zaps back when the other one wouldn't.
+          if (aOk) ev.push(...launch(b, a, tr, 'headon', !bOk, !bOk))
+          if (bOk && a.state === 'normal') ev.push(...launch(a, b, tr, 'headon', !aOk, !aOk))
           continue
         }
         if (aOk && (!bOk || a.fwdSpeed >= b.fwdSpeed)) { ev.push(...launch(b, a, tr, hit.aHitsB!)); continue }

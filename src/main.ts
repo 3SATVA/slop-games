@@ -1,4 +1,4 @@
-import { ABILITIES, abilityDef, equip, forcedRolls, loadSave, rollAbility, raceReward, roll, storeSave, type AbilityId } from './abilities'
+import { ABILITIES, abilityDef, buySlot, equip, forcedRolls, nextSlotPrice, loadSave, rollAbility, raceReward, roll, storeSave, type AbilityId } from './abilities'
 import { Audio } from './audio'
 import { ABILITY, GACHA, HORSE, RACE, TRACK, type Rarity } from './config'
 import { NEWS, STEPS, TUTORIAL_KEY, TUTORIAL_VERSION, Tutorial, initSeen, markSeen, newsFor, seenVersion, type NewsItem, type TutCtx } from './tutorial'
@@ -29,11 +29,25 @@ let rewarded = false
 let overview = false // debug: show the whole track
 
 let save = loadSave()
+const hackPadEl = document.getElementById('hackPad') as HTMLElement
+input.attachHackPad(hackPadEl, document.getElementById('hackKnob') as HTMLElement)
+/** Touch-first device (phones/tablets) or ?touch: show the on-screen hack pad. */
+const touchUi = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch')
 const pen = new Pen(document.getElementById('pen') as HTMLCanvasElement, audio)
 window.addEventListener('resize', () => pen.resize())
 
 function refreshShop(flash?: AbilityId) {
-  ui.renderShop(save, (id) => { equip(save, id, 0); audio.chime(); refreshShop(); ui.johnny(`${abilityDef(id).icon} ${abilityDef(id).name}? Fine choice, partner.`) }, flash)
+  ui.renderShop(save, (id, slot) => {
+    equip(save, id, slot); audio.chime(); refreshShop()
+    ui.johnny(`${abilityDef(id).icon} ${abilityDef(id).name}${save.equipped.length > 1 ? ` in slot ${slot + 1}` : ''}? Fine choice, partner.`)
+  }, flash, () => {
+    const price = nextSlotPrice(save)
+    if (price === null) return
+    if (!buySlot(save)) { audio.bump(0.3); ui.johnny(`A new slot costs 🪙${price.toLocaleString('en-US')}, partner. Win some races first!`, 'sad'); return }
+    ui.selSlot = save.equipped.length - 1
+    audio.chime(); refreshShop()
+    ui.johnny(`Slot ${save.equipped.length} unlocked! Now you can carry ${save.equipped.length} abilities. Yeehaw!`, 'SR')
+  })
 }
 
 const JOHNNY_LINES: Record<Rarity, string[]> = {
@@ -349,10 +363,15 @@ function frame(now: number) {
   tutFrame(dt)
   const r = race ?? menuRace
   const aiming = screen === 'race' && !!race && race.aiming >= 0
-  const nadeAim = aiming && race!.slots[race!.aiming] === 'nade'
-  const range = nadeAim ? ABILITY.nadeRange : ABILITY.papayaRange
-  const aim = aiming ? { range, radius: nadeAim ? ABILITY.nadeRadius : ABILITY.papayaRadius, electric: nadeAim, at: input.hover ? r.abilities.clampThrow(r.player, renderer.toWorld(input.hover.x, input.hover.y), range) : null } : null
-  renderer.draw({ aim, track: r.track, horses: r.horses, player: r.player, fx, drag: input.drag, maxDrag: input.maxDrag, time: now / 1000, showArrow: screen === 'race', items: r.abilities.items })
+  const aimId = aiming ? race!.slots[race!.aiming] : null
+  const nadeAim = aimId === 'nade', venomAim = aimId === 'venom'
+  const range = nadeAim ? ABILITY.nadeRange : venomAim ? ABILITY.venomRange : ABILITY.papayaRange
+  const aim = aiming ? { range, radius: nadeAim ? ABILITY.nadeRadius : venomAim ? r.abilities.venomRadius : ABILITY.papayaRadius, electric: nadeAim, venom: venomAim, at: input.hover ? r.abilities.clampThrow(r.player, renderer.toWorld(input.hover.x, input.hover.y), range) : null } : null
+  // Hacking Interface: show the second-arrow pad on touch screens while hacking.
+  const hk = screen === 'race' && race ? race.hacked : null
+  hackPadEl.hidden = !hk || !touchUi
+  hackPadEl.classList.toggle('on', !!hk)
+  renderer.draw({ aim, track: r.track, horses: r.horses, player: r.player, fx, drag: input.drag, maxDrag: input.maxDrag, time: now / 1000, showArrow: screen === 'race', items: r.abilities.items, hacked: hk, hackPad: hk ? input.hackPad : null, hackKeys: hk ? { f: input.hackForward, b: input.hackBack, l: input.hackLeft, r: input.hackRight } : null })
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
@@ -381,7 +400,7 @@ window.__horse = {
       drag: { ...input.drag }, maxDrag: input.maxDrag,
       slots: r?.slots, cooldowns: r ? [...r.cooldowns] : null, aiming: r ? r.aiming : -1, grappleRange: ABILITY.grappleRange, aimMode: input.aimMode,
       cam: { ...renderer.cam }, view: { w: window.innerWidth, h: window.innerHeight },
-      items: r?.abilities.items.map((it) => ({ kind: it.kind, owner: it.owner, t: it.t, ...('pos' in it ? { x: it.pos.x, y: it.pos.y } : {}), ...(it.kind === 'hook' ? { target: it.target, done: it.done, result: it.result } : {}), ...('to' in it ? { tx: it.to.x, ty: it.to.y, done: it.done } : {}), ...('pts' in it ? { pts: it.pts.map((q) => [q.x, q.y]) } : {}), ...('hits' in it ? { hits: it.hits } : {}), ...('vel' in it ? { vx: it.vel.x, vy: it.vel.y } : {}), ...(it.kind === 'robot' ? { s: it.s, lat: it.lat, speed: it.speed, target: it.target, life: it.life } : {}), ...(it.kind === 'banana' ? { r: it.r } : {}), ...(it.kind === 'nade' ? { links: it.links.map((l) => ({ ...l })), life: it.life } : {}), ...(it.kind === 'meteor' ? { life: it.life, drops: it.drops.map((d) => ({ at: d.at, done: d.done, hit: [...d.hit], x: d.pos?.x ?? null, y: d.pos?.y ?? null })) } : {}) })),
+      items: r?.abilities.items.map((it) => ({ kind: it.kind, owner: it.owner, t: it.t, ...('pos' in it ? { x: it.pos.x, y: it.pos.y } : {}), ...(it.kind === 'hook' ? { target: it.target, done: it.done, result: it.result } : {}), ...('to' in it ? { tx: it.to.x, ty: it.to.y, done: it.done } : {}), ...('pts' in it ? { pts: it.pts.map((q) => [q.x, q.y]) } : {}), ...('hits' in it ? { hits: it.hits } : {}), ...('vel' in it ? { vx: it.vel.x, vy: it.vel.y } : {}), ...(it.kind === 'robot' ? { s: it.s, lat: it.lat, speed: it.speed, target: it.target, life: it.life } : {}), ...(it.kind === 'banana' || it.kind === 'venom' ? { r: it.r } : {}), ...(it.kind === 'hack' ? { target: it.target, done: it.done, life: it.life } : {}), ...(it.kind === 'vestzap' ? { wearer: it.wearer, victim: it.victim } : {}), ...(it.kind === 'nade' ? { links: it.links.map((l) => ({ ...l })), life: it.life } : {}), ...(it.kind === 'meteor' ? { life: it.life, drops: it.drops.map((d) => ({ at: d.at, done: d.done, hit: [...d.hit], x: d.pos?.x ?? null, y: d.pos?.y ?? null })) } : {}) })),
       used: r ? { ...r.abilities.used } : null,
       pen: pen.debug(),
       tutorial: tut ? { step: tut.step?.id ?? null, index: tut.i, count: tut.steps.length, ids: tut.steps.map((x) => x.id), next: !tutNext.hidden } : null,
@@ -395,6 +414,7 @@ window.__horse = {
         finished: h.finished, place: r.placeOf(h), mode: h.ctrl.mode,
         top: h.topSpeed, topTarget: h.topTarget, boost: h.boostTimer, bounces: h.bounces, z: h.z,
         dummy: h.dummy, exploded: h.timesExploded, kills: h.kills, spinOut: h.spinOutTimer, slow: h.slowTimer, empSlow: h.empSlowTimer, nadeSlow: h.nadeSlowTimer, rocket: h.rocketTimer, hay: [...h.haySlow], zap: h.zapTimer, knock: h.knockTimer, noBoost: h.noBoost, ability: h.ability, abilityCd: h.abilityCd, abilityFirstAt: h.abilityFirstAt, label: h.label ? h.label.text : null, hunting: h.ai.hunting, hunts: h.ai.huntsStarted, recover: h.recoverTimer,
+        ghost: h.ghostTimer, venom: h.venomTimer, hackedBy: h.hackedBy, hackTimer: h.hackTimer, hackTurn: h.hackTurn, vest: h.vest, flyLen: h.flyLen, stunLen: h.stunLen, reel: h.reelTimer,
       })),
     }
   },
@@ -413,13 +433,25 @@ window.__horse = {
       save = loadSave(); save.owned[id] = true; storeSave(save)
       ui.updateWallet(save); if (screen === 'shop') refreshShop()
     },
-    equip: (id: AbilityId) => { save = loadSave(); save.owned[id] = true; equip(save, id, 0); if (race) { race.slots[0] = id; race.cooldowns[0] = 0 } ui.updateWallet(save); if (screen === 'shop') refreshShop() },
+    equip: (id: AbilityId, slot = 0) => { save = loadSave(); save.owned[id] = true; equip(save, id, slot); if (race && slot < race.slots.length) { race.slots[slot] = id; race.cooldowns[slot] = 0; race.player.vest = race.slots.includes('vest') } ui.updateWallet(save); if (screen === 'shop') refreshShop() },
+    /** Set the number of unlocked slots (1..3) without paying. */
+    setSlotCount: (n: number) => { save = loadSave(); save.slots = n; storeSave(save); save = loadSave(); ui.updateWallet(save); if (screen === 'shop') refreshShop() },
+    /** In-race: replace the player's slots (e.g. ['emp','hack','vest']). */
+    raceSlots: (ids: (AbilityId | null)[]) => { if (race) { race.setSlots(ids); ui.resetAbilityBar() } },
+    hackedId: () => (race?.hacked ? race.hacked.id : -1),
+    hackTarget: (id: number) => { const t = race?.abilities.hackTarget(race.horses[id]); return t ? t.id : -1 },
+    venomRadius: () => (race ? race.abilities.venomRadius : 0),
+    grappleTargets: (id: number) => (race ? race.abilities.grappleTargets(race.horses[id], ABILITY.grappleMaxTargets).map((h) => h.id) : []),
+    /** Hack pad (phone second arrow) state, for tests. */
+    hackPad: () => ({ ...input.hackPad, shown: !hackPadEl.hidden }),
     /** Write a raw save (e.g. an old v5 save with charges) for migration tests. */
     rawSave: (obj: unknown) => { localStorage.setItem('derby.save', JSON.stringify(obj)); save = loadSave(); ui.updateWallet(save) },
     /** Skip the player's cooldowns. */
     readyAbility: () => { if (race) race.cooldowns = race.cooldowns.map(() => 0) },
     /** Give bot `id` ability `ab` (null = none) with its first use `firstAt` s after GO. */
-    botAbility: (id: number, ab: AbilityId | null, firstAt = 0) => { if (!race) return; const h = race.horses[id]; h.ability = ab; h.abilityFirstAt = firstAt; h.abilityCd = 0 },
+    botAbility: (id: number, ab: AbilityId | null, firstAt = 0) => { if (!race) return; const h = race.horses[id]; h.ability = ab; h.abilityFirstAt = firstAt; h.abilityCd = 0; h.vest = ab === 'vest' },
+    /** Lateral offset of horse `id` from the track centre line and the track half width. */
+    latOf: (id: number) => { if (!race) return null; const h = race.horses[id]; const l = locate(race.track, h.pos, h.trackIdx); return { lat: l.lat, half: race.track.halfWidth } },
     /** Screen point of a world point (tests: click on the track). */
     toScreen: (x: number, y: number) => renderer.toScreen(x, y),
     /** Is the straight line between two horses on the track (hook line of sight)? */
@@ -454,7 +486,7 @@ window.__horse = {
     placeAt: (id: number, x: number, y: number, heading: number | null = null, speed = 0) => {
       if (!race) return
       const h = race.horses[id]
-      h.state = 'normal'; h.z = 0; h.recoverTimer = 0; h.boostTimer = 0; h.knockTimer = 0; h.spinOutTimer = 0; h.slowTimer = 0; h.empSlowTimer = 0; h.nadeSlowTimer = 0; h.rocketTimer = 0; h.haySlow = [0, 0, 0]
+      h.state = 'normal'; h.z = 0; h.ghostTimer = 0; h.venomTimer = 0; h.venomTurn = 0; h.recoverTimer = 0; h.boostTimer = 0; h.knockTimer = 0; h.spinOutTimer = 0; h.slowTimer = 0; h.empSlowTimer = 0; h.nadeSlowTimer = 0; h.rocketTimer = 0; h.haySlow = [0, 0, 0]
       h.pos = { x, y }
       const L = race.track.length
       const loc = locate(race.track, h.pos)

@@ -30,7 +30,7 @@ button { font: inherit; cursor: pointer; touch-action: manipulation; }
 .status.rev { background: rgba(40, 110, 200, 0.85); }
 
 .countdown { position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%); font-size: min(30vw, 180px); font-weight: 900; color: #fff36b; text-shadow: 0 6px 0 #a26b00, 0 10px 30px rgba(0,0,0,0.5); pointer-events: none; }
-.toast { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); font-size: clamp(20px, 5vw, 40px); font-weight: 900; color: #fff; text-shadow: 0 3px 0 #000, 0 0 18px rgba(0,0,0,0.6); pointer-events: none; text-align: center; white-space: nowrap; }
+.toast { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); font-size: clamp(20px, 5vw, 40px); font-weight: 900; color: #fff; text-shadow: 0 3px 0 #000, 0 0 18px rgba(0,0,0,0.6); pointer-events: none; text-align: center; width: max-content; max-width: 94vw; white-space: normal; line-height: 1.15; }
 
 .screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); overflow-y: auto; touch-action: pan-y;
   background: radial-gradient(circle at 50% 30%, #3f9a45, #1d4d24 70%); }
@@ -129,7 +129,24 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5
 .shop-head .back { min-height: 44px; font-size: 16px; padding: 0 12px; }
 .shop-title { color: #f3d9ff; text-shadow: 0 0 14px #c04bff, 0 3px 0 #3e1585; font-size: clamp(22px, 5vw, 34px); }
 .shop-sub { margin: 0; font-size: 14px; opacity: 0.85; }
-.shop-slots { display: flex; gap: 8px; justify-content: center; }
+.shop-slots { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.shop-slots.multi .slot-box { cursor: pointer; }
+.shop-slots.multi .slot-box.sel { border-color: #ffd23f; background: rgba(255,210,63,0.18); box-shadow: 0 0 14px rgba(255,210,63,0.6); }
+.slot-buy { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 14px; border: 2px dashed #ffd23f; background: rgba(255,210,63,0.12); color: #fff3c4; font: inherit; font-weight: 900; cursor: pointer; }
+.slot-buy .ico { font-size: 22px; }
+.slot-buy:hover { background: rgba(255,210,63,0.25); }
+.slot-buy.cant { opacity: 0.6; filter: grayscale(0.5); }
+.slot-max { align-self: center; font-size: 12px; font-weight: 800; opacity: 0.7; }
+.status.hack { background: linear-gradient(90deg, rgba(200,30,170,0.92), rgba(255,79,216,0.92)); box-shadow: 0 0 16px rgba(255,79,216,0.7); }
+.status.ghost { background: rgba(40,170,210,0.85); }
+.status.venom { background: rgba(60,150,20,0.9); }
+.ability-slot.passive { border-color: #ffe766; box-shadow: 0 5px 0 #3e1585, 0 0 14px rgba(255,220,60,0.55); }
+.ability-slot.passive .key { background: #ffd23f; }
+.hack-pad { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: 110px; width: 124px; height: 124px; border-radius: 50%; pointer-events: auto; touch-action: none; display: grid; place-items: center; background: radial-gradient(circle, rgba(255,79,216,0.25), rgba(80,0,70,0.55)); border: 3px solid #ff4fd8; box-shadow: 0 0 18px rgba(255,79,216,0.6); }
+.hack-pad[hidden] { display: none; }
+.hack-ring { position: absolute; inset: 22px; border-radius: 50%; border: 2px dashed rgba(255,200,245,0.6); pointer-events: none; }
+.hack-knob { width: 46px; height: 46px; border-radius: 50%; background: #ff4fd8; border: 3px solid #fff; display: grid; place-items: center; font-size: 22px; box-shadow: 0 3px 8px rgba(0,0,0,0.5); pointer-events: none; }
+.hack-cap { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 900; color: #fff; background: #c41ea8; padding: 1px 8px; border-radius: 8px; pointer-events: none; }
 .slot-box { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 14px; border: 2px solid #c04bff; background: rgba(192,75,255,0.15); font-weight: 800; }
 .slot-box .ico { font-size: 26px; }
 .slot-box.empty { opacity: 0.7; border-style: dashed; }

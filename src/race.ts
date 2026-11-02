@@ -1,4 +1,4 @@
-import { ABILITIES, AIMED, AbilitySystem, type AbilityId } from './abilities'
+import { ABILITIES, AIMED, AbilitySystem, PASSIVE, type AbilityId } from './abilities'
 import { setupBot, thinkBot } from './ai'
 import type { Audio } from './audio'
 import { ABILITY, HORSE, HORSE_COLORS, HORSE_NAMES, RACE } from './config'
@@ -39,7 +39,12 @@ export class Race {
   botAbilities = true
 
   /** Equip the player's slots for this race; all start ready. */
-  setSlots(ids: (AbilityId | null)[]) { this.slots = [...ids]; this.cooldowns = ids.map(() => 0) }
+  setSlots(ids: (AbilityId | null)[]) { this.slots = [...ids]; this.cooldowns = ids.map(() => 0); this.player.vest = this.slots.includes('vest') }
+  /** The rival the player is hacking right now (driven with the second arrow), or null. */
+  get hacked() {
+    const it = this.abilities.items.find((x) => x.kind === 'hack' && !x.done && x.owner === this.player.id)
+    return it && it.kind === 'hack' ? this.horses[it.target] : null
+  }
   cooldownOf(id: AbilityId) { return ABILITY.cooldown[id] }
 
   constructor(public fx: Effects, public audio: Audio, laps = RACE.laps, rivals = -1, trackOpts: { kind?: TrackKind; halfWidth?: number } = {}) {
@@ -65,13 +70,14 @@ export class Race {
       h.ability = ABILITIES[randInt(0, ABILITIES.length - 1)].id
       h.abilityFirstAt = rand(ABILITY.botFirstMin, ABILITY.botFirstMax)
       h.abilityCd = 0
+      h.vest = h.ability === 'vest' // passive: worn all race
     }
   }
 
   /** Bots fire their ability the moment it's ready; a hook with no target retries shortly. */
   private botAbilities_(dt: number) {
     for (const h of this.horses) {
-      if (h.isPlayer || !h.ability || h.finished || h.frozen) continue
+      if (h.isPlayer || !h.ability || h.finished || h.frozen || PASSIVE.includes(h.ability) || h.hackedBy >= 0) continue
       if (this.time < h.abilityFirstAt) continue
       if (h.abilityCd > 0) { h.abilityCd = Math.max(0, h.abilityCd - dt); continue }
       if (h.state !== 'normal') continue
@@ -128,11 +134,12 @@ export class Race {
     const id = this.slots[i]
     if (!id || this.phase !== 'racing' || this.player.finished) return false
     if ((this.cooldowns[i] ?? 0) > 0) return false
+    if (PASSIVE.includes(id)) { this.toast('🦺 Electric Vest is always on!', 1.4); return false }
     if (AIMED.includes(id)) {
       // First press: aim. Press again to cancel. The throw happens on the next tap/click on the track.
       if (this.aiming === i) { this.aiming = -1; this.toast('Throw cancelled', 0.9); return false }
       this.aiming = i
-      this.toast(id === 'nade' ? '🌩️ Tap the track to throw!' : '🥭 Tap the track to throw!', 1.6)
+      this.toast(id === 'nade' ? '🌩️ Tap the track to throw!' : id === 'venom' ? '🧪 Tap the track to throw the Venom Bomb!' : '🥭 Tap the track to throw!', 1.6)
       return false
     }
     if (!this.abilities.use(id)) { this.flushNotices(); return false }
@@ -177,8 +184,9 @@ export class Race {
     c.steer = steer
     c.aim = null
     if (p.reverseTimer > 0) {
+      // v13: no reversing. A tap is just a quick stop.
       p.reverseTimer -= dt
-      c.mode = 'reverse'
+      c.mode = 'brake'
       return
     }
     if (input.back) { c.mode = 'brake'; this.lastInput = 'keys'; return }
@@ -193,7 +201,26 @@ export class Race {
     c.mode = this.lastInput === 'drag' ? 'stop' : 'coast'
   }
 
+  /** The player's second arrow drives the horse they hacked: arrow keys or the on-screen pad. Forward only. */
+  private hackControl(h: Horse, input: Input) {
+    const c = h.ctrl
+    const pad = input.hackPad
+    h.surge = 0
+    c.steer = (input.hackRight ? 1 : 0) - (input.hackLeft ? 1 : 0)
+    c.aim = null
+    if (pad.active) {
+      if (pad.power > 0) { c.mode = 'drive'; c.aim = pad.angle; c.targetSpeed = pad.power * h.topSpeed }
+      else c.mode = 'stop'
+      return
+    }
+    if (input.hackBack) { c.mode = 'brake'; return }
+    if (input.hackForward) { c.mode = 'drive'; c.targetSpeed = h.topSpeed; return }
+    c.mode = 'coast'
+  }
+
   update(dt: number, input: Input) {
+    const hk = this.phase === 'racing' ? this.hacked : null
+    input.hackMode = !!hk
     const frozen = this.phase === 'countdown'
     if (this.phase === 'countdown') {
       const before = Math.ceil(this.countdown)
@@ -213,6 +240,7 @@ export class Race {
     for (const h of this.horses) {
       if (h.isPlayer) continue
       if (frozen) { h.ctrl.mode = 'coast'; continue }
+      if (hk === h) { this.hackControl(h, input); continue }
       if (h.dummy) { h.ctrl.mode = 'stop'; h.ctrl.aim = null; h.ctrl.steer = 0; continue }
       thinkBot(h, this.horses, this.track, dt, this.player, this.time > RACE.startGrace, this.time > RACE.huntDelay)
     }
@@ -255,7 +283,7 @@ export class Race {
     this.updateProgress(dt)
 
     const p = this.player
-    this.audio.updateBackup(p.state === 'normal' && p.fwdSpeed < -6, dt)
+    this.audio.updateBackup(false, dt) // v13: no reversing, no backup beeper
     this.audio.updateHooves(p.state === 'normal' ? clamp(Math.abs(p.fwdSpeed) / HORSE.topSpeed, 0, 1) : 0, dt)
 
     if (p.finished && this.playerFinishedAt < 0) this.playerFinishedAt = this.time
@@ -361,6 +389,13 @@ export class Race {
       case 'scrape':
         if (e.horse === p.id) this.audio.scrape()
         break
+      case 'vest': {
+        const w = this.horses[e.victim], a = this.horses[e.attacker]
+        this.abilities.items.push({ owner: w.id, kind: 'vestzap', wearer: w.id, victim: a.id, t: 0, life: 0.7 })
+        this.fx.explode(e.x, e.y, 0.5)
+        if (w.isPlayer || a.isPlayer) { this.audio.zap(); this.toast(w.isPlayer ? `🦺⚡ Electric Vest! ${a.name} exploded too!` : `🦺⚡ ${w.name}'s Electric Vest blew you up!`, 1.8) }
+        break
+      }
     }
     this.onEvent(e)
   }

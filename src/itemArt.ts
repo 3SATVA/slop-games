@@ -26,6 +26,18 @@ export function drawItems(ctx: CanvasRenderingContext2D, items: Item[], horses: 
       }
       continue
     }
+    if (it.kind === 'venom') {
+      if (ground) {
+        if (it.done) drawVenomPool(ctx, it.to.x, it.to.y, it.r, it.t - ABILITY.venomFlight, it.life - it.t, time)
+        else drawVenomTarget(ctx, it.to.x, it.to.y, it.r, it.t / ABILITY.venomFlight, time)
+      } else if (!it.done) drawVenomFlask(ctx, it.pos.x, it.pos.y, it.z, it.t)
+      continue
+    }
+    if (it.kind === 'vestzap') {
+      if (!ground) drawVestZap(ctx, horses[it.wearer], horses[it.victim], it.t / it.life)
+      continue
+    }
+    if (it.kind === 'hack') continue
     if ((it.kind === 'banana') !== ground) continue
     switch (it.kind) {
       case 'emp': drawEmp(ctx, it.pos.x, it.pos.y, it.r, it.t / it.life); break
@@ -278,7 +290,7 @@ export function drawMeteorBlast(ctx: CanvasRenderingContext2D, x: number, y: num
 }
 
 /** Aim mode: throw range around the player, and the landing spot under the mouse (if any). */
-export function drawAim(ctx: CanvasRenderingContext2D, p: Horse, aim: { range: number; radius: number; electric?: boolean; at: { x: number; y: number } | null }, time: number) {
+export function drawAim(ctx: CanvasRenderingContext2D, p: Horse, aim: { range: number; radius: number; electric?: boolean; venom?: boolean; at: { x: number; y: number } | null }, time: number) {
   ctx.save()
   if (aim.electric) {
     // Electricity-nade: blue, flat, fast throw.
@@ -295,6 +307,25 @@ export function drawAim(ctx: CanvasRenderingContext2D, p: Horse, aim: { range: n
       ctx.strokeStyle = '#7cd0ff'; ctx.lineWidth = 4
       ctx.beginPath(); ctx.arc(x, y, aim.radius, 0, Math.PI * 2); ctx.stroke()
       ctx.beginPath(); ctx.moveTo(x - 20, y); ctx.lineTo(x + 20, y); ctx.moveTo(x, y - 20); ctx.lineTo(x, y + 20); ctx.stroke()
+    }
+    ctx.restore()
+    return
+  }
+  if (aim.venom) {
+    // Venom Bomb: green lob, pool as wide as the track.
+    ctx.strokeStyle = 'rgba(150,255,90,0.8)'; ctx.lineWidth = 3; ctx.setLineDash([10, 12]); ctx.lineDashOffset = time * 30
+    ctx.beginPath(); ctx.arc(p.pos.x, p.pos.y, aim.range, 0, Math.PI * 2); ctx.stroke()
+    ctx.setLineDash([])
+    if (aim.at) {
+      const { x, y } = aim.at
+      ctx.strokeStyle = 'rgba(170,255,120,0.65)'; ctx.lineWidth = 3; ctx.setLineDash([6, 8])
+      ctx.beginPath(); ctx.moveTo(p.pos.x, p.pos.y); ctx.quadraticCurveTo((p.pos.x + x) / 2, (p.pos.y + y) / 2 - 100, x, y); ctx.stroke()
+      ctx.setLineDash([])
+      ctx.fillStyle = 'rgba(110,230,40,0.2)'
+      ctx.beginPath(); ctx.arc(x, y, aim.radius, 0, Math.PI * 2); ctx.fill()
+      ctx.strokeStyle = '#8dff4f'; ctx.lineWidth = 4
+      ctx.beginPath(); ctx.arc(x, y, aim.radius, 0, Math.PI * 2); ctx.stroke()
+      ctx.beginPath(); ctx.moveTo(x - 24, y); ctx.lineTo(x + 24, y); ctx.moveTo(x, y - 24); ctx.lineTo(x, y + 24); ctx.stroke()
     }
     ctx.restore()
     return
@@ -424,5 +455,81 @@ export function drawLightning(ctx: CanvasRenderingContext2D, it: Extract<Item, {
     const a = l.from < 0 ? it.to : horses[l.from].pos
     bolt(ctx, a.x, a.y, b.pos.x, b.pos.y, 2.5)
   }
+  ctx.restore()
+}
+
+/** Venom Bomb in flight: a little green flask with a skull-ish cork, lobbed in an arc. */
+export function drawVenomFlask(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t: number) {
+  ctx.save()
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'
+  ctx.beginPath(); ctx.ellipse(x, y + 4, 10, 5, 0, 0, Math.PI * 2); ctx.fill()
+  ctx.translate(x, y - z * 0.7)
+  ctx.rotate(t * 9)
+  ctx.fillStyle = '#4bd11e'; ctx.strokeStyle = '#1d4d0a'; ctx.lineWidth = 2.5
+  ctx.beginPath(); ctx.arc(0, 3, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+  ctx.fillStyle = '#c9f7b0'
+  ctx.beginPath(); ctx.arc(-4, 0, 3, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = '#8b5a2b'
+  ctx.fillRect(-4, -14, 8, 7); ctx.strokeRect(-4, -14, 8, 7)
+  ctx.restore()
+}
+
+/** Where the Venom Bomb will splash (while it flies). */
+export function drawVenomTarget(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f: number, time: number) {
+  ctx.save()
+  ctx.fillStyle = `rgba(110,230,40,${0.08 + 0.1 * f})`
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
+  ctx.strokeStyle = 'rgba(140,255,80,0.8)'; ctx.lineWidth = 3; ctx.setLineDash([12, 10]); ctx.lineDashOffset = -time * 40
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke()
+  ctx.restore()
+}
+
+/** The venom pool: a bubbling green puddle the size of the track width. */
+export function drawVenomPool(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, age: number, left: number, time: number) {
+  ctx.save()
+  const a = Math.min(1, age / 0.25) * Math.min(1, left / 0.6)
+  const rr = r * (0.7 + 0.3 * Math.min(1, age / 0.25))
+  ctx.globalAlpha = a
+  const g = ctx.createRadialGradient(x, y, rr * 0.2, x, y, rr)
+  g.addColorStop(0, 'rgba(120,235,40,0.6)')
+  g.addColorStop(0.8, 'rgba(70,190,30,0.45)')
+  g.addColorStop(1, 'rgba(40,120,20,0)')
+  ctx.fillStyle = g
+  ctx.beginPath()
+  for (let k = 0; k <= 24; k++) {
+    const ang = (k / 24) * Math.PI * 2
+    const w = rr * (0.93 + 0.07 * Math.sin(ang * 5 + time * 2))
+    ctx.lineTo(x + Math.cos(ang) * w, y + Math.sin(ang) * w)
+  }
+  ctx.closePath(); ctx.fill()
+  ctx.strokeStyle = 'rgba(170,255,110,0.55)'; ctx.lineWidth = 3
+  ctx.stroke()
+  // Bubbles popping up and down.
+  for (let k = 0; k < 14; k++) {
+    const ph = (time * 0.9 + k * 0.37) % 1
+    const ang = k * 2.4, d = rr * (0.15 + 0.7 * ((k * 0.61) % 1))
+    ctx.fillStyle = `rgba(210,255,170,${0.7 * (1 - ph)})`
+    ctx.beginPath(); ctx.arc(x + Math.cos(ang) * d, y + Math.sin(ang) * d, 3 + ph * 7, 0, Math.PI * 2); ctx.fill()
+  }
+  ctx.restore()
+}
+
+/** Electric Vest retaliation: a jagged yellow bolt from the wearer to the horse that blew it up. */
+export function drawVestZap(ctx: CanvasRenderingContext2D, w: Horse, v: Horse, f: number) {
+  if (!w || !v) return
+  ctx.save()
+  ctx.globalAlpha = Math.max(0, 1 - f)
+  ctx.strokeStyle = '#fff59a'; ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = 16; ctx.lineWidth = 5
+  const x1 = w.pos.x, y1 = w.pos.y - w.z * 0.7, x2 = v.pos.x, y2 = v.pos.y - v.z * 0.7
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1
+  const nx = -dy / L, ny = dx / L
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.beginPath(); ctx.moveTo(x1, y1)
+    for (let j = 1; j < 8; j++) { const o = (Math.random() - 0.5) * 34; ctx.lineTo(x1 + dx * j / 8 + nx * o, y1 + dy * j / 8 + ny * o) }
+    ctx.lineTo(x2, y2); ctx.stroke()
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2
+  }
+  ctx.font = '26px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  ctx.fillText('🦺⚡', x1, y1 - 50)
   ctx.restore()
 }

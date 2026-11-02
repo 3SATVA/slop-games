@@ -16,7 +16,9 @@ export interface DragState {
  * Keyboard + pointer (mouse / trackpad / touch) input.
  *  - WASD / arrow keys
  *  - press-and-drag anywhere: arrow direction = steering, length = speed
- *  - quick tap, a second finger, or right-click = quick stop then reverse
+ *  - quick tap, a second finger, or right-click = quick stop (v13: no reversing)
+ *  - while hacking a horse (Hacking Interface): WASD drives you, the arrow keys and the on-screen
+ *    hack pad (#hackPad) drive the hacked horse
  */
 export class Input {
   keys = new Set<string>()
@@ -31,6 +33,11 @@ export class Input {
   private aimTaps: { x: number; y: number }[] = []
   /** Last mouse position over the game (for the aim reticle). Null on touch. */
   hover: { x: number; y: number } | null = null
+  /** Hacking Interface active: arrow keys go to the hacked horse instead of yours. */
+  hackMode = false
+  /** On-screen hack pad (second arrow): screen angle and 0..1 power. */
+  hackPad = { active: false, angle: 0, power: 0 }
+  private padId: number | null = null
   /** Increments each time a new primary drag starts. */
   dragStarts = 0
   /** Called on any pointer/key gesture (used to unlock audio). */
@@ -110,10 +117,47 @@ export class Input {
   /** Number of reverse taps since last call. */
   takeReverseTaps(): number { const n = this.reverseTaps; this.reverseTaps = 0; return n }
 
-  get forward() { return this.keys.has('w') || this.keys.has('arrowup') }
-  get back() { return this.keys.has('s') || this.keys.has('arrowdown') }
-  get left() { return this.keys.has('a') || this.keys.has('arrowleft') }
-  get right() { return this.keys.has('d') || this.keys.has('arrowright') }
+  private arrow(k: string) { return !this.hackMode && this.keys.has(k) }
+  get forward() { return this.keys.has('w') || this.arrow('arrowup') }
+  get back() { return this.keys.has('s') || this.arrow('arrowdown') }
+  get left() { return this.keys.has('a') || this.arrow('arrowleft') }
+  get right() { return this.keys.has('d') || this.arrow('arrowright') }
+  get hackForward() { return this.hackMode && this.keys.has('arrowup') }
+  get hackBack() { return this.hackMode && this.keys.has('arrowdown') }
+  get hackLeft() { return this.hackMode && this.keys.has('arrowleft') }
+  get hackRight() { return this.hackMode && this.keys.has('arrowright') }
 
-  reset() { this.keys.clear(); this.endDrag(); this.reverseTaps = 0; this.aimTaps = []; this.aimMode = false }
+  /** Wire the on-screen hack pad: press inside it and pull from its centre (direction = where the hacked horse goes, distance = speed). */
+  attachHackPad(pad: HTMLElement, knob: HTMLElement) {
+    const upd = (e: PointerEvent) => {
+      const r = pad.getBoundingClientRect()
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2
+      const dx = e.clientX - cx, dy = e.clientY - cy
+      const max = r.width / 2
+      const l = Math.min(max, Math.hypot(dx, dy))
+      const a = Math.atan2(dy, dx)
+      this.hackPad.angle = a
+      this.hackPad.power = Math.max(0, Math.min(1, (l - 8) / (max - 8)))
+      knob.style.transform = `translate(${Math.cos(a) * l}px, ${Math.sin(a) * l}px)`
+    }
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== this.padId) return
+      this.padId = null; this.hackPad.active = false; this.hackPad.power = 0
+      knob.style.transform = ''
+    }
+    pad.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation(); this.onGesture()
+      if (this.padId !== null) return
+      this.padId = e.pointerId
+      try { pad.setPointerCapture(e.pointerId) } catch { /* ignore */ }
+      this.hackPad.active = true
+      upd(e)
+    })
+    pad.addEventListener('pointermove', (e) => { if (e.pointerId === this.padId) upd(e) })
+    pad.addEventListener('pointerup', end)
+    pad.addEventListener('pointercancel', end)
+    pad.addEventListener('contextmenu', (e) => e.preventDefault())
+  }
+
+  reset() { this.keys.clear(); this.endDrag(); this.reverseTaps = 0; this.aimTaps = []; this.aimMode = false; this.hackMode = false; this.hackPad = { active: false, angle: 0, power: 0 }; this.padId = null }
 }

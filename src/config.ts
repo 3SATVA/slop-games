@@ -75,11 +75,16 @@ export const HORSE = {
   fenceHeadOnSpeed: 180,
   fenceHeadOnCos: 0.82,
   fenceBumpRestitution: 0.35,
+  /** v13 no-cling rail slide: outward bounce speed = clamp(into-fence speed x fenceSlideBounce, min, max); pushed this far off the rail. */
+  fenceSlideBounce: 0.3,
+  fenceSlideBounceMin: 28,
+  fenceSlideBounceMax: 70,
+  fenceSlidePush: 1.5,
   stunSeconds: 3,
   /** Grace period after getting up, so a horse can't be juggled. */
   recoverSeconds: 1.4,
-  /** Seconds a tap-reverse lasts (brake, then back up). */
-  tapReverseSeconds: 1.4,
+  /** v13: reversing is gone. A quick tap / second finger / right-click is a quick stop lasting this long. */
+  tapReverseSeconds: 0.5,
 }
 
 export const CONTROL = {
@@ -114,9 +119,12 @@ export const BOT = {
 
 /**
  * Magic shop abilities. A purchase unlocks the ability for good; a race uses the abilities equipped
- * in the player's slots (SLOTS of them; 1 for now, more can be sold later) on a cooldown.
+ * in the player's slots on a cooldown. Everyone starts with 1 slot; the shop sells extra slots
+ * (SLOT_PRICES[i] coins for slot i + 2) up to MAX_SLOTS. Bots always have 1.
  */
 export const SLOTS = 1
+export const MAX_SLOTS = 3
+export const SLOT_PRICES = [1000, 10000]
 export const ABILITY = {
   /**
    * Grappling hook: latches onto the nearest rival within grappleRange (straight line, clear along the track),
@@ -133,6 +141,8 @@ export const ABILITY = {
   grappleBreak: 1.25,
   grappleFlySeconds: 0.5,
   grappleStunSeconds: 1.3,
+  /** v13: one use hooks up to this many horses at once (nearest first, each needs range + clear line). */
+  grappleMaxTargets: 3,
   /** Spiked soccer ball: bounces down the track faster than any horse, knocks rivals backwards. */
   ballSpeedMul: 1.6,
   ballSeconds: 7,
@@ -185,9 +195,33 @@ export const ABILITY = {
   fireballSlowMul: 0.35,
   /** EMP: a pulse around the user. Rivals inside are stunned, then slowed once they're back up. */
   empRadius: 240,
-  empStunSeconds: 0.75,
+  empStunSeconds: 1.53,
   empSlowMul: 0.75,
   empSlowSeconds: 3,
+  /** v13: the caster is a ghost (passes through horses, can't ram or be rammed) while its victims are stunned. */
+  empGhostSeconds: 1.53,
+  /** Venom Bomb (SR): thrown like the papaya; leaves a venom pool as wide as the track (radius = track half-width). */
+  venomFlight: 0.8,
+  venomRange: 950,
+  venomSeconds: 6,
+  /** Pool radius in track widths (1 = the radius is as wide as the track). */
+  venomRadiusTrackWidths: 1,
+  /** Inside the pool (and venomLinger s after leaving): speed x venomSlowMul and a mild banana-like wobble. */
+  venomSlowMul: 0.6,
+  venomLinger: 1,
+  /** Wobble: random extra turn of up to this (rad/s), re-rolled every venomWobbleEvery s (banana spins 3–8 rad/s). */
+  venomWobble: 1.3,
+  venomWobbleEvery: 0.35,
+  /** Hacking Interface (SSR): take over the nearest rival for hackSeconds, then it explodes with no catch-up boost. */
+  hackSeconds: 7.5,
+  hackRange: 1100,
+  hackFlySeconds: 1.2,
+  hackStunSeconds: 2.5,
+  /** A bot hacking you can only nudge your steering this hard (rad/s, re-aimed every hackBotEvery s). */
+  hackBotTurn: 1.5,
+  hackBotEvery: 0.9,
+  /** Electric Vest (R): passive. Whoever explodes you explodes too; your own explosion lasts vestMul x normal. */
+  vestMul: 0.85,
   /** Orbiting hay: 3 sharp bundles circle the user. Each bundle slows a rival it touches (once per horse). */
   haySeconds: 8,
   hayBundles: 3,
@@ -204,9 +238,9 @@ export const ABILITY = {
   papayaRadius: 170,
   papayaRange: 950,
   papayaFlySeconds: 0.55,
-  papayaStunSeconds: 1.8,
+  papayaStunSeconds: 2.3, // v13: was 1.8
   /** Seconds between uses, per ability (player and bots alike). Stronger = longer. */
-  cooldown: { banana: 8, ball: 10, fireball: 12, grapple: 12, roomba: 16, emp: 14, hay: 16, papaya: 16, rocket: 23, nade: 15, meteor: 24 } as Record<'grapple' | 'ball' | 'roomba' | 'banana' | 'fireball' | 'emp' | 'hay' | 'papaya' | 'rocket' | 'nade' | 'meteor', number>,
+  cooldown: { banana: 8, ball: 10, fireball: 12, grapple: 12, roomba: 16, emp: 14, hay: 16, papaya: 16, rocket: 23, nade: 15, meteor: 24, venom: 16, hack: 24, vest: 0 } as Record<'grapple' | 'ball' | 'roomba' | 'banana' | 'fireball' | 'emp' | 'hay' | 'papaya' | 'rocket' | 'nade' | 'meteor' | 'venom' | 'hack' | 'vest', number>,
   /** Bots: first use at a random moment this many seconds after GO; then whenever it's ready. */
   botFirstMin: 5,
   botFirstMax: 25,

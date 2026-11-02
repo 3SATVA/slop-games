@@ -14,11 +14,11 @@
  * no `done`, when the player presses Next.
  */
 import { ABILITIES, abilityDef, type AbilityId, type Save } from './abilities'
-import { ABILITY, GACHA, HORSE } from './config'
+import { ABILITY, GACHA, HORSE, MAX_SLOTS, SLOT_PRICES } from './config'
 import type { Race } from './race'
 
 /** Bump this whenever you append steps for a new feature. */
-export const TUTORIAL_VERSION = 7
+export const TUTORIAL_VERSION = 8
 export const TUTORIAL_KEY = 'derby.tutorial'
 
 export interface TutCtx {
@@ -64,14 +64,14 @@ export const STEPS: TutStep[] = [
   {
     id: 'move', since: 1, where: 'race', title: 'Gallop!',
     text: (c) => key(c,
-      'Press and <b>drag</b> anywhere with the mouse: your horse runs toward where you drag. A longer drag is faster, let go to stop. (Or use <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>.)',
-      'Put your finger down anywhere and <b>drag</b>: your horse runs toward where you drag. A longer drag is faster, lift your finger to stop.'),
+      'Press and <b>drag</b> anywhere with the mouse: your horse runs toward where you drag. A longer drag is faster, let go to stop. (Or use <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>: <kbd>S</kbd> brakes. Horses never go backwards.)',
+      'Put your finger down anywhere and <b>drag</b>: your horse runs toward where you drag. A longer drag is faster, lift your finger to stop. Horses never go backwards.'),
     done: (c) => !!c.race && c.race.player.progress > 250 + (c.data.p0 ?? 0),
     setup: (c) => { if (c.race) c.data.p0 = c.race.player.progress },
   },
   {
     id: 'arrow', since: 1, where: 'race', title: 'Follow the arrow',
-    text: 'The <b>arrow</b> by your horse points along the track. Keep following it around the bends. Bumping the fence slows you down.',
+    text: 'The <b>arrow</b> by your horse points along the track. Keep following it around the bends. Touch the fence and you just slide off it, so do not worry about getting stuck.',
     setup: (c) => { if (c.race) c.data.p0 = c.race.player.progress },
     done: (c) => !!c.race && c.race.player.progress > 900 + (c.data.p0 ?? 0),
   },
@@ -165,7 +165,7 @@ export const STEPS: TutStep[] = [
   // ---- v2 (v7 update): new abilities ----
   {
     id: 'emp', since: 2, where: 'any', title: 'New: EMP ⚡',
-    text: `<b>EMP</b> zaps every horse around you: they're stunned for ${ABILITY.empStunSeconds}s, then slowed to ${Math.round(ABILITY.empSlowMul * 100)}% speed for ${ABILITY.empSlowSeconds}s. You're immune.`,
+    text: `<b>EMP</b> zaps every horse around you: they're stunned for ${ABILITY.empStunSeconds}s, then slowed to ${Math.round(ABILITY.empSlowMul * 100)}% speed for ${ABILITY.empSlowSeconds}s. You're immune, and for ${ABILITY.empGhostSeconds}s you turn into a <b>ghost</b> that runs straight through horses.`,
     next: 'Next',
   },
   {
@@ -202,6 +202,32 @@ export const STEPS: TutStep[] = [
   {
     id: 'meteor', since: 7, where: 'any', title: 'New SSR: Meteor Storm ☄️',
     text: `<b>Meteor Storm</b> (SSR) rains ${ABILITY.meteorCount} meteors on random spots all over the track for ${ABILITY.meteorSeconds}s. A <b>red marker</b> appears ${ABILITY.meteorWarn}s before each one lands, so steer away! Each meteor hits a small spot: a rival it hits is stunned ${ABILITY.meteorStunSeconds}s with <b>no catch-up boost</b>. You're immune to your own storm, but bots can cast it on you too.`,
+    next: 'Next',
+  },
+  // ---- v8 (v13 update) ----
+  {
+    id: 'slots', since: 8, where: 'any', title: 'New: more ability slots ➕',
+    text: `In the Magic Shop you can <b>unlock more ability slots</b>: slot 2 costs 🪙${SLOT_PRICES[0].toLocaleString('en-US')}, slot 3 costs 🪙${SLOT_PRICES[1].toLocaleString('en-US')} (${MAX_SLOTS} slots max). Tap a slot, then press Equip to fill it. In a race each slot gets its own button (<kbd>E</kbd>/<kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd>).`,
+    next: 'Next',
+  },
+  {
+    id: 'venom', since: 8, where: 'any', title: 'New SR: Venom Bomb 🧪',
+    text: (c) => `<b>Venom Bomb</b> (SR): use it, then ${c.mobile ? 'tap' : 'click'} on the track to throw. It splashes a <b>venom pool as wide as the track</b> for ${ABILITY.venomSeconds}s. Rivals that touch it run at ${Math.round(ABILITY.venomSlowMul * 100)}% speed and wobble a little, like a much weaker banana peel. You're immune to your own venom.`,
+    next: 'Next',
+  },
+  {
+    id: 'hack', since: 8, where: 'any', title: 'New SSR: Hacking Interface 💻',
+    text: (c) => `<b>Hacking Interface</b> (SSR) hacks the <b>nearest horse</b> for ${ABILITY.hackSeconds}s. You get a <b>second, pink arrow</b> to drive it: ${c.mobile ? 'drag the pink pad on the right' : 'use the <kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> arrow keys (<kbd>↓</kbd> brakes) while <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the mouse drive you'}. When time runs out the hacked horse <b>explodes</b>, with no catch-up boost.`,
+    next: 'Next',
+  },
+  {
+    id: 'vest', since: 8, where: 'any', title: 'New R: Electric Vest 🦺',
+    text: `<b>Electric Vest</b> (R) is <b>always on</b> while equipped, with no button to press. If a horse blows you up, the vest zaps it and it <b>explodes too</b>. Your own explosion is a bit shorter (${Math.round((1 - ABILITY.vestMul) * 100)}% less).`,
+    next: 'Next',
+  },
+  {
+    id: 'changes8', since: 8, where: 'any', title: 'Changes ⚙️',
+    text: `<b>EMP</b>: stun is now ${ABILITY.empStunSeconds}s and you can pass through horses for ${ABILITY.empGhostSeconds}s. <b>Grappling Hook</b>: grabs up to ${ABILITY.grappleMaxTargets} horses at once. <b>Papaya-Bomb</b>: stun is now ${ABILITY.papayaStunSeconds}s. <b>Fences</b> no longer stick to you. And <b>no more reversing</b>: tapping just stops you quickly.`,
     next: 'Next',
   },
   // ---- always last for new players ----
@@ -241,6 +267,16 @@ export const NEWS: NewsItem[] = [
   { id: 'meteor', since: 7, icon: '☄️', title: 'New SSR ability: Meteor Storm', text: `Summons ${ABILITY.meteorCount} meteors that rain down all over the track for ${ABILITY.meteorSeconds}s. Red markers show where they land. A hit stuns for ${ABILITY.meteorStunSeconds}s with no catch-up boost. The caster is immune. The SSR pool is now Papaya-Bomb, Grappling Hook and Meteor Storm.` },
   { id: 'johnny-big', since: 7, icon: '🐴', title: 'Johnny got a bigger stall', text: 'Johnny Horseshoe the IV is much bigger at the top of the Magic Shop, with a bigger speech bubble and bigger reactions.' },
   { id: 'reveals', since: 7, icon: '🌟', title: 'New SR and SSR reveals', text: 'SR rolls now rain gold coins, spin star rings and flip the card. SSR rolls get a full cinematic: the shop goes dark, a purple magic circle opens, lightning cracks, the orb shatters and the card floats down in a purple aura.' },
+  // v13
+  { id: 'emp-ghost', since: 8, icon: '👻', title: 'EMP buff: ghost mode', text: `After you fire the EMP you can run straight through horses for ${ABILITY.empGhostSeconds}s instead of bumping into them. The stun is now ${ABILITY.empStunSeconds}s (was 0.75s).` },
+  { id: 'walls', since: 8, icon: '🧱', title: 'Fences don\'t stick any more', text: 'Touching the fence now slides you off it and keeps your speed, instead of gluing you to the rail. Same for the bots.' },
+  { id: 'grapple3', since: 8, icon: '🪝', title: 'Grappling Hook: 3 at once', text: `The hook now grabs up to ${ABILITY.grappleMaxTargets} horses at the same time, each on its own rope. Every one pulled all the way to you explodes.` },
+  { id: 'venom', since: 8, icon: '🧪', title: 'New SR ability: Venom Bomb', text: `Throw it like the papaya. It leaves a venom pool as wide as the track for ${ABILITY.venomSeconds}s: rivals in it run at ${Math.round(ABILITY.venomSlowMul * 100)}% speed and wobble a little (a much weaker banana peel). You're immune.` },
+  { id: 'hack', since: 8, icon: '💻', title: 'New SSR ability: Hacking Interface', text: `Hack the nearest horse for ${ABILITY.hackSeconds}s and drive it with a second arrow (arrow keys, or the pink pad on phones). Then it explodes, with no catch-up boost. The SSR pool is now Papaya-Bomb, Grappling Hook, Meteor Storm and Hacking Interface.` },
+  { id: 'vest', since: 8, icon: '🦺', title: 'New R ability: Electric Vest', text: `Always on while equipped. Any horse that blows you up explodes too, and your own explosion is ${Math.round((1 - ABILITY.vestMul) * 100)}% shorter.` },
+  { id: 'slots', since: 8, icon: '➕', title: 'Unlock more ability slots', text: `Buy a 2nd ability slot for 🪙${SLOT_PRICES[0].toLocaleString('en-US')} and a 3rd for 🪙${SLOT_PRICES[1].toLocaleString('en-US')} in the Magic Shop (max ${MAX_SLOTS}). Each slot has its own button in the race.` },
+  { id: 'no-reverse', since: 8, icon: '⛔', title: 'No more reversing', text: 'Horses can no longer go backwards: not you, not a hacked horse, not the bots. <kbd>S</kbd> just brakes, and a tap, right-click or second finger is a quick stop.' },
+  { id: 'papaya-stun', since: 8, icon: '🥭', title: 'Papaya-Bomb stun: 2.3s', text: `The Papaya-Bomb now stuns for ${ABILITY.papayaStunSeconds}s (was 1.8s), still with no catch-up boost.` },
 ]
 
 /** News for a player who last saw version `seen` (nothing for brand-new players). */

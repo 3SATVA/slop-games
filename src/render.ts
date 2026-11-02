@@ -21,7 +21,11 @@ export interface RenderInput {
   showArrow: boolean
   items?: Item[]
   /** Papaya aim mode: range ring around the player and (mouse) the clamped landing spot. */
-  aim?: { range: number; radius: number; electric?: boolean; at: Vec | null } | null
+  aim?: { range: number; radius: number; electric?: boolean; venom?: boolean; at: Vec | null } | null
+  /** Hacking Interface: the rival the player drives with the second arrow. */
+  hacked?: Horse | null
+  hackPad?: { active: boolean; angle: number; power: number } | null
+  hackKeys?: { f: boolean; b: boolean; l: boolean; r: boolean } | null
 }
 
 interface TrackCache { track: Track; posts: Vec[] }
@@ -127,6 +131,7 @@ export class Renderer {
     const sorted = [...r.horses].sort((a, b) => (a.z > 0 ? 1 : 0) - (b.z > 0 ? 1 : 0) || a.pos.y - b.pos.y)
     for (const h of sorted) this.drawHorse(h, h === r.player, r.time)
     if (r.items) drawItems(this.ctx, r.items, r.horses, r.player, r.time, false)
+    if (r.hacked && r.showArrow) this.drawHackArrow(r.player, r.hacked, r.time)
 
     for (const p of r.fx.particles) if (p.kind !== 'dust' && p.kind !== 'boost') this.drawParticle(p)
     for (const ring of r.fx.rings) {
@@ -145,7 +150,7 @@ export class Renderer {
     if (r.aim) {
       ctx.save()
       ctx.font = '800 17px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-      const txt = r.aim.electric ? '🌩️ Tap the track to throw the Elec-nade' : '🥭 Tap the track to throw the Papaya-Bomb'
+      const txt = r.aim.electric ? '🌩️ Tap the track to throw the Elec-nade' : r.aim.venom ? '🧪 Tap the track to throw the Venom Bomb' : '🥭 Tap the track to throw the Papaya-Bomb'
       const w = ctx.measureText(txt).width + 28, y = Math.min(110, this.h * 0.24)
       ctx.fillStyle = 'rgba(40,16,0,0.72)'
       ctx.beginPath(); ctx.roundRect(this.w / 2 - w / 2, y - 17, w, 34, 17); ctx.fill()
@@ -154,6 +159,18 @@ export class Renderer {
       ctx.restore()
     }
     if (r.showArrow && r.drag && r.drag.active) this.drawDragArrow(r.drag, r.maxDrag)
+    if (r.hacked && r.showArrow) {
+      // Hint for the second arrow (keys on desktop, pad on phones).
+      ctx.save()
+      ctx.font = '800 15px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      const txt = r.hackPad && (r.hackPad.active || this.w < 1000 && matchMedia('(pointer: coarse)').matches) ? `💻 Drag the pink pad to drive ${r.hacked.name}` : `💻 Arrow keys drive ${r.hacked.name} · WASD/drag drive you`
+      const w = ctx.measureText(txt).width + 26, y = Math.min(150, this.h * 0.34)
+      ctx.fillStyle = 'rgba(50,0,60,0.75)'
+      ctx.beginPath(); ctx.roundRect(this.w / 2 - w / 2, y - 15, w, 30, 15); ctx.fill()
+      ctx.strokeStyle = '#ff4fd8'; ctx.lineWidth = 2; ctx.stroke()
+      ctx.fillStyle = '#ffe6fb'; ctx.fillText(txt, this.w / 2, y + 1)
+      ctx.restore()
+    }
     this.drawMinimap(r)
   }
 
@@ -246,9 +263,55 @@ export class Renderer {
   }
 
   /** Little status markers: spinning out (banana), scorched (fireball), knocked back (spiked ball). */
+  /** Hacking Interface: magenta link from you to the hacked horse plus its "second arrow" (heading x speed). */
+  private drawHackArrow(p: Horse, h: Horse, time: number) {
+    const ctx = this.ctx
+    ctx.save()
+    // Dashed data link.
+    ctx.strokeStyle = 'rgba(255,79,216,0.55)'; ctx.lineWidth = 3
+    ctx.setLineDash([10, 9]); ctx.lineDashOffset = -time * 60
+    ctx.beginPath(); ctx.moveTo(p.pos.x, p.pos.y); ctx.lineTo(h.pos.x, h.pos.y); ctx.stroke()
+    ctx.setLineDash([])
+    if (h.state === 'normal') {
+      const fr = Math.max(0, Math.min(1, h.fwdSpeed / h.topSpeed))
+      const len = 46 + fr * 90
+      const a = h.heading
+      const sx = h.pos.x + Math.cos(a) * 30, sy = h.pos.y + Math.sin(a) * 30
+      const ex = h.pos.x + Math.cos(a) * len, ey = h.pos.y + Math.sin(a) * len
+      ctx.lineCap = 'round'
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 12
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke()
+      ctx.strokeStyle = '#ff4fd8'; ctx.lineWidth = 8
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke()
+      ctx.translate(ex, ey); ctx.rotate(a)
+      ctx.fillStyle = '#ff4fd8'
+      ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-6, -14); ctx.lineTo(-6, 14); ctx.closePath(); ctx.fill()
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 2; ctx.stroke()
+    }
+    ctx.restore()
+  }
+
   private drawAfflictions(h: Horse, time: number) {
     const ctx = this.ctx
     const marks: string[] = []
+    if (h.venomTimer > 0) marks.push('🧪')
+    if (h.hackedBy >= 0) {
+      // Hacked: pulsing magenta ring, the laptop badge and the seconds left.
+      ctx.save()
+      ctx.strokeStyle = '#ff4fd8'; ctx.lineWidth = 3.5
+      ctx.shadowColor = '#ff4fd8'; ctx.shadowBlur = 12
+      ctx.setLineDash([7, 6]); ctx.lineDashOffset = time * 40
+      ctx.beginPath(); ctx.arc(h.pos.x, h.pos.y, 38 + Math.sin(time * 12) * 3, 0, Math.PI * 2); ctx.stroke()
+      ctx.restore()
+      marks.push(`💻${h.hackTimer.toFixed(1)}`)
+    }
+    if (h.venomTimer > 0 && h.state === 'normal') {
+      ctx.save()
+      ctx.globalAlpha = 0.28 + 0.1 * Math.sin(time * 14)
+      ctx.fillStyle = '#7dff3a'
+      ctx.beginPath(); ctx.arc(h.pos.x, h.pos.y, 30, 0, Math.PI * 2); ctx.fill()
+      ctx.restore()
+    }
     if (h.spinOutTimer > 0) marks.push('🍌💫')
     if (h.slowTimer > 0) marks.push('🔥🐢')
     if (h.empSlowTimer > 0 && h.state === 'normal') marks.push('⚡🐢')
@@ -302,6 +365,32 @@ export class Renderer {
     }
 
     if (h.rocketTimer > 0 && h.state === 'normal') drawRocketFlames(ctx, h, time)
+    if (h.vest && h.state === 'normal') {
+      // Electric Vest: a faint yellow crackle that sparks now and then.
+      ctx.save()
+      ctx.strokeStyle = 'rgba(255,230,70,0.55)'; ctx.lineWidth = 2
+      ctx.setLineDash([4, 7]); ctx.lineDashOffset = -time * 50
+      ctx.beginPath(); ctx.arc(h.pos.x, h.pos.y, 29, 0, Math.PI * 2); ctx.stroke()
+      ctx.setLineDash([])
+      if (Math.floor(time * 6 + h.id) % 3 === 0) {
+        ctx.strokeStyle = '#fff59a'; ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = 8; ctx.lineWidth = 2
+        const a0 = (Math.floor(time * 6) * 2.4 + h.id) % (Math.PI * 2)
+        ctx.beginPath()
+        for (let j = 0; j <= 3; j++) { const a = a0 + j * 0.25, rr = j % 2 ? 24 : 34; ctx.lineTo(h.pos.x + Math.cos(a) * rr, h.pos.y + Math.sin(a) * rr) }
+        ctx.stroke()
+      }
+      ctx.restore()
+    }
+    if (h.ghostTimer > 0 && h.state === 'normal') {
+      // EMP ghost: cyan shimmer, horses pass right through.
+      ctx.save()
+      const g = ctx.createRadialGradient(h.pos.x, h.pos.y, 6, h.pos.x, h.pos.y, 46)
+      g.addColorStop(0, 'rgba(140,240,255,0.5)')
+      g.addColorStop(1, 'rgba(60,200,255,0)')
+      ctx.fillStyle = g
+      ctx.beginPath(); ctx.arc(h.pos.x, h.pos.y, 46, 0, Math.PI * 2); ctx.fill()
+      ctx.restore()
+    }
 
     ctx.save()
     const lift = h.z
@@ -316,6 +405,7 @@ export class Renderer {
     ctx.rotate(h.heading)
     if (h.state === 'stunned') ctx.rotate(Math.PI / 2 * 0.25) // slumped
     if (h.recoverTimer > 0 && Math.floor(time * 12) % 2 === 0) ctx.globalAlpha = 0.45
+    if (h.ghostTimer > 0) ctx.globalAlpha = 0.38 + 0.22 * (Math.floor(time * 16) % 2) // ghost flicker
     drawHorseBody(ctx, h)
     ctx.restore()
 
