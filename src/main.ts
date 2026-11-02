@@ -11,6 +11,9 @@ import { Race } from './race'
 import { Renderer } from './render'
 import { locate, sample } from './track'
 import { UI, type Screen } from './ui'
+import { initOwner, isOwner } from './owner'
+
+initOwner()
 
 const canvas = document.getElementById('view') as HTMLCanvasElement
 const renderer = new Renderer(canvas)
@@ -29,6 +32,11 @@ let rewarded = false
 let overview = false // debug: show the whole track
 
 let save = loadSave()
+if (isOwner()) {
+  const b = document.createElement('div')
+  b.id = 'ownerBadge'; b.className = 'owner-badge'; b.textContent = 'OWNER'; b.title = 'All abilities + 3 slots on this device'
+  document.querySelector('#screenMenu .menu-panel')?.appendChild(b)
+}
 const hackPadEl = document.getElementById('hackPad') as HTMLElement
 input.attachHackPad(hackPadEl, document.getElementById('hackKnob') as HTMLElement)
 /** Touch-first device (phones/tablets) or ?touch: show the on-screen hack pad. */

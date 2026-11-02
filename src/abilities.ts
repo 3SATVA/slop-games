@@ -3,6 +3,7 @@ import { canBeHit, type Horse } from './horse'
 import { clamp, dot, fromAngle, rand, wrapAngle, type Vec } from './math'
 import { blast, vestZap, type PhysEvent } from './physics'
 import { locate, sample, type Track } from './track'
+import { isOwner } from './owner'
 
 /** 'roomba' is the Robot Horse (kept the old id so roomba owners keep it). */
 export type AbilityId = 'grapple' | 'ball' | 'roomba' | 'banana' | 'fireball' | 'emp' | 'hay' | 'papaya' | 'rocket' | 'nade' | 'meteor' | 'venom' | 'hack' | 'vest'
@@ -42,14 +43,27 @@ export function loadSave(): Save {
   try { s = JSON.parse(localStorage.getItem(KEY) || '{}') } catch { s = {} }
   const owned = Object.fromEntries(IDS.map((id) => [id, !!(s.owned && s.owned[id]) || ((s.inv && s.inv[id]) || 0) > 0])) as Record<AbilityId, boolean>
   // v5 saves had charges: anything with charges left is now unlocked for good.
-  const slots = clamp(Math.floor(Number(s.slots) || SLOTS), SLOTS, MAX_SLOTS)
+  let slots = clamp(Math.floor(Number(s.slots) || SLOTS), SLOTS, MAX_SLOTS)
+  // Owner mode overrides ownership + slots in memory only (stored progress is left alone).
+  // Built from ABILITIES so any ability added later is included automatically.
+  if (isOwner()) { for (const a of ABILITIES) owned[a.id] = true; slots = MAX_SLOTS }
   const equipped = Array.from({ length: slots }, (_, i) => {
     const e = s.equipped && s.equipped[i]
     return e && owned[e] ? e : null
   })
   return { coins: typeof s.coins === 'number' ? s.coins : COINS.start, owned, equipped, slots }
 }
-export function storeSave(s: Save) { localStorage.setItem(KEY, JSON.stringify({ coins: s.coins, owned: s.owned, equipped: s.equipped, slots: s.slots })) }
+export function storeSave(s: Save) {
+  let owned = s.owned, slots = s.slots
+  if (isOwner()) {
+    // Keep the real (non-owner) ownership and slot count on disk.
+    let p: Partial<Save> = {}
+    try { p = JSON.parse(localStorage.getItem(KEY) || '{}') } catch { p = {} }
+    owned = (p.owned || {}) as Record<AbilityId, boolean>
+    slots = clamp(Math.floor(Number(p.slots) || SLOTS), SLOTS, MAX_SLOTS)
+  }
+  localStorage.setItem(KEY, JSON.stringify({ coins: s.coins, owned, equipped: s.equipped, slots }))
+}
 
 /** Price of the next ability slot, or null at MAX_SLOTS. */
 export function nextSlotPrice(s: Save): number | null { return s.slots >= MAX_SLOTS ? null : SLOT_PRICES[s.slots - 1] ?? null }
