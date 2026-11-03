@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#5ec8ff">
+<title>Pineapple Math March</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍍</text></svg>">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #1d2b3a; color: #fff; font-family: "Baloo 2", "Arial Rounded MT Bold", system-ui, sans-serif; overflow: hidden; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #stage { position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; overflow: hidden; }
+  #keypad { flex-shrink: 0; }
+  #game { display: block; border-radius: 14px; box-shadow: 0 6px 30px rgba(0,0,0,.4); }
+  #hud { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; font-size: clamp(12px, 2.2vw, 17px); }
+  .pill { background: rgba(0,0,0,.45); padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill b { color: #ffe14d; }
+  .pill.slow { background: rgba(200,0,0,.7); animation: pulse .6s infinite alternate; }
+  @keyframes pulse { to { transform: scale(1.06); } }
+  #topright { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; align-items: center; }
+  .mic { font-size: clamp(11px, 2vw, 15px); padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.45); }
+  .mic.on { background: rgba(0,150,60,.8); } .mic.warn { background: rgba(200,120,0,.8); } .mic.off { background: rgba(120,0,0,.7); }
+  #kbToggle { pointer-events: auto; border: 0; border-radius: 999px; padding: 4px 10px; font-size: 16px; background: rgba(0,0,0,.45); color: #fff; }
+  #kbToggle.active { background: #ffb02e; }
+  #legend { position: absolute; left: 10px; bottom: 8px; display: flex; gap: 8px; font-size: 12px; background: rgba(0,0,0,.35); padding: 3px 8px; border-radius: 10px; align-items: center; pointer-events: none; }
+  #legend i { display: inline-block; border-radius: 50%; margin-right: 3px; vertical-align: middle; border: 1px solid rgba(255,255,255,.6); }
+  #transcript { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); max-width: 60%; font-size: clamp(13px, 2.4vw, 20px); background: rgba(0,0,0,.5); padding: 2px 12px; border-radius: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  #transcript:empty { display: none; }
+  #stuckPanel { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); background: rgba(20,20,40,.78); border-radius: 18px; padding: 8px 18px 10px; text-align: center; min-width: 240px; pointer-events: none; }
+  #stuckPanel .q { font-size: clamp(16px, 3vw, 22px); }
+  #stuckNum { font-size: clamp(34px, 7vw, 54px); font-weight: 800; line-height: 1; text-shadow: 0 3px 0 rgba(0,0,0,.4); }
+  #slots { display: flex; gap: 8px; justify-content: center; margin: 6px 0; flex-wrap: wrap; }
+  .slot { min-width: 74px; padding: 4px 8px; border-radius: 10px; border: 2px dashed rgba(255,255,255,.6); font-size: clamp(15px, 2.8vw, 22px); }
+  .slot.got { border-style: solid; color: #102; font-weight: 800; animation: pop .3s; }
+  @keyframes pop { from { transform: scale(1.5); } }
+  #timer { height: 10px; background: rgba(255,255,255,.2); border-radius: 6px; overflow: hidden; }
+  #timerFill { height: 100%; width: 100%; background: #4cd964; }
+  #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10,20,40,.55); z-index: 5; }
+  #overlay[hidden], [hidden] { display: none !important; }
+  .card { background: #fff8e1; color: #3a2a00; border-radius: 24px; padding: 18px 26px; max-width: min(560px, 92vw); text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .card h1 { margin: 0 0 6px; font-size: clamp(24px, 5vw, 40px); color: #e07a00; }
+  .card p { margin: 6px 0; font-size: clamp(14px, 2.4vw, 18px); }
+  #ovBtn { margin-top: 10px; font: inherit; font-size: clamp(20px, 4vw, 30px); font-weight: 800; border: 0; border-radius: 999px; padding: 12px 30px; background: linear-gradient(#ffcf3f, #ff9a1f); color: #5a2a00; box-shadow: 0 5px 0 #c86a00; cursor: pointer; }
+  #ovBtn:active { transform: translateY(3px); box-shadow: 0 2px 0 #c86a00; }
+  #keypad { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; padding: 6px; background: #22344a; }
+  #keypad input { grid-column: 1 / -1; font: inherit; font-size: 22px; padding: 6px 10px; border-radius: 10px; border: 0; text-align: center; }
+  #keypad button { font: inherit; font-size: 22px; font-weight: 700; padding: 8px 0; border: 0; border-radius: 10px; background: #fff; color: #234; }
+  #keypad button[data-k=go] { background: #4cd964; color: #fff; }
+  #keypad button[data-k=x] { background: #ffb02e; }
+  #keypad button[data-k=del] { background: #ff6b6b; color: #fff; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #app { flex-direction: row; }
+    #keypad { width: 230px; grid-template-columns: repeat(3, 1fr); align-content: center; }
+    #keypad button[data-k=go] { grid-column: span 3; }
+  }
+  .hint { opacity: .8; font-size: 13px !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <span class="pill">Level <b id="hLevel">1</b></span>
+      <span class="pill">Goo <b id="hBalls">0/10</b></span>
+      <span class="pill">Score <b id="hScore">0</b></span>
+      <span class="pill">Avg <b id="hAvg">–</b></span>
+      <span class="pill">Best <b id="hBest">–</b></span>
+    </div>
+    <div id="topright"><span id="mic" class="mic off">🎤 Off</span><button id="kbToggle" title="Keypad">⌨️</button></div>
+    <div id="stuckPanel" hidden>
+      <div class="q">Say what makes <span id="stuckNum">24</span></div>
+      <div id="slots"></div>
+      <div id="timer"><div id="timerFill"></div></div>
+    </div>
+    <div id="legend"></div>
+    <div id="transcript"></div>
+    <div id="overlay">
+      <div class="card">
+        <h1 id="ovTitle">🍍 Pineapple Math March</h1>
+        <div id="ovBody">
+          <p>Your pineapple walks into number goo! <b>Say the times-table answers out loud</b> to break free, like “eight times three”.</p>
+          <p>Bigger, oranger goo has more answers: say them <b>all</b>. Too slow and you get stuck… and the masked creeper comes for you!</p>
+          <p class="hint">Turn your sound on. Allow the microphone when asked. No mic? Tap ⌨️ and type answers like 8x3.</p>
+        </div>
+        <button id="ovBtn">Tap to start ▶</button>
+      </div>
+    </div>
+  </div>
+  <div id="keypad" hidden>
+    <input id="typed" placeholder="8 x 3" inputmode="none" autocomplete="off">
+    <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="4">4</button>
+    <button data-k="5">5</button><button data-k="6">6</button><button data-k="7">7</button><button data-k="8">8</button>
+    <button data-k="9">9</button><button data-k="0">0</button><button data-k="x">×</button><button data-k="sp">␣</button>
+    <button data-k="del">⌫</button><button data-k="go">Go ✓</button>
+  </div>
+</div>
+<script type="module" src="src/game.js"></script>
+</body>
+</html>
