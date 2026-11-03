@@ -1,4 +1,4 @@
-import { factorPairs, pairKey, parsePairs, tierFor, pickLevelNumbers, GOO_TIERS, allProducts } from './logic.js';
+import { factorPairs, pairKey, parsePairs, tierFor, pickLevelNumbers, GOO_TIERS, allProducts, applyAttempt, isMastered, LEARN } from './logic.js';
 import { initAudio, sfx } from './audio.js';
 import { Voice } from './speech.js';
 import { initCloud, cloudRecord, cloudSync } from './cloud.js';
@@ -13,6 +13,11 @@ export const CONFIG = {
   BALL_SPACING: [520, 720],
   MONSTER_CLOSE_RATE: 0.12,   // fraction of the gap closed per second when slower than benchmark
   MONSTER_OPEN_RATE: 0.22,
+  STUCK_RAMP_PER_LEVEL: 0.25, // light difficulty ramp: a little less time per level…
+  STUCK_MIN_SECONDS: 9,       // …but never below this
+  GRACE_SECONDS: 1.5,         // after time-out / monster catch, keep listening this long for an answer already being spoken
+  SPEECH_LATENCY: 0.7,        // seconds between starting to speak and the first recognised words
+  LEARN,                      // adaptive selection tunables (FAST = 2.0 s "mastered" threshold, etc.)
 };
 const H = 540;
 let W = 960;
@@ -43,12 +48,11 @@ function benchmarkFor(level) {
 // ---------- Per-number stats (all attempts ever) ----------
 function recordAttempt(n, secs, solved) {
   const st = store.get('stats', {});
-  const e = st[n] || { sum: 0, count: 0, fails: 0, solved: 0 };
-  if (e.solved == null) e.solved = e.count - (e.fails || 0);
-  e.sum = +(e.sum + secs).toFixed(2); e.count++;
-  if (solved) e.solved++; else e.fails = (e.fails || 0) + 1;
-  st[n] = e; store.set('stats', st);
-  cloudRecord(n, secs, solved);
+  const round = store.get('rounds', 0), ts = Date.now();
+  st[n] = applyAttempt(st[n], secs, solved ? 1 : 0, round, ts);
+  store.set('stats', st);
+  if (!solved) retryNext = n; // missed: gets a retry slot in the second half of the next try
+  cloudRecord(n, secs, solved, round, ts);
 }
 export function statsHTML(highlight = new Set()) {
   const st = store.get('stats', {});
@@ -62,14 +66,15 @@ export function statsHTML(highlight = new Set()) {
     if (!e || !e.count) return `<div class="tile none${hl}"><b>${n}</b><span>—</span></div>`;
     const a = e.sum / e.count;
     const solvedN = e.solved ?? (e.count - (e.fails || 0));
+    const mk = isMastered(e) ? '<em class="mst" title="mastered: last 3 under 2s">✓</em>' : '';
     if (solvedN <= 0) return `<div class="tile never${hl}" title="${e.count} tries, never solved yet"><b>${n}</b><span>✗ ${a.toFixed(1)}s</span><small>${e.count} ${e.count === 1 ? 'try' : 'tries'}</small></div>`;
-    return `<div class="tile${hl}" style="background:${color(a)}" title="${e.count} tries, ${e.fails} stuck"><b>${n}</b><span>${a.toFixed(1)}s</span><small>${e.count} ${e.count === 1 ? 'try' : 'tries'}</small></div>`;
+    return `<div class="tile${hl}" style="background:${color(a)}" title="${e.count} tries, ${e.fails} stuck${mk ? ', mastered' : ''}">${mk}<b>${n}</b><span>${a.toFixed(1)}s</span><small>${e.count} ${e.count === 1 ? 'try' : 'tries'}</small></div>`;
   }).join('');
   const slow = P.filter((n) => st[n] && st[n].count).sort((a, b) => st[b].sum / st[b].count - st[a].sum / st[a].count).slice(0, 5);
   const practice = slow.length
     ? `<div class="practice"><b>Practice these:</b> ${slow.map((n) => `<span>${n} = ${factorPairs(n).map(([a, b]) => `${b}×${a}`).join(', ')} <i>(${(st[n].sum / st[n].count).toFixed(1)}s)</i></span>`).join('')}</div>`
     : '<div class="practice">Play a level to see your stats!</div>';
-  return `<div class="statsgrid">${tiles}</div><div class="statlegend"><span class="sw" style="background:hsl(120,78%,48%)"></span>fast <span class="sw" style="background:hsl(60,78%,54%)"></span> <span class="sw" style="background:hsl(0,78%,48%)"></span>slow <span class="sw" style="background:#bbb"></span>not tried yet <span class="sw" style="background:#111"></span>never solved yet${highlight.size ? ' <span class="sw hlsw"></span>this level' : ''}</div>${practice}`;
+  return `<div class="statsgrid">${tiles}</div><div class="statlegend"><span class="sw" style="background:hsl(120,78%,48%)"></span>fast <span class="sw" style="background:hsl(60,78%,54%)"></span> <span class="sw" style="background:hsl(0,78%,48%)"></span>slow <span class="sw" style="background:#bbb"></span>not tried yet <span class="sw" style="background:#111"></span>never solved yet <b class="mstl">✓</b> mastered${highlight.size ? ' <span class="sw hlsw"></span>this level' : ''}</div>${practice}`;
 }
 
 // ---------- State ----------
@@ -77,10 +82,13 @@ let S = null;
 let mode = 'title'; // title | play | over
 let level = store.get('level', 1);
 let totalScore = 0;
+let retryNext = null;
 const voice = new Voice(onHeard, onMicStatus);
 
 function newLevel() {
-  const nums = pickLevelNumbers(level, CONFIG.BALLS_PER_LEVEL);
+  const round = store.get('rounds', 0) + 1; store.set('rounds', round);
+  const nums = pickLevelNumbers({ stats: store.get('stats', {}), round, count: CONFIG.BALLS_PER_LEVEL, retry: retryNext });
+  retryNext = null;
   let x = 700;
   const balls = nums.map((n) => {
     const pairs = factorPairs(n);
@@ -118,9 +126,15 @@ function onMicStatus(st, err) {
 ui.mic.addEventListener('click', (e) => { e.stopPropagation(); initAudio(); voice.restart(); });
 // any tap/click is a user gesture: use it to revive the recogniser if it's down (Safari needs gestures)
 window.addEventListener('pointerdown', () => { if (voice.wanted && !voice.running && !voice.starting) { voice.needsTap ? voice.restart() : voice.ensure(); } }, true);
-function onHeard(fullText, display) {
+function onHeard(fullText, display, meta) {
   ui.transcript.textContent = display ? `“${display}”` : '';
-  if (S && S.phase === 'stuck') tryAnswer(fullText);
+  if (!S || S.phase !== 'stuck') return;
+  if (S.grace) {
+    // grace window: only accept speech that started before the deadline
+    const started = meta && meta.startedAt != null ? meta.startedAt - CONFIG.SPEECH_LATENCY * 1000 : Infinity;
+    if (started > S.grace.deadline) return;
+  }
+  tryAnswer(fullText);
 }
 function tryAnswer(text) {
   const b = S.cur; if (!b) return;
@@ -139,7 +153,7 @@ function submitTyped() {
   const v = ui.typed.value.trim();
   if (!v) return;
   ui.transcript.textContent = `⌨️ ${v}`;
-  if (S && S.phase === 'stuck') tryAnswer(v.replace(/(\d+)\s*[x×*]\s*(\d+)/gi, '$1 x $2 .'));
+  if (S && S.phase === 'stuck' && !S.grace) tryAnswer(v.replace(/(\d+)\s*[x×*]\s*(\d+)/gi, '$1 x $2 .'));
   ui.typed.value = '';
 }
 function showKeypad(on) { ui.keypad.hidden = !on; ui.kbToggle.classList.toggle('active', on); requestAnimationFrame(resize); }
@@ -179,7 +193,9 @@ ui.ansCard.addEventListener('click', (e) => { e.stopPropagation(); answerDone();
 
 function grab(b) {
   S.phase = 'stuck'; S.cur = b; S.found = new Set(); S.stuckT = 0; S.anchor = b.x; S.lastTick = 0;
-  S.limit = CONFIG.STUCK_SECONDS + CONFIG.EXTRA_SECONDS_PER_PAIR * (b.pairs.length - 1);
+  const base = Math.max(Math.min(CONFIG.STUCK_MIN_SECONDS, CONFIG.STUCK_SECONDS), CONFIG.STUCK_SECONDS - CONFIG.STUCK_RAMP_PER_LEVEL * (level - 1));
+  S.limit = base + CONFIG.EXTRA_SECONDS_PER_PAIR * (b.pairs.length - 1);
+  S.grace = null;
   voice.mark();
   voice.ensure();
   ui.transcript.textContent = '';
@@ -210,6 +226,11 @@ function release() {
   const pts = 100 * b.pairs.length + bonus;
   S.score += pts;
   b.done = true; b.popX = S.anchor;
+  if (S.grace) {
+    floater(S.grace.kind === 'monster' ? 'Just in time! 😅' : 'Phew – just in time!', '#fff', -55);
+    if (S.grace.kind === 'monster') { S.gap = 0.45; S.monsterSeen = false; S.shake = 0.25; sfx.growl(); } // skinwalker recoils
+    S.grace = null;
+  }
   S.phase = 'walk'; S.cur = null;
   ui.stuck.hidden = true;
   sfx.snap();
@@ -257,23 +278,20 @@ function answerDone() {
 }
 const ANSWER_SECONDS = 6;
 
+function startGrace(kind) {
+  S.grace = { kind, t: 0, deadline: performance.now() };
+  ui.timer.style.width = '0%';
+}
 function trapped() {
   S.phase = 'trapped'; S.phaseT = 0; S.trapFrom = S.px;
   recordAttempt(S.cur.n, S.limit, false);
   sfx.stuck(); S.shake = 0.4;
   ui.stuck.hidden = true;
 }
-let bloodOn = store.get('blood', true);
-const GORE = {
-  on: { main: '#c4001c', bright: '#ff1a33', dark: '#5c0010', pool: '#8a0015' },
-  off: { main: '#ffc61a', bright: '#fff066', dark: '#d99a00', pool: '#f2b705' }, // pineapple juice
-};
-const gore = () => (bloodOn ? GORE.on : GORE.off);
+try { localStorage.removeItem('pm_blood'); } catch {}
+const JUICE = { main: '#ffc61a', bright: '#fff066', dark: '#d99a00', pool: '#f2b705' }; // pineapple juice (the only mode)
+const gore = () => JUICE;
 const BITES = [0.42, 0.85, 1.25, 1.65];
-const bloodBtn = $('bloodBtn');
-function renderBlood() { bloodBtn.textContent = bloodOn ? '🩸 Blood: ON' : '🍍 Blood: OFF (juice)'; bloodBtn.classList.toggle('off', !bloodOn); }
-bloodBtn.addEventListener('click', (e) => { e.stopPropagation(); bloodOn = !bloodOn; store.set('blood', bloodOn); renderBlood(); });
-renderBlood();
 const statsOv = $('statsOverlay');
 // ---------- Cloud sync indicator ----------
 const cloudEl = $('cloud');
@@ -298,7 +316,7 @@ function spray(x, y, n, power = 1) {
   for (let i = 0; i < n; i++) {
     const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6, sp = (200 + Math.random() * 650) * power;
     S.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 2 + Math.random() * 6,
-      color: Math.random() < 0.3 ? c.dark : Math.random() < 0.5 ? c.bright : c.main, life: 1.2 + Math.random(), blood: true });
+      color: Math.random() < 0.3 ? c.dark : Math.random() < 0.5 ? c.bright : c.main, life: 1.2 + Math.random(), juice: true });
   }
 }
 function screenSplat(n) {
@@ -387,6 +405,10 @@ function update(dt) {
     const next = S.balls.find((b) => !b.done);
     if (next && next.x - S.px < next.tier.r * 0.6 + 18) grab(next);
     if (!next && S.px > S.endX) levelComplete();
+  } else if (S.phase === 'stuck' && S.grace) {
+    // grace: everything frozen at the deadline while a last-second answer can still land
+    S.grace.t += dt;
+    if (S.grace.t >= CONFIG.GRACE_SECONDS) { const k = S.grace.kind; S.grace = null; k === 'monster' ? eaten() : trapped(); }
   } else if (S.phase === 'stuck') {
     S.stuckT += dt;
     const stretch = S.px - S.anchor;
@@ -397,7 +419,7 @@ function update(dt) {
     ui.timer.style.width = Math.max(0, (left / S.limit) * 100) + '%';
     ui.timer.style.background = left < 3 ? '#ff3b3b' : left < 6 ? '#ffb02e' : '#4cd964';
     if (left < 3 && Math.ceil(left) !== S.lastTick) { S.lastTick = Math.ceil(left); sfx.tick(); }
-    if (left <= 0) trapped();
+    if (left <= 0) startGrace('time');
   } else if (S.phase === 'trapped') {
     S.phaseT += dt;
     const k = Math.min(1, S.phaseT / 0.25);
@@ -428,7 +450,7 @@ function update(dt) {
   }
 
   // Monster pacing vs. benchmark
-  if (S.bench != null && (S.phase === 'walk' || S.phase === 'stuck')) {
+  if (S.bench != null && (S.phase === 'walk' || S.phase === 'stuck') && !S.grace) {
     const avg = currentAvg();
     const slow = avg != null && avg > S.bench;
     if (slow) {
@@ -439,7 +461,7 @@ function update(dt) {
     S.growlCd -= dt;
     if (S.gap < 0.5 && S.growlCd <= 0) { sfx.growl(); S.growlCd = 3 + S.gap * 6; }
     if (S.gap >= 0.95) S.monsterSeen = false;
-    if (S.gap <= 0) { S.gap = 0; eaten(); }
+    if (S.gap <= 0) { S.gap = 0; S.phase === 'stuck' ? startGrace('monster') : eaten(); }
   }
   if (S.phase !== 'stuck' && S.phase !== 'trapped' && S.phase !== 'eaten') {
     const ph = S.walk; S.walk += (S.v / 60) * dt * 2.2;
@@ -447,7 +469,7 @@ function update(dt) {
   } else if (S.phase === 'stuck') S.walk += (S.v / 60) * dt * 2.2 + dt * 3; // straining legs
   for (const p of S.particles) {
     p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
-    if (p.y > GROUND + 8) { if (p.blood) { if (Math.random() < 0.35) addDecal(p.x, p.r * 1.6); p.life = 0; } else { p.y = GROUND + 8; p.vy *= -0.3; p.vx *= 0.7; } }
+    if (p.y > GROUND + 8) { if (p.juice) { if (Math.random() < 0.35) addDecal(p.x, p.r * 1.6); p.life = 0; } else { p.y = GROUND + 8; p.vy *= -0.3; p.vx *= 0.7; } }
   }
   S.particles = S.particles.filter((p) => p.life > 0);
   for (const f of S.floaters) { f.y -= 50 * dt; f.life -= dt; }
@@ -460,7 +482,7 @@ function burst(x, y, color, n) {
     S.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 250, r: 4 + Math.random() * 8, color, life: 0.8 + Math.random() * 0.6 });
   }
 }
-function floater(text, color) { S.floaters.push({ text, color, x: PX(), y: GROUND - 150, life: 1.2 }); }
+function floater(text, color, dy = 0) { S.floaters.push({ text, color, x: PX(), y: GROUND - 150 + dy, life: 1.2 }); }
 function updateHud() {
   if (!S) return;
   const done = S.balls.filter((b) => b.done).length;
@@ -756,7 +778,7 @@ function drawMonster() {
   drawSkull(head[0], head[1], jaw, eating && S.torn);
   g.restore();
 }
-function drawSkull(hx, hy, jaw, bloody) {
+function drawSkull(hx, hy, jaw, juicy) {
   g.save(); g.translate(hx, hy); g.rotate(0.35);
   const bone = '#ece6d6', shade = '#b8ad98';
   // broken, twisted antlers
@@ -767,7 +789,7 @@ function drawSkull(hx, hy, jaw, bloody) {
   g.save(); g.translate(6, 8); g.rotate(jaw);
   g.fillStyle = shade; g.beginPath(); g.moveTo(0, 0); g.lineTo(40, 6); g.quadraticCurveTo(44, 10, 38, 12); g.lineTo(2, 10); g.closePath(); g.fill();
   g.fillStyle = '#fffaf0'; for (let k = 0; k < 6; k++) g.fillRect(10 + k * 5, 2, 3, 5 - (k % 2));
-  if (bloody) { g.fillStyle = gore().main; g.beginPath(); g.ellipse(26, 8, 14, 5, 0.1, 0, Math.PI * 2); g.fill(); g.fillRect(20, 10, 3, 9); g.fillRect(31, 11, 2.5, 6); }
+  if (juicy) { g.fillStyle = gore().main; g.beginPath(); g.ellipse(26, 8, 14, 5, 0.1, 0, Math.PI * 2); g.fill(); g.fillRect(20, 10, 3, 9); g.fillRect(31, 11, 2.5, 6); }
   g.restore();
   // cranium + long snout
   const sk = g.createLinearGradient(0, -20, 0, 14); sk.addColorStop(0, '#fbf8ef'); sk.addColorStop(1, shade);
@@ -786,7 +808,7 @@ function drawSkull(hx, hy, jaw, bloody) {
   g.fillStyle = gl; blob(6, -5, 8); g.fillStyle = '#fffbe8'; blob(6, -5, 1.4);
   // nasal cavity
   g.fillStyle = '#1a1310'; g.beginPath(); g.ellipse(42, 2, 4, 2.2, 0.3, 0, Math.PI * 2); g.fill();
-  if (bloody) { g.fillStyle = gore().main; g.beginPath(); g.ellipse(36, 10, 12, 4, 0, 0, Math.PI * 2); g.fill(); g.fillRect(30, 10, 3, 10 + Math.sin(S.t * 3) * 3); g.fillRect(40, 10, 2.5, 7); }
+  if (juicy) { g.fillStyle = gore().main; g.beginPath(); g.ellipse(36, 10, 12, 4, 0, 0, Math.PI * 2); g.fill(); g.fillRect(30, 10, 3, 10 + Math.sin(S.t * 3) * 3); g.fillRect(40, 10, 2.5, 7); }
   g.restore();
 }
 // ---------- Gore rendering ----------
@@ -877,4 +899,4 @@ function frame(now) {
 resize();
 requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
-window.__pm = { CONFIG, voice, statsHTML, recordAttempt, get blood() { return bloodOn; }, get state() { return S; }, get mode() { return mode; }, startPlay, tryAnswer: (t) => S && S.phase === 'stuck' && tryAnswer(t) };
+window.__pm = { store, pickLevelNumbers, CONFIG, voice, statsHTML, recordAttempt, get state() { return S; }, get mode() { return mode; }, startPlay, tryAnswer: (t) => S && S.phase === 'stuck' && tryAnswer(t) };

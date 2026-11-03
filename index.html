@@ -55,8 +55,6 @@
     #keypad { width: 230px; grid-template-columns: repeat(3, 1fr); align-content: center; }
     #keypad button[data-k=go] { grid-column: span 3; }
   }
-  #bloodBtn { font: inherit; font-size: 15px; font-weight: 700; border: 2px solid #8a0015; border-radius: 999px; padding: 4px 14px; background: #ffe3e3; color: #8a0015; cursor: pointer; margin-top: 4px; }
-  #bloodBtn.off { border-color: #d99a00; background: #fff3c4; color: #8a5a00; }
   #statsBtn, #statsClose { font: inherit; font-size: 15px; font-weight: 700; border: 2px solid #2a6fb0; border-radius: 999px; padding: 4px 14px; background: #e3f1ff; color: #1d4f80; cursor: pointer; margin: 4px 0 0 6px; }
   #statsClose { font-size: 20px; padding: 8px 28px; margin-top: 10px; }
   #statsOverlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10,20,40,.7); z-index: 6; }
@@ -67,6 +65,8 @@
   .tile b { font-size: 20px; } .tile span { font-size: 13px; font-weight: 700; } .tile small { font-size: 10px; opacity: .75; }
   .tile.none { background: #c9c9c9; color: #666; }
   .tile.never { background: #111; color: #fff; }
+  .tile { position: relative; } .tile .mst { position: absolute; top: 1px; right: 4px; font-style: normal; font-size: 12px; font-weight: 900; color: #0a5a1a; }
+  .mstl { color: #0a5a1a; }
   .tile.hl { outline: 3px solid #1d4f80; outline-offset: 1px; transform: scale(1.04); }
   .statlegend { font-size: 12px; display: flex; gap: 4px; align-items: center; justify-content: center; flex-wrap: wrap; }
   .sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; } .hlsw { outline: 2px solid #1d4f80; background: #fff; }
@@ -134,7 +134,7 @@
           <p>Bigger, oranger goo has more answers: say them <b>all</b>. Too slow and you get stuck… and the skinwalker comes for you!</p>
           <p class="hint">Turn your sound on. Allow the microphone when asked. No mic? Tap ⌨️ and type answers like 8x3.</p>
         </div>
-        <div class="opts"><button id="bloodBtn" type="button">🩸 Blood: ON</button><button id="statsBtn" type="button">📊 My Stats</button></div>
+        <div class="opts"><button id="statsBtn" type="button">📊 My Stats</button></div>
         <button id="ovBtn">Tap to start ▶</button>
       </div>
     </div>

@@ -20,6 +20,7 @@ export class Voice {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.ensure(); });
   }
   _make() {
+    this.uttStart = null;
     if (this.rec) { const o = this.rec; o.onstart = o.onresult = o.onerror = o.onend = o.onaudiostart = o.onsoundstart = o.onspeechstart = null; try { o.abort(); } catch (_) {} }
     const r = (this.rec = new SR());
     this.running = false; this.starting = false;
@@ -34,6 +35,8 @@ export class Voice {
       alive(); this.fails = 0;
       if (this.paused) return; // don't hear our own speechSynthesis
       let interim = '';
+      const now = performance.now();
+      if (this.uttStart == null || now - this.uttStart > 8000) this.uttStart = now; // first words of this utterance (stale ones expire)
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
         const alts = []; for (let j = 0; j < res.length; j++) alts.push(res[j].transcript);
@@ -42,7 +45,9 @@ export class Voice {
       }
       const last = e.results[e.results.length - 1];
       const display = (last && last[0] ? last[0].transcript : interim).trim();
-      this.onText(this.finals.join(' . ') + ' . ' + interim, display);
+      // interim results are matched immediately (no waiting for the final)
+      this.onText(this.finals.join(' . ') + ' . ' + interim, display, { startedAt: this.uttStart, interim: !!interim.trim() });
+      if (!interim.trim()) this.uttStart = null; // utterance finished
     };
     r.onerror = (e) => {
       alive();
@@ -105,5 +110,5 @@ export class Voice {
   /** Temporarily stop listening (e.g. while the game speaks). */
   pause() { if (!this.supported || this.paused) return; this.paused = true; clearTimeout(this.restartTimer); try { this.rec && this.rec.abort(); } catch (_) {} this.onStatus('paused'); }
   resume() { if (!this.supported || !this.paused) return; this.paused = false; this.finals = []; this.lastActivity = performance.now(); if (this.running || this.starting) this.onStatus('listening'); this.ensure(); }
-  mark() { this.finals = []; }
+  mark() { this.finals = []; this.uttStart = null; }
 }

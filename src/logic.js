@@ -131,24 +131,98 @@ export const GOO_TIERS = [
 ];
 export const tierFor = (nPairs) => GOO_TIERS[Math.min(nPairs, 4) - 1];
 
-/** Pool of numbers for a level; ramps from small tables to all products. */
-export function levelPool(level) {
-  const maxF = Math.min(MAX_TABLE, 5 + level * 2); // L1: ≤7, L2: ≤9, L3: ≤11, L4+: ≤12
-  const maxPairs = Math.min(4, level + 1);
-  return allProducts().filter((n) => {
-    const fp = factorPairs(n);
-    return fp.length <= maxPairs && fp.some(([a, b]) => a >= MIN_TABLE && b <= maxF);
-  });
-}
+// ---------- Adaptive number selection ----------
+export const LEARN = {
+  FAST: 2.0,          // seconds: a solve under this counts as "fast"
+  MASTER_STREAK: 3,   // mastered = last 3 attempts all solved fast
+  HIST: 5,            // attempts of history kept per number
+  NEW_PER_LEVEL: 3,   // unseen numbers introduced per level (more only if there aren't enough seen ones)
+  MIN_HARD: 4,        // at least this many "harder" numbers per level, even on level 1
+  MASTER_IV: 2,       // rounds before a mastered number is due again; doubles per fast re-confirm (cap 64)
+  FLOOR: 0.05,        // weight floor (fraction of base) — nothing is ever excluded
+  FAIL_TIME: 10,      // a miss counts like this many seconds in the time average
+};
+/** "Harder" numbers: more than one way to make them, or bigger than 36 (7+ tables). */
+export const isHard = (n) => n > 36 || factorPairs(n).length >= 2;
 
-export function pickLevelNumbers(level, count, rnd = Math.random) {
-  const pool = levelPool(level);
-  const out = [];
-  let last = null;
-  while (out.length < count) {
-    const n = pool[Math.floor(rnd() * pool.length)];
-    if (n === last && pool.length > 1) continue;
-    out.push(n); last = n;
+const blank = () => ({ sum: 0, count: 0, fails: 0, solved: 0, hist: [], streak: 0, last: 0 });
+/** Apply one attempt to a stats entry (mutates + returns it). a = [secs, ok(0/1), round, ts]. */
+export function applyAttempt(e, secs, ok, round = 0, ts = Date.now()) {
+  e = e || blank();
+  if (e.solved == null) e.solved = e.count - (e.fails || 0);
+  e.sum = +((e.sum || 0) + secs).toFixed(2); e.count = (e.count || 0) + 1;
+  if (ok) e.solved++; else e.fails = (e.fails || 0) + 1;
+  const h = (e.hist || []).concat([[+(+secs).toFixed(2), ok ? 1 : 0, round, ts]]).sort((x, y) => x[3] - y[3]);
+  e.hist = h.slice(-LEARN.HIST);
+  e.streak = ok && secs < LEARN.FAST ? (e.streak || 0) + 1 : 0;
+  e.last = Math.max(e.last || 0, round);
+  return e;
+}
+export function isMastered(e) {
+  const h = (e && e.hist) || [];
+  if (h.length < LEARN.MASTER_STREAK) return false;
+  return h.slice(-LEARN.MASTER_STREAK).every(([t, ok]) => ok && t < LEARN.FAST);
+}
+/** Recency-weighted time (EWMA over history; misses count as FAIL_TIME). */
+export function ewmaTime(e) {
+  const h = (e && e.hist) || [];
+  if (!h.length) return e && e.count ? e.sum / e.count : null;
+  let v = null;
+  for (const [t, ok] of h) { const x = ok ? t : Math.max(t, LEARN.FAIL_TIME); v = v == null ? x : 0.5 * v + 0.5 * x; }
+  return v;
+}
+/** Selection weight for a number (always > 0). round = current global round counter. */
+export function numberWeight(n, e, round) {
+  const F = LEARN.FLOOR;
+  if (!e || !e.count) return 1;                      // unseen (introduced via the new-number quota)
+  if (!e.solved) return 8;                           // tried but never solved (black tile): highest
+  if (isMastered(e)) {
+    const iv = Math.min(64, LEARN.MASTER_IV * 2 ** Math.max(0, (e.streak || LEARN.MASTER_STREAK) - LEARN.MASTER_STREAK));
+    const ratio = Math.max(0, round - (e.last || 0)) / iv;
+    return Math.max(F, Math.min(1.5, F + 0.3 * (ratio - 1)));  // floor until due, then grows the longer it's overdue
   }
-  return out;
+  const h = e.hist || [];
+  let w = 0.6 + (ewmaTime(e) || 0) / 1.5;            // slower → higher
+  if (h.length && !h[h.length - 1][1]) w += 2;       // missed last time
+  return Math.max(F, Math.min(8, w));
+}
+function weightedPick(items, wfn, rnd) {
+  const ws = items.map(wfn); const tot = ws.reduce((a, b) => a + b, 0);
+  let r = rnd() * tot;
+  for (let i = 0; i < items.length; i++) { r -= ws[i]; if (r <= 0) return i; }
+  return items.length - 1;
+}
+/**
+ * Pick the numbers for one level.
+ * stats: {n: entry}, round: global round counter, retry: a number missed last try (gets a slot in the second half).
+ */
+export function pickLevelNumbers({ stats = {}, round = 0, count = 10, retry = null, rnd = Math.random } = {}) {
+  const P = allProducts();
+  const w = (n) => numberWeight(n, stats[n], round);
+  const seen = P.filter((n) => stats[n] && stats[n].count && n !== retry);
+  const unseen = P.filter((n) => !(stats[n] && stats[n].count) && n !== retry);
+  const chosen = [];
+  const take = (pool, i) => chosen.push(pool.splice(i, 1)[0]);
+  const slots = count - (retry != null ? 1 : 0);
+  // 1) introduce a few new numbers (more if there aren't enough seen ones yet)
+  let nNew = Math.min(unseen.length, Math.max(LEARN.NEW_PER_LEVEL, slots - seen.length));
+  while (nNew-- > 0 && chosen.length < slots) take(unseen, Math.floor(rnd() * unseen.length));
+  // 2) fill from seen numbers by weight (without replacement)
+  while (chosen.length < slots && seen.length) take(seen, weightedPick(seen, w, rnd));
+  while (chosen.length < slots && unseen.length) take(unseen, Math.floor(rnd() * unseen.length));
+  // 3) guarantee a mix of harder numbers
+  const rest = seen.concat(unseen);
+  let hard = chosen.filter(isHard).length + (retry != null && isHard(retry) ? 1 : 0);
+  while (hard < LEARN.MIN_HARD) {
+    const hp = rest.filter(isHard); if (!hp.length) break;
+    const easy = chosen.map((n, i) => [n, i]).filter(([n]) => !isHard(n));
+    if (!easy.length) break;
+    const [, ei] = easy.reduce((m, x) => (w(x[0]) < w(m[0]) ? x : m)); // swap out the lowest-priority easy one
+    const h = hp[weightedPick(hp, w, rnd)];
+    rest.splice(rest.indexOf(h), 1); rest.push(chosen[ei]); chosen[ei] = h; hard++;
+  }
+  // 4) shuffle; the retry goes somewhere in the second half
+  for (let i = chosen.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [chosen[i], chosen[j]] = [chosen[j], chosen[i]]; }
+  if (retry != null) { const lo = Math.ceil(count / 2); chosen.splice(lo + Math.floor(rnd() * (count - lo)), 0, retry); }
+  return chosen;
 }
