@@ -1,6 +1,7 @@
 import { factorPairs, pairKey, parsePairs, tierFor, pickLevelNumbers, GOO_TIERS, allProducts } from './logic.js';
 import { initAudio, sfx } from './audio.js';
 import { Voice } from './speech.js';
+import { initCloud, cloudRecord, cloudSync, setKey, syncKey } from './cloud.js';
 
 // ---------- Tunables ----------
 export const CONFIG = {
@@ -47,6 +48,7 @@ function recordAttempt(n, secs, solved) {
   e.sum = +(e.sum + secs).toFixed(2); e.count++;
   if (solved) e.solved++; else e.fails = (e.fails || 0) + 1;
   st[n] = e; store.set('stats', st);
+  cloudRecord(n, secs, solved);
 }
 export function statsHTML(highlight = new Set()) {
   const st = store.get('stats', {});
@@ -273,6 +275,21 @@ function renderBlood() { bloodBtn.textContent = bloodOn ? '🩸 Blood: ON' : '�
 bloodBtn.addEventListener('click', (e) => { e.stopPropagation(); bloodOn = !bloodOn; store.set('blood', bloodOn); renderBlood(); });
 renderBlood();
 const statsOv = $('statsOverlay');
+// ---------- Cloud sync indicator ----------
+const cloudEl = $('cloud');
+function onCloud(st, err) {
+  const t = { off: '☁️ not synced – tap to link', syncing: '☁️ syncing…', synced: '☁️ synced', offline: '☁️ offline – saved here' }[st] || st;
+  cloudEl.textContent = t; cloudEl.className = 'cloud ' + st;
+  cloudEl.title = st === 'offline' ? 'Will retry automatically. ' + (err || '') : st === 'off' ? 'Paste your personal Pineapple Math link to sync stats across devices' : 'Stats are saved online';
+  if (st === 'synced' && !statsOv.hidden) $('statsBody').innerHTML = statsHTML();
+}
+cloudEl.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (syncKey()) { cloudSync(); return; }
+  const v = prompt('Paste your personal Pineapple Math link (or sync key) to sync your stats across devices:');
+  if (v && setKey(v)) cloudSync(); else if (v) alert('That link doesn\'t look right.');
+});
+initCloud(onCloud);
 $('statsBtn').addEventListener('click', (e) => { e.stopPropagation(); $('statsBody').innerHTML = statsHTML(); statsOv.hidden = false; });
 $('statsClose').addEventListener('click', (e) => { e.stopPropagation(); statsOv.hidden = true; voice.ensure(); });
 function eaten() {
@@ -340,12 +357,13 @@ function levelComplete() {
   S.bench = bestMap[level]; // HUD "Best" shows the (new) best for the level just finished
   updateHud();
   store.set('bestAvg', bestMap);
-  store.set('lastAvg', +avg.toFixed(2));
+  store.set('lastAvg', +avg.toFixed(2)); store.set('lastAvgT', Date.now());
   totalScore += S.score;
   const doneLevel = level;
   level++;
   store.set('level', level);
   store.set('maxLevel', Math.max(level, store.get('maxLevel', 1)));
+  cloudSync();
   ui.ovTitle.textContent = `Level ${doneLevel} complete! 🍍`;
   ui.ovBody.innerHTML = `Average: <b>${avg.toFixed(1)}s</b> per goo ball` +
     (isBest ? ' — <b>new best!</b>' : ` (best ${prevBest.toFixed(1)}s)`) +
