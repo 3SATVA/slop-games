@@ -20,7 +20,7 @@
   .pill.slow { background: rgba(200,0,0,.7); animation: pulse .6s infinite alternate; }
   @keyframes pulse { to { transform: scale(1.06); } }
   #topright { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; align-items: center; }
-  .mic { font-size: clamp(11px, 2vw, 15px); padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.45); }
+  .mic { font: inherit; color: #fff; border: 0; cursor: pointer; max-width: 46vw; text-align: left; font-size: clamp(11px, 2vw, 15px); padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.45); }
   .mic.on { background: rgba(0,150,60,.8); } .mic.warn { background: rgba(200,120,0,.8); } .mic.off { background: rgba(120,0,0,.7); }
   #kbToggle { pointer-events: auto; border: 0; border-radius: 999px; padding: 4px 10px; font-size: 16px; background: rgba(0,0,0,.45); color: #fff; }
   #kbToggle.active { background: #ffb02e; }
@@ -85,7 +85,7 @@
       <span class="pill">Avg <b id="hAvg">–</b></span>
       <span class="pill">Best <b id="hBest">–</b></span>
     </div>
-    <div id="topright"><span id="mic" class="mic off">🎤 Off</span><button id="kbToggle" title="Keypad">⌨️</button></div>
+    <div id="topright"><button id="mic" class="mic off" type="button" title="Tap to (re)start listening">🎤 Not listening</button><button id="kbToggle" title="Keypad">⌨️</button></div>
     <div id="stuckPanel" hidden>
       <div class="q">Say what makes <span id="stuckNum">24</span></div>
       <div id="slots"></div>

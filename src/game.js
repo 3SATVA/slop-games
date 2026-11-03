@@ -92,13 +92,24 @@ function newLevel() {
 }
 
 // ---------- Input: voice + typing ----------
-function onMicStatus(st) {
-  const m = ui.mic;
+const ERR_TEXT = {
+  'network': 'speech service unreachable', 'audio-capture': 'no microphone found',
+  'not-allowed': 'permission needed', 'service-not-allowed': 'speech service not allowed',
+  'language-not-supported': 'language not supported',
+};
+function onMicStatus(st, err) {
+  const m = ui.mic; const why = err ? (ERR_TEXT[err] || err) : '';
+  m.title = err ? 'Speech error: ' + err : '';
   if (st === 'listening') { m.textContent = '🎤 Listening'; m.className = 'mic on'; }
-  else if (st === 'denied') { m.textContent = '🎤 Mic blocked – use keypad'; m.className = 'mic off'; showKeypad(true); }
-  else if (st.startsWith('error')) { m.textContent = '🎤 ' + st.slice(6) + ' (retrying)'; m.className = 'mic warn'; }
-  else { m.textContent = '🎤 Off'; m.className = 'mic off'; }
+  else if (st === 'blocked') { m.textContent = '🎤 Mic blocked – allow it in the address bar, then tap here'; m.className = 'mic off'; showKeypad(true); }
+  else if (st === 'needs-tap') { m.textContent = `🎤 Not listening (${why}) – tap to turn on`; m.className = 'mic off'; }
+  else if (st === 'unsupported') { m.textContent = '🎤 No speech support in this browser – use Chrome or Safari, or the keypad'; m.className = 'mic off'; showKeypad(true); }
+  else if (st === 'error') { m.textContent = `🎤 ${why} – retrying… (tap to retry now)`; m.className = 'mic warn'; }
+  else { m.textContent = '🎤 Not listening – tap to turn on'; m.className = 'mic off'; }
 }
+ui.mic.addEventListener('click', (e) => { e.stopPropagation(); initAudio(); voice.restart(); });
+// any tap/click is a user gesture: use it to revive the recogniser if it's down (Safari needs gestures)
+window.addEventListener('pointerdown', () => { if (voice.wanted && !voice.running && !voice.starting) { voice.needsTap ? voice.restart() : voice.ensure(); } }, true);
 function onHeard(fullText, display) {
   ui.transcript.textContent = display ? `“${display}”` : '';
   if (S && S.phase === 'stuck') tryAnswer(fullText);
@@ -138,14 +149,15 @@ ui.typed.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.prevent
 window.addEventListener('keydown', (e) => {
   if (document.activeElement === ui.typed) return;
   if (/^[0-9xX*]$/.test(e.key)) { showKeypad(true); ui.typed.focus(); }
-  if (e.key === 'Enter' && mode !== 'play') ui.ovBtn.click();
+  if (e.key === 'Enter' && mode !== 'play' && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) ui.ovBtn.click();
 });
 
 // ---------- Game flow ----------
 function startPlay() {
   initAudio();
-  if (!voice.supported) { onMicStatus('denied'); ui.mic.textContent = '🎤 No speech support – use keypad'; }
-  else voice.start();
+  if (!voice.supported) onMicStatus('unsupported');
+  else if (!voice.wanted || voice.needsTap || voice.blocked) voice.start();
+  else voice.ensure();
   newLevel();
   mode = 'play';
   ui.overlay.hidden = true;
@@ -156,6 +168,7 @@ function grab(b) {
   S.phase = 'stuck'; S.cur = b; S.found = new Set(); S.stuckT = 0; S.anchor = b.x; S.lastTick = 0;
   S.limit = CONFIG.STUCK_SECONDS + CONFIG.EXTRA_SECONDS_PER_PAIR * (b.pairs.length - 1);
   voice.mark();
+  voice.ensure();
   ui.transcript.textContent = '';
   sfx.squish();
   ui.stuckNum.textContent = b.n;
@@ -211,7 +224,7 @@ bloodBtn.addEventListener('click', (e) => { e.stopPropagation(); bloodOn = !bloo
 renderBlood();
 const statsOv = $('statsOverlay');
 $('statsBtn').addEventListener('click', (e) => { e.stopPropagation(); $('statsBody').innerHTML = statsHTML(); statsOv.hidden = false; });
-$('statsClose').addEventListener('click', (e) => { e.stopPropagation(); statsOv.hidden = true; });
+$('statsClose').addEventListener('click', (e) => { e.stopPropagation(); statsOv.hidden = true; voice.ensure(); });
 function eaten() {
   S.phase = 'eaten'; S.phaseT = 0; S.bitesDone = 0; S.torn = false; S.eatX = S.px;
   sfx.growl(); S.shake = 0.3; ui.stuck.hidden = true;
@@ -272,6 +285,8 @@ function levelComplete() {
   const prevBest = bestMap[level];
   const isBest = prevBest == null || avg < prevBest;
   if (isBest) bestMap[level] = +avg.toFixed(2);
+  S.bench = bestMap[level]; // HUD "Best" shows the (new) best for the level just finished
+  updateHud();
   store.set('bestAvg', bestMap);
   store.set('lastAvg', +avg.toFixed(2));
   totalScore += S.score;
@@ -787,4 +802,4 @@ function frame(now) {
 resize();
 requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
-window.__pm = { CONFIG, statsHTML, recordAttempt, get blood() { return bloodOn; }, get state() { return S; }, get mode() { return mode; }, startPlay, tryAnswer: (t) => S && S.phase === 'stuck' && tryAnswer(t) };
+window.__pm = { CONFIG, voice, statsHTML, recordAttempt, get blood() { return bloodOn; }, get state() { return S; }, get mode() { return mode; }, startPlay, tryAnswer: (t) => S && S.phase === 'stuck' && tryAnswer(t) };
