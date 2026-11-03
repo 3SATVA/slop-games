@@ -23,6 +23,7 @@ const canvas = $('game'), g = canvas.getContext('2d');
 const ui = {
   level: $('hLevel'), balls: $('hBalls'), score: $('hScore'), avg: $('hAvg'), best: $('hBest'),
   mic: $('mic'), transcript: $('transcript'), stuck: $('stuckPanel'), stuckNum: $('stuckNum'),
+  ansCard: $('answerCard'), ansBody: $('answerBody'), ansBar: $('answerBar'), ansBtn: $('gotIt'),
   slots: $('slots'), timer: $('timerFill'), overlay: $('overlay'), ovTitle: $('ovTitle'), ovBody: $('ovBody'),
   ovBtn: $('ovBtn'), keypad: $('keypad'), typed: $('typed'), kbToggle: $('kbToggle'), legend: $('legend'),
   hint: $('hint'),
@@ -41,8 +42,10 @@ function benchmarkFor(level) {
 // ---------- Per-number stats (all attempts ever) ----------
 function recordAttempt(n, secs, solved) {
   const st = store.get('stats', {});
-  const e = st[n] || { sum: 0, count: 0, fails: 0 };
-  e.sum = +(e.sum + secs).toFixed(2); e.count++; if (!solved) e.fails++;
+  const e = st[n] || { sum: 0, count: 0, fails: 0, solved: 0 };
+  if (e.solved == null) e.solved = e.count - (e.fails || 0);
+  e.sum = +(e.sum + secs).toFixed(2); e.count++;
+  if (solved) e.solved++; else e.fails = (e.fails || 0) + 1;
   st[n] = e; store.set('stats', st);
 }
 export function statsHTML(highlight = new Set()) {
@@ -56,13 +59,15 @@ export function statsHTML(highlight = new Set()) {
     const hl = highlight.has(n) ? ' hl' : '';
     if (!e || !e.count) return `<div class="tile none${hl}"><b>${n}</b><span>—</span></div>`;
     const a = e.sum / e.count;
+    const solvedN = e.solved ?? (e.count - (e.fails || 0));
+    if (solvedN <= 0) return `<div class="tile never${hl}" title="${e.count} tries, never solved yet"><b>${n}</b><span>✗ ${a.toFixed(1)}s</span><small>${e.count} ${e.count === 1 ? 'try' : 'tries'}</small></div>`;
     return `<div class="tile${hl}" style="background:${color(a)}" title="${e.count} tries, ${e.fails} stuck"><b>${n}</b><span>${a.toFixed(1)}s</span><small>${e.count} ${e.count === 1 ? 'try' : 'tries'}</small></div>`;
   }).join('');
   const slow = P.filter((n) => st[n] && st[n].count).sort((a, b) => st[b].sum / st[b].count - st[a].sum / st[a].count).slice(0, 5);
   const practice = slow.length
     ? `<div class="practice"><b>Practice these:</b> ${slow.map((n) => `<span>${n} = ${factorPairs(n).map(([a, b]) => `${b}×${a}`).join(', ')} <i>(${(st[n].sum / st[n].count).toFixed(1)}s)</i></span>`).join('')}</div>`
     : '<div class="practice">Play a level to see your stats!</div>';
-  return `<div class="statsgrid">${tiles}</div><div class="statlegend"><span class="sw" style="background:hsl(120,78%,48%)"></span>fast <span class="sw" style="background:hsl(60,78%,54%)"></span> <span class="sw" style="background:hsl(0,78%,48%)"></span>slow <span class="sw" style="background:#bbb"></span>not tried yet${highlight.size ? ' <span class="sw hlsw"></span>this level' : ''}</div>${practice}`;
+  return `<div class="statsgrid">${tiles}</div><div class="statlegend"><span class="sw" style="background:hsl(120,78%,48%)"></span>fast <span class="sw" style="background:hsl(60,78%,54%)"></span> <span class="sw" style="background:hsl(0,78%,48%)"></span>slow <span class="sw" style="background:#bbb"></span>not tried yet <span class="sw" style="background:#111"></span>never solved yet${highlight.size ? ' <span class="sw hlsw"></span>this level' : ''}</div>${practice}`;
 }
 
 // ---------- State ----------
@@ -104,6 +109,7 @@ function onMicStatus(st, err) {
   else if (st === 'blocked') { m.textContent = '🎤 Mic blocked – allow it in the address bar, then tap here'; m.className = 'mic off'; showKeypad(true); }
   else if (st === 'needs-tap') { m.textContent = `🎤 Not listening (${why}) – tap to turn on`; m.className = 'mic off'; }
   else if (st === 'unsupported') { m.textContent = '🎤 No speech support in this browser – use Chrome or Safari, or the keypad'; m.className = 'mic off'; showKeypad(true); }
+  else if (st === 'paused') { m.textContent = '🔊 Reading the answer…'; m.className = 'mic warn'; }
   else if (st === 'error') { m.textContent = `🎤 ${why} – retrying… (tap to retry now)`; m.className = 'mic warn'; }
   else { m.textContent = '🎤 Not listening – tap to turn on'; m.className = 'mic off'; }
 }
@@ -149,12 +155,16 @@ ui.typed.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.prevent
 window.addEventListener('keydown', (e) => {
   if (document.activeElement === ui.typed) return;
   if (/^[0-9xX*]$/.test(e.key)) { showKeypad(true); ui.typed.focus(); }
+  if ((e.key === 'Enter' || e.key === ' ') && S && S.answerUp) { e.preventDefault(); answerDone(); return; }
   if (e.key === 'Enter' && mode !== 'play' && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) ui.ovBtn.click();
 });
 
 // ---------- Game flow ----------
 function startPlay() {
   initAudio();
+  try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (_) {}
+  clearTimeout(speakSafety); voice.resume();
+  ui.ansCard.hidden = true;
   if (!voice.supported) onMicStatus('unsupported');
   else if (!voice.wanted || voice.needsTap || voice.blocked) voice.start();
   else voice.ensure();
@@ -163,6 +173,7 @@ function startPlay() {
   ui.overlay.hidden = true;
 }
 ui.ovBtn.addEventListener('click', (e) => { e.stopPropagation(); startPlay(); });
+ui.ansCard.addEventListener('click', (e) => { e.stopPropagation(); answerDone(); });
 
 function grab(b) {
   S.phase = 'stuck'; S.cur = b; S.found = new Set(); S.stuckT = 0; S.anchor = b.x; S.lastTick = 0;
@@ -205,6 +216,45 @@ function release() {
   floater(`+${pts}`, '#ffe14d');
   updateHud();
 }
+// ---------- Show the real answer when stuck ----------
+const SAY = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+function sortedPairs(b) { return b.pairs.map(([a, c]) => [Math.min(a, c), Math.max(a, c)]).sort((x, y) => x[0] - y[0]); }
+function answerHTML(b, found, cls = '') {
+  const chips = sortedPairs(b).map(([a, c]) => {
+    const got = found && found.has(pairKey(a, c));
+    return `<span class="pair ${got ? 'got' : 'miss'}">${c} × ${a}${got ? ' <i>✓</i>' : ''}</span>`;
+  }).join('<span class="dot">·</span>');
+  return `<div class="answer ${cls}"><span class="ansn">${b.n}</span><span class="eq">=</span>${chips}</div>`;
+}
+let answerTimer = null, speakSafety = null;
+function speakAnswer(b) {
+  const ss = window.speechSynthesis; if (!ss || !window.SpeechSynthesisUtterance) return;
+  const text = `${b.n} is ` + sortedPairs(b).map(([a, c]) => `${SAY[c]} times ${SAY[a]}`).join(', ');
+  try {
+    ss.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.9; u.lang = 'en-US';
+    const done = () => { clearTimeout(speakSafety); setTimeout(() => voice.resume(), 350); }; // small gap: avoid hearing the tail
+    u.onend = done; u.onerror = done;
+    voice.pause();
+    clearTimeout(speakSafety); speakSafety = setTimeout(done, 9000); // some browsers never fire onend
+    ss.speak(u);
+  } catch (_) { voice.resume(); }
+}
+function showAnswerCard(b, found) {
+  ui.ansBody.innerHTML = answerHTML(b, found);
+  ui.ansCard.hidden = false;
+  S.answerUp = true; S.answerT = 0;
+  ui.ansBar.style.width = '100%';
+  speakAnswer(b);
+}
+function answerDone() {
+  if (!S || !S.answerUp || S.answerT < 1.2) return; // avoid instant accidental skip
+  S.answerUp = false; ui.ansCard.hidden = true;
+  fail('Stuck in the goo! 🫠', `Time ran out on <b>${S.cur.n}</b>. Here's the answer to learn:` + answerHTML(S.cur, S.found, 'small'));
+}
+const ANSWER_SECONDS = 6;
+
 function trapped() {
   S.phase = 'trapped'; S.phaseT = 0; S.trapFrom = S.px;
   recordAttempt(S.cur.n, S.limit, false);
@@ -226,6 +276,8 @@ const statsOv = $('statsOverlay');
 $('statsBtn').addEventListener('click', (e) => { e.stopPropagation(); $('statsBody').innerHTML = statsHTML(); statsOv.hidden = false; });
 $('statsClose').addEventListener('click', (e) => { e.stopPropagation(); statsOv.hidden = true; voice.ensure(); });
 function eaten() {
+  S.eatenOn = S.phase === 'stuck' && S.cur ? { b: S.cur, found: new Set(S.found) } : null;
+  if (S.eatenOn) recordAttempt(S.cur.n, S.stuckT, false); // eaten while stuck = failed try
   S.phase = 'eaten'; S.phaseT = 0; S.bitesDone = 0; S.torn = false; S.eatX = S.px;
   sfx.growl(); S.shake = 0.3; ui.stuck.hidden = true;
 }
@@ -337,7 +389,12 @@ function update(dt) {
     S.phaseT += dt;
     const k = Math.min(1, S.phaseT / 0.25);
     S.px = S.trapFrom + (S.anchor - S.trapFrom) * (1 - Math.pow(1 - k, 3));
-    if (S.phaseT > 1.6) fail('Stuck in the goo! 🫠', `Time ran out on <b>${S.cur.n}</b>.<br>Answer: ${S.cur.pairs.map(([a, b]) => `${b} × ${a}`).join(', ')}`);
+    if (S.phaseT > 0.7 && !S.answerUp && !S.answerShown) { S.answerShown = true; showAnswerCard(S.cur, S.found); }
+    if (S.answerUp) {
+      S.answerT += dt;
+      ui.ansBar.style.width = Math.max(0, 100 * (1 - S.answerT / ANSWER_SECONDS)) + '%';
+      if (S.answerT >= ANSWER_SECONDS) answerDone();
+    }
   } else if (S.phase === 'eaten') {
     S.phaseT += dt;
     while (S.bitesDone < BITES.length && S.phaseT >= BITES[S.bitesDone]) {
@@ -349,7 +406,12 @@ function update(dt) {
       for (let k = 0; k < 6; k++) addDecal(PX() + (Math.random() - 0.3) * 140, 6 + Math.random() * 16);
     }
     if (S.torn && Math.random() < dt * 25) spray(PX() + 10, GROUND - 40, 3, 0.45); // dripping from the jaws
-    if (S.phaseT > 3.1) fail('The skinwalker got you! 😱', `You were slower than your best average (${S.bench.toFixed(1)}s).<br>Be quick and it stays away!`);
+    if (S.phaseT > 3.1) {
+      const eo = S.eatenOn;
+      fail('The skinwalker got you! 😱', `You were slower than your best average (${S.bench.toFixed(1)}s). Be quick and it stays away!` +
+        (eo ? `<br>You were stuck on <b>${eo.b.n}</b>. Here's the answer to learn:` + answerHTML(eo.b, eo.found, 'small') : ''));
+      if (eo) speakAnswer(eo.b);
+    }
   }
 
   // Monster pacing vs. benchmark

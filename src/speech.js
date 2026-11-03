@@ -10,7 +10,7 @@ export class Voice {
     this.supported = !!SR;
     this.onText = onText; this.onStatus = onStatus;
     this.wanted = false; this.running = false; this.starting = false;
-    this.needsTap = false; this.blocked = false;
+    this.needsTap = false; this.blocked = false; this.paused = false;
     this.finals = [];
     this.lastActivity = 0; this.lastStartAt = 0; this.fails = 0; this.lastError = '';
     this.restartTimer = null;
@@ -32,6 +32,7 @@ export class Voice {
     };
     r.onresult = (e) => {
       alive(); this.fails = 0;
+      if (this.paused) return; // don't hear our own speechSynthesis
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
@@ -57,7 +58,8 @@ export class Voice {
     };
     r.onend = () => {
       alive(); this.running = false; this.starting = false;
-      if (this.wanted && !this.blocked && !this.needsTap) this._scheduleRestart();
+      if (this.wanted && !this.blocked && !this.needsTap && !this.paused) this._scheduleRestart();
+      else if (this.paused) this.onStatus('paused');
       else if (!this.blocked && !this.needsTap) this.onStatus('off');
     };
   }
@@ -71,7 +73,7 @@ export class Voice {
     this.restartTimer = setTimeout(() => this._start(), delay);
   }
   _start() {
-    if (!this.rec || this.running || this.starting || !this.wanted) return;
+    if (!this.rec || this.running || this.starting || !this.wanted || this.paused) return;
     this.starting = true; this.lastStartAt = performance.now(); this.lastActivity = this.lastStartAt;
     try { this.rec.start(); }
     catch (err) {
@@ -81,7 +83,7 @@ export class Voice {
     }
   }
   _watchdog() {
-    if (!this.wanted || this.blocked || this.needsTap || document.hidden) return;
+    if (!this.wanted || this.blocked || this.needsTap || this.paused || document.hidden) return;
     const now = performance.now();
     if (this.starting && now - this.lastStartAt > 4000) { this._make(); this._start(); return; } // start() never fired onstart
     if (!this.running && !this.starting && now - this.lastActivity > 3000) { this._start(); return; }
@@ -95,10 +97,13 @@ export class Voice {
   /** Hard restart from a user gesture (mic button): fresh recogniser, start synchronously. */
   restart() {
     if (!this.supported) return false;
-    this.wanted = true; this.blocked = false; this.needsTap = false; this.fails = 0;
+    this.paused = false; this.wanted = true; this.blocked = false; this.needsTap = false; this.fails = 0;
     clearTimeout(this.restartTimer);
     this._make(); this._start(); return true;
   }
   stop() { this.wanted = false; clearTimeout(this.restartTimer); try { this.rec && this.rec.stop(); } catch (_) {} }
+  /** Temporarily stop listening (e.g. while the game speaks). */
+  pause() { if (!this.supported || this.paused) return; this.paused = true; clearTimeout(this.restartTimer); try { this.rec && this.rec.abort(); } catch (_) {} this.onStatus('paused'); }
+  resume() { if (!this.supported || !this.paused) return; this.paused = false; this.finals = []; this.lastActivity = performance.now(); if (this.running || this.starting) this.onStatus('listening'); this.ensure(); }
   mark() { this.finals = []; }
 }
