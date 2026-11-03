@@ -1,7 +1,7 @@
 import { factorPairs, pairKey, parsePairs, tierFor, pickLevelNumbers, GOO_TIERS, allProducts } from './logic.js';
 import { initAudio, sfx } from './audio.js';
 import { Voice } from './speech.js';
-import { initCloud, cloudRecord, cloudSync, setKey, syncKey } from './cloud.js';
+import { initCloud, cloudRecord, cloudSync } from './cloud.js';
 
 // ---------- Tunables ----------
 export const CONFIG = {
@@ -278,17 +278,12 @@ const statsOv = $('statsOverlay');
 // ---------- Cloud sync indicator ----------
 const cloudEl = $('cloud');
 function onCloud(st, err) {
-  const t = { off: '☁️ not synced – tap to link', syncing: '☁️ syncing…', synced: '☁️ synced', offline: '☁️ offline – saved here' }[st] || st;
+  const t = { syncing: '☁️ syncing…', synced: '☁️ synced', offline: '☁️ offline – saved here' }[st] || st;
   cloudEl.textContent = t; cloudEl.className = 'cloud ' + st;
-  cloudEl.title = st === 'offline' ? 'Will retry automatically. ' + (err || '') : st === 'off' ? 'Paste your personal Pineapple Math link to sync stats across devices' : 'Stats are saved online';
+  cloudEl.title = st === 'offline' ? 'Will retry automatically. ' + (err || '') : 'Stats are saved online';
   if (st === 'synced' && !statsOv.hidden) $('statsBody').innerHTML = statsHTML();
 }
-cloudEl.addEventListener('click', (e) => {
-  e.stopPropagation();
-  if (syncKey()) { cloudSync(); return; }
-  const v = prompt('Paste your personal Pineapple Math link (or sync key) to sync your stats across devices:');
-  if (v && setKey(v)) cloudSync(); else if (v) alert('That link doesn\'t look right.');
-});
+cloudEl.addEventListener('click', (e) => { e.stopPropagation(); cloudSync(); });
 initCloud(onCloud);
 $('statsBtn').addEventListener('click', (e) => { e.stopPropagation(); $('statsBody').innerHTML = statsHTML(); statsOv.hidden = false; });
 $('statsClose').addEventListener('click', (e) => { e.stopPropagation(); statsOv.hidden = true; voice.ensure(); });
