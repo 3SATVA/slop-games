@@ -18,7 +18,7 @@ import { ABILITY, GACHA, HORSE, MAX_SLOTS, SLOT_PRICES } from './config'
 import type { Race } from './race'
 
 /** Bump this whenever you append steps for a new feature. */
-export const TUTORIAL_VERSION = 10
+export const TUTORIAL_VERSION = 11
 export const TUTORIAL_KEY = 'derby.tutorial'
 
 export interface TutCtx {
@@ -175,7 +175,7 @@ export const STEPS: TutStep[] = [
   },
   {
     id: 'papaya', since: 2, where: 'any', title: 'New: Papaya-Bomb 🥭',
-    text: (c) => `<b>Papaya-Bomb</b>: use it, then ${c.mobile ? 'tap' : 'click'} on the track to throw. It flies for ${ABILITY.papayaFlight}s and blows up every horse in a big circle. Press the button again to cancel.`,
+    text: (c) => `<b>Papaya-Bomb</b>: use it, then ${c.mobile ? 'tap' : 'click'} on the track to throw. It flies for ${ABILITY.papayaFlight}s and blows up every horse in a big circle, then splats into ${ABILITY.papayaChunks} smaller chunks that pop around it. Press the button again to cancel.`,
     next: 'Next',
   },
   {
@@ -281,6 +281,8 @@ export const NEWS: NewsItem[] = [
   { id: 'hack-arrow', since: 9, icon: '💜', title: 'Hacking: a purple steering arrow', text: 'While you hack a horse, it now gets a purple copy of your own steering arrow: same shape, same pull-to-go-faster. On phones, drag on the right half of the screen to drive the hacked horse (the left half still drives you). On a keyboard, the arrow keys move it. The old pink pad and pink arrow are gone.' },
   // v10 tutorial (rival ability odds)
   { id: 'rival-odds', since: 10, icon: '🎲', title: 'Rival odds + a golden SSR pull', text: `Rival horses now get their ability exactly like a Magic Shop roll: <b>C</b> ${GACHA.rates.C}%, <b>R</b> ${GACHA.rates.R}%, <b>SR</b> ${GACHA.rates.SR}%, <b>SSR</b> ${GACHA.rates.SSR}%. SSRs like Meteor Storm or the Hacking Interface are rare now, and common ones like the Banana Peel show up far more. And pulling an SSR in the Magic Shop now explodes in <b>gold</b> instead of purple.` },
+  // v11 tutorial (papaya cluster splat)
+  { id: 'papaya-splat', since: 11, icon: '🥭', title: 'Papaya-Bomb splats into chunks', text: `When the Papaya-Bomb lands it still blows up every horse in the big circle (${ABILITY.papayaStunSeconds}s stun), and now it also splats into <b>${ABILITY.papayaChunks} smaller papaya chunks</b> that fly out and pop. A chunk stuns a rival it lands on for ${ABILITY.papayaChunkStunSeconds}s. Chunks never hit the thrower or a horse that is already blown up, and the Electric Vest still zaps the thrower back. Rivals with a Papaya-Bomb splat too.` },
 ]
 
 /** News for a player who last saw version `seen` (nothing for brand-new players). */

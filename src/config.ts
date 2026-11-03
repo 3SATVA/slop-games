@@ -239,6 +239,14 @@ export const ABILITY = {
   papayaRange: 950,
   papayaFlySeconds: 0.55,
   papayaStunSeconds: 2.3, // v13: was 1.8
+  /** v16 cluster splat: on landing the papaya bursts into papayaChunks smaller chunks that arc out
+   *  papayaChunkDist px (random, spread all around) in papayaChunkFlight s and each pop in a small blast. */
+  papayaChunks: 5,
+  papayaChunkDist: [110, 240] as [number, number],
+  papayaChunkFlight: [0.3, 0.5] as [number, number],
+  papayaChunkRadius: 80,
+  papayaChunkFlySeconds: 0.3,
+  papayaChunkStunSeconds: 0.7,
   /** Seconds between uses, per ability (player and bots alike). Stronger = longer. */
   cooldown: { banana: 8, ball: 10, fireball: 12, grapple: 12, roomba: 16, emp: 14, hay: 16, papaya: 16, rocket: 23, nade: 15, meteor: 24, venom: 16, hack: 24, vest: 0 } as Record<'grapple' | 'ball' | 'roomba' | 'banana' | 'fireball' | 'emp' | 'hay' | 'papaya' | 'rocket' | 'nade' | 'meteor' | 'venom' | 'hack' | 'vest', number>,
   /** Bots: first use at a random moment this many seconds after GO; then whenever it's ready. */

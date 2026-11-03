@@ -463,6 +463,10 @@ window.__horse = {
     toScreen: (x: number, y: number) => renderer.toScreen(x, y),
     /** Is the straight line between two horses on the track (hook line of sight)? */
     lineOnTrack: (a: number, b: number) => !!race && race.abilities.lineOnTrack(race.horses[a], race.horses[b]),
+    /** Lateral offset of world point (x, y) from the track centre line and the track half width. */
+    latAt: (x: number, y: number) => { if (!race) return null; const l = locate(race.track, { x, y }); return { lat: l.lat, half: race.track.halfWidth } },
+    /** Papaya cluster chunks in flight / popped (tests). */
+    papayaChunks: () => (race ? race.abilities.items.filter((it) => it.kind === 'papchunk').map((it) => it.kind === 'papchunk' ? { owner: it.owner, from: it.from, to: it.to, t: it.t, flight: it.flight, done: it.done, hits: it.hits, r: it.r } : null) : []),
     /** Bot `id`: is there a papaya target? */
     papayaTarget: (id: number) => (race ? race.abilities.papayaTarget(race.horses[id]) : null),
     /** Bot `id`: where would it throw an Electricity-nade (null = no target)? */

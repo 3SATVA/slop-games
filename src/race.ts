@@ -367,6 +367,15 @@ export class Race {
           break
         }
         const k = near(e.x, e.y)
+        if (e.chunk) {
+          // Papaya cluster chunk: a small orange pop with seeds and pulp (no big shake).
+          this.fx.papayaPop(e.x, e.y)
+          this.fx.addShake(7 * k)
+          this.fx.flash = Math.max(this.fx.flash, 0.12 * k)
+          this.audio.explosion(k * 0.45)
+          break
+        }
+        if (e.big) this.fx.papayaSplat(e.x, e.y)
         const m = e.big ? 1.6 : e.mini ? 0.5 : 1
         this.fx.explode(e.x, e.y, m)
         this.fx.addShake(26 * k * m)

@@ -37,6 +37,38 @@ export class Effects {
     if (this.decals.length > 30) this.decals.shift()
   }
 
+  /** Papaya chunk pop: a small fiery orange puff, black seeds, orange/green pulp and a quick ring. */
+  papayaPop(x: number, y: number) {
+    const fire = ['#fff6c2', '#ffd27a', '#ff9a2e', '#ff6a1f']
+    for (let i = 0; i < 16; i++) {
+      const a = rand(0, Math.PI * 2), sp = rand(60, 260)
+      this.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.2, 0.5), max: 0.5, size: rand(3, 8), color: fire[(Math.random() * fire.length) | 0], kind: 'spark' })
+    }
+    this.papayaBits(x, y, 10, 8, 200)
+    for (let i = 0; i < 4; i++) {
+      const a = rand(0, Math.PI * 2), sp = rand(10, 50)
+      this.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.5, 0.9), max: 0.9, size: rand(8, 14), color: 'rgba(120,70,30,', kind: 'smoke' })
+    }
+    this.rings.push({ x, y, r: 6, life: 0.3 })
+    this.decals.push({ x, y, r: rand(14, 20), age: 0 })
+    if (this.decals.length > 30) this.decals.shift()
+  }
+
+  /** The big papaya landing: extra seeds and pulp on top of the normal big explosion. */
+  papayaSplat(x: number, y: number) { this.papayaBits(x, y, 22, 14, 380) }
+
+  private papayaBits(x: number, y: number, seeds: number, pulp: number, speed: number) {
+    for (let i = 0; i < seeds; i++) {
+      const a = rand(0, Math.PI * 2), sp = rand(60, speed)
+      this.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.4, 0.8), max: 0.8, size: rand(2.5, 4), color: '#1c1410', kind: 'debris' })
+    }
+    const pulpC = ['#ff9a2e', '#ffb54d', '#f07a22', '#7fb03a', '#5f8f2a']
+    for (let i = 0; i < pulp; i++) {
+      const a = rand(0, Math.PI * 2), sp = rand(50, speed * 0.8)
+      this.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.35, 0.7), max: 0.7, size: rand(4, 7), color: pulpC[(Math.random() * pulpC.length) | 0], kind: 'debris' })
+    }
+  }
+
   /** Meteor impact: a small fiery splash, rock chips and a scorch mark (lighter than a horse explosion). */
   meteorImpact(x: number, y: number) {
     const fire = ['#fff6c2', '#ffd23f', '#ff9a1f', '#ff5a1f', '#b0413e']

@@ -10,6 +10,11 @@ export function drawItems(ctx: CanvasRenderingContext2D, items: Item[], horses: 
       else if (!it.done) drawPapaya(ctx, it.pos.x, it.pos.y, it.z, it.t)
       continue
     }
+    if (it.kind === 'papchunk') {
+      if (ground) { if (!it.done) drawChunkTarget(ctx, it.to.x, it.to.y, it.r, it.t / it.flight, time) }
+      else if (!it.done) drawPapayaChunk(ctx, it.pos.x, it.pos.y, it.z, it.t * it.spin, it.tint)
+      continue
+    }
     if (it.kind === 'nade') {
       if (ground) { if (!it.done) drawNadeTarget(ctx, it.to.x, it.to.y, it.r, it.t, time) }
       else if (!it.done) drawNade(ctx, it.pos.x, it.pos.y, it.z, it.t)
@@ -216,6 +221,38 @@ export function drawPapaya(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.beginPath(); ctx.moveTo(19, 0); ctx.quadraticCurveTo(26, -6, 28, -12); ctx.stroke()
   ctx.fillStyle = Math.floor(t * 20) % 2 ? '#fff36b' : '#ff5a1f'
   ctx.beginPath(); ctx.arc(28, -13, 4, 0, Math.PI * 2); ctx.fill()
+  ctx.restore()
+}
+
+/** A papaya chunk in the air: an orange wedge of fruit with green skin and black seeds, spinning. */
+export function drawPapayaChunk(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, rot: number, tint: number) {
+  ctx.save()
+  ctx.fillStyle = `rgba(0,0,0,${0.28 - z / 400})`
+  ctx.beginPath(); ctx.ellipse(x + 2, y + 3, 9, 5, 0, 0, Math.PI * 2); ctx.fill()
+  ctx.translate(x, y - z * 0.7)
+  ctx.rotate(rot)
+  const s = 1.35 * (1 + z / 160)
+  ctx.scale(s, s)
+  // Skin (green arc) then flesh (orange wedge).
+  ctx.fillStyle = tint > 0.5 ? '#5f8f2a' : '#7fa83a'; ctx.strokeStyle = '#3d5a18'; ctx.lineWidth = 1.5
+  ctx.beginPath(); ctx.arc(0, 0, 12, -0.15, Math.PI + 0.15); ctx.closePath(); ctx.fill(); ctx.stroke()
+  const g = ctx.createLinearGradient(0, 0, 0, 10)
+  g.addColorStop(0, '#ffd27a'); g.addColorStop(1, tint > 0.5 ? '#ff8a1f' : '#ff9a2e')
+  ctx.fillStyle = g
+  ctx.beginPath(); ctx.arc(0, 0, 9.5, 0, Math.PI); ctx.closePath(); ctx.fill()
+  ctx.fillStyle = '#1c1410'
+  for (const [sx, sy] of [[-4, 2.5], [0, 3.5], [4, 2.5], [-2, 5.5], [2.5, 6]]) { ctx.beginPath(); ctx.ellipse(sx, sy, 1.5, 1.1, 0, 0, Math.PI * 2); ctx.fill() }
+  ctx.restore()
+}
+
+/** Where a papaya chunk will pop: a small dashed orange ring that tightens as it comes down. */
+export function drawChunkTarget(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f: number, time: number) {
+  f = Math.max(0, Math.min(1, f))
+  ctx.save()
+  ctx.fillStyle = `rgba(255,140,40,${0.08 + 0.16 * f})`
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
+  ctx.strokeStyle = `rgba(255,190,90,${0.5 + 0.4 * f})`; ctx.lineWidth = 2.5; ctx.setLineDash([8, 7]); ctx.lineDashOffset = -time * 50
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke()
   ctx.restore()
 }
 

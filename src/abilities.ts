@@ -23,7 +23,7 @@ export const ABILITIES: AbilityDef[] = [
   { id: 'venom', name: 'Venom Bomb', icon: '🧪', rarity: 'SR', desc: `Tap the track to throw it. It splashes a venom pool as wide as the track for ${ABILITY.venomSeconds}s. Horses in it are slowed to ${Math.round(ABILITY.venomSlowMul * 100)}% and wobble a little, like a much weaker banana peel. You're immune.` },
   { id: 'grapple', name: 'Grappling Hook', icon: '🪝', rarity: 'SSR', desc: `Hooks up to ${ABILITY.grappleMaxTargets} of the nearest rivals in range at once and reels them in. Each one that reaches you gets a mini explosion: a short stun and no catch-up boost.` },
   { id: 'hack', name: 'Hacking Interface', icon: '💻', rarity: 'SSR', desc: `Hacks the nearest rival: for ${ABILITY.hackSeconds}s you get a purple copy of your steering arrow to drive it (arrow keys, or drag on the right half on phone). Then it explodes, with no catch-up boost.` },
-  { id: 'papaya', name: 'Papaya-Bomb', icon: '🥭', rarity: 'SSR', desc: `Tap the track to throw it. It lands ${ABILITY.papayaFlight}s later and explodes in a big radius: rivals there are stunned ${ABILITY.papayaStunSeconds}s with no catch-up boost.` },
+  { id: 'papaya', name: 'Papaya-Bomb', icon: '🥭', rarity: 'SSR', desc: `Tap the track to throw it. It lands ${ABILITY.papayaFlight}s later and explodes in a big radius: rivals there are stunned ${ABILITY.papayaStunSeconds}s with no catch-up boost. Then it splats into ${ABILITY.papayaChunks} papaya chunks that fly out and pop: each chunk stuns a rival it lands on for ${ABILITY.papayaChunkStunSeconds}s.` },
   { id: 'meteor', name: 'Meteor Storm', icon: '☄️', rarity: 'SSR', desc: `Summons ${ABILITY.meteorCount} meteors that rain down all over the track for ${ABILITY.meteorSeconds}s. A red marker shows where each one lands. Any rival a meteor hits is stunned ${ABILITY.meteorStunSeconds}s with no catch-up boost. You're immune.` },
 ]
 export const abilityDef = (id: AbilityId) => ABILITIES.find((a) => a.id === id)!
@@ -155,7 +155,9 @@ export type Item = { owner: number } & (
   | { kind: 'hay'; t: number; life: number; phase: number; hit: Set<number>[]; hits: number; pts: Vec[] }
   /** Meteor Storm: `drops` land at time `at`; `pos` is picked when the warning marker appears (at - meteorWarn). */
   | { kind: 'meteor'; t: number; life: number; drops: MeteorDrop[]; hits: number }
-  | { kind: 'papaya'; from: Vec; to: Vec; pos: Vec; z: number; t: number; life: number; r: number; done: boolean; hits: number })
+  | { kind: 'papaya'; from: Vec; to: Vec; pos: Vec; z: number; t: number; life: number; r: number; done: boolean; hits: number }
+  /** Papaya chunk (cluster splat): arcs from the papaya's landing spot to `to` in `flight` s, then pops (radius r). */
+  | { kind: 'papchunk'; from: Vec; to: Vec; pos: Vec; z: number; t: number; flight: number; life: number; r: number; done: boolean; hits: number; spin: number; tint: number })
 
 export interface MeteorDrop { at: number; aimed: boolean; pos: Vec | null; done: boolean; hit: number[]; tilt: number }
 
@@ -236,6 +238,28 @@ export class AbilitySystem {
     const ev = blast(h, from, this.tr, mini, fly, stun, speedMul)
     ev.push(...vestZap(h, owner, this.tr))
     return ev
+  }
+
+  /** Snap a world point onto the racing surface (inside the fences). */
+  onTrack(v: Vec): Vec {
+    const loc = locate(this.tr, v)
+    const lim = this.tr.halfWidth - 12
+    if (Math.abs(loc.lat) <= lim) return { ...v }
+    const l = Math.sign(loc.lat) * lim
+    return { x: loc.p.x + loc.nrm.x * l, y: loc.p.y + loc.nrm.y * l }
+  }
+
+  /** Papaya cluster splat: chunks spread all around the landing spot (even angles + jitter), each kept on the track. */
+  private splatChunks(owner: number, at: Vec) {
+    const n = ABILITY.papayaChunks, [d0, d1] = ABILITY.papayaChunkDist, [f0, f1] = ABILITY.papayaChunkFlight
+    const base = Math.random() * Math.PI * 2
+    for (let i = 0; i < n; i++) {
+      const a = base + (i / n) * Math.PI * 2 + (Math.random() - 0.5) * (Math.PI / n)
+      const d = d0 + Math.random() * (d1 - d0)
+      const to = this.onTrack({ x: at.x + Math.cos(a) * d, y: at.y + Math.sin(a) * d })
+      const flight = f0 + Math.random() * (f1 - f0)
+      this.items.push({ owner, kind: 'papchunk', from: { ...at }, to, pos: { ...at }, z: 0, t: 0, flight, life: flight + 0.3, r: ABILITY.papayaChunkRadius, done: false, hits: 0, spin: (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 6), tint: Math.random() })
+    }
   }
 
   /** Snap a world point onto the racing surface and within throwing range of `o`. */
@@ -702,6 +726,26 @@ export class AbilitySystem {
               if (h.isPlayer) hitMe = true
             }
             this.say(p.isPlayer ? (it.hits ? `🥭 SPLAT! Papaya got ${it.hits} rival${it.hits > 1 ? 's' : ''}!` : '🥭 Splat! Missed.') : hitMe ? `🥭 ${p.name}'s Papaya-Bomb blew you up!` : '', p.isPlayer || hitMe)
+            this.splatChunks(it.owner, it.to)
+          }
+          break
+        }
+        case 'papchunk': {
+          const f = Math.min(1, it.t / it.flight)
+          it.pos = { x: it.from.x + (it.to.x - it.from.x) * f, y: it.from.y + (it.to.y - it.from.y) * f }
+          it.z = Math.sin(f * Math.PI) * 55
+          if (f >= 1 && !it.done) {
+            it.done = true
+            ev.push({ type: 'explode', x: it.to.x, y: it.to.y, victim: -1, chunk: true })
+            // Weaker than the main blast. canBeHit skips horses already flying/stunned (main blast or another chunk),
+            // so stuns never stack; the owner is never hit; a vest wearer zaps the owner back once (no chains).
+            for (const h of this.rivalsOf(it.owner)) {
+              if (!canBeHit(h)) continue
+              if (Math.hypot(h.pos.x - it.to.x, h.pos.y - it.to.y) > it.r) continue
+              ev.push(...this.boom(h, p, it.to, true, ABILITY.papayaChunkFlySeconds, ABILITY.papayaChunkStunSeconds, 0.5))
+              p.kills++; it.hits++
+              this.say(p.isPlayer ? `🥭 A papaya chunk popped ${h.name}!` : h.isPlayer ? `🥭 A chunk of ${p.name}'s papaya popped you!` : '', p.isPlayer || h.isPlayer)
+            }
           }
           break
         }
