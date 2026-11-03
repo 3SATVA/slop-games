@@ -89,6 +89,17 @@ export const sfx = {
     for (let i = 0; i < 3; i++) { noise(t + i * 0.13, 0.08, 0.6, 900, 1); osc('square', 120, t + i * 0.13, 0.08, 0.2, 60); }
     this.growl();
   },
+  crunch(i = 0) { // bone/fruit crunch + wet squelch
+    if (!ok()) return; const t = ctx.currentTime;
+    for (let k = 0; k < 5; k++) noise(t + k * 0.018 + Math.random() * 0.01, 0.035, 0.7, 2500 + Math.random() * 2500, 1.5, 'bandpass');
+    osc('sine', 110 - i * 8, t, 0.18, 0.6, 38);
+    noise(t + 0.06, 0.32, 0.5, 700, 6, 'lowpass');
+    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), gg = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(320, t + 0.05); o.frequency.exponentialRampToValueAtTime(70, t + 0.35);
+    f.type = 'lowpass'; f.Q.value = 14; f.frequency.setValueAtTime(1600, t + 0.05); f.frequency.exponentialRampToValueAtTime(180, t + 0.35);
+    env(gg, t + 0.05, 0.01, 0.3, 0.3); o.connect(f); f.connect(gg); gg.connect(master); o.start(t); o.stop(t + 0.45);
+    if (i === 0) this.growl();
+  },
   tick() { if (!ok()) return; osc('square', 1800, ctx.currentTime, 0.03, 0.08); },
   levelUp() {
     if (!ok()) return; const t = ctx.currentTime;

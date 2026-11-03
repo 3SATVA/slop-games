@@ -1,4 +1,4 @@
-import { factorPairs, pairKey, parsePairs, tierFor, pickLevelNumbers, GOO_TIERS } from './logic.js';
+import { factorPairs, pairKey, parsePairs, tierFor, pickLevelNumbers, GOO_TIERS, allProducts } from './logic.js';
 import { initAudio, sfx } from './audio.js';
 import { Voice } from './speech.js';
 
@@ -38,6 +38,33 @@ function benchmarkFor(level) {
   return best[level] ?? store.get('lastAvg', null);
 }
 
+// ---------- Per-number stats (all attempts ever) ----------
+function recordAttempt(n, secs, solved) {
+  const st = store.get('stats', {});
+  const e = st[n] || { sum: 0, count: 0, fails: 0 };
+  e.sum = +(e.sum + secs).toFixed(2); e.count++; if (!solved) e.fails++;
+  st[n] = e; store.set('stats', st);
+}
+export function statsHTML(highlight = new Set()) {
+  const st = store.get('stats', {});
+  const P = allProducts();
+  const avgs = P.filter((n) => st[n] && st[n].count).map((n) => st[n].sum / st[n].count);
+  const lo = Math.min(...avgs), hi = Math.max(...avgs);
+  const color = (a) => { const t = hi > lo ? (a - lo) / (hi - lo) : 0; return `hsl(${Math.round(120 * (1 - t))}, 78%, ${48 + 6 * Math.sin(t * Math.PI)}%)`; };
+  const tiles = P.map((n) => {
+    const e = st[n];
+    const hl = highlight.has(n) ? ' hl' : '';
+    if (!e || !e.count) return `<div class="tile none${hl}"><b>${n}</b><span>—</span></div>`;
+    const a = e.sum / e.count;
+    return `<div class="tile${hl}" style="background:${color(a)}" title="${e.count} tries, ${e.fails} stuck"><b>${n}</b><span>${a.toFixed(1)}s</span><small>${e.count} ${e.count === 1 ? 'try' : 'tries'}</small></div>`;
+  }).join('');
+  const slow = P.filter((n) => st[n] && st[n].count).sort((a, b) => st[b].sum / st[b].count - st[a].sum / st[a].count).slice(0, 5);
+  const practice = slow.length
+    ? `<div class="practice"><b>Practice these:</b> ${slow.map((n) => `<span>${n} = ${factorPairs(n).map(([a, b]) => `${b}×${a}`).join(', ')} <i>(${(st[n].sum / st[n].count).toFixed(1)}s)</i></span>`).join('')}</div>`
+    : '<div class="practice">Play a level to see your stats!</div>';
+  return `<div class="statsgrid">${tiles}</div><div class="statlegend"><span class="sw" style="background:hsl(120,78%,48%)"></span>fast <span class="sw" style="background:hsl(60,78%,54%)"></span> <span class="sw" style="background:hsl(0,78%,48%)"></span>slow <span class="sw" style="background:#bbb"></span>not tried yet${highlight.size ? ' <span class="sw hlsw"></span>this level' : ''}</div>${practice}`;
+}
+
 // ---------- State ----------
 let S = null;
 let mode = 'title'; // title | play | over
@@ -57,7 +84,7 @@ function newLevel() {
   S = {
     px: 0, v: CONFIG.BASE_SPEED, t: 0, walk: 0, phase: 'walk', balls, cur: null,
     found: new Set(), stuckT: 0, limit: 0, anchor: 0, solvedTimes: [], score: 0,
-    bench: benchmarkFor(level), gap: 1, monsterSeen: false, growlCd: 0, particles: [], floaters: [],
+    bench: benchmarkFor(level), gap: 1, monsterSeen: false, growlCd: 0, particles: [], floaters: [], chunks: [], decals: [], splats: [], pool: 0, eatX: 0, torn: false,
     endX: x + 250, phaseT: 0, shake: 0, lastTick: 0,
   };
   ui.stuck.hidden = true;
@@ -152,6 +179,7 @@ function renderSlots() {
 function release() {
   const b = S.cur;
   S.solvedTimes.push(S.stuckT);
+  recordAttempt(b.n, S.stuckT, true);
   const bonus = Math.max(0, Math.round((S.limit - S.stuckT) * 10));
   const pts = 100 * b.pairs.length + bonus;
   S.score += pts;
@@ -166,14 +194,71 @@ function release() {
 }
 function trapped() {
   S.phase = 'trapped'; S.phaseT = 0; S.trapFrom = S.px;
+  recordAttempt(S.cur.n, S.limit, false);
   sfx.stuck(); S.shake = 0.4;
   ui.stuck.hidden = true;
 }
+let bloodOn = store.get('blood', true);
+const GORE = {
+  on: { main: '#c4001c', bright: '#ff1a33', dark: '#5c0010', pool: '#8a0015' },
+  off: { main: '#ffc61a', bright: '#fff066', dark: '#d99a00', pool: '#f2b705' }, // pineapple juice
+};
+const gore = () => (bloodOn ? GORE.on : GORE.off);
+const BITES = [0.42, 0.85, 1.25, 1.65];
+const bloodBtn = $('bloodBtn');
+function renderBlood() { bloodBtn.textContent = bloodOn ? '🩸 Blood: ON' : '🍍 Blood: OFF (juice)'; bloodBtn.classList.toggle('off', !bloodOn); }
+bloodBtn.addEventListener('click', (e) => { e.stopPropagation(); bloodOn = !bloodOn; store.set('blood', bloodOn); renderBlood(); });
+renderBlood();
+const statsOv = $('statsOverlay');
+$('statsBtn').addEventListener('click', (e) => { e.stopPropagation(); $('statsBody').innerHTML = statsHTML(); statsOv.hidden = false; });
+$('statsClose').addEventListener('click', (e) => { e.stopPropagation(); statsOv.hidden = true; });
 function eaten() {
-  S.phase = 'eaten'; S.phaseT = 0; sfx.chomp(); S.shake = 0.6; ui.stuck.hidden = true;
+  S.phase = 'eaten'; S.phaseT = 0; S.bitesDone = 0; S.torn = false; S.eatX = S.px;
+  sfx.growl(); S.shake = 0.3; ui.stuck.hidden = true;
 }
+function spray(x, y, n, power = 1) {
+  const c = gore();
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6, sp = (200 + Math.random() * 650) * power;
+    S.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 2 + Math.random() * 6,
+      color: Math.random() < 0.3 ? c.dark : Math.random() < 0.5 ? c.bright : c.main, life: 1.2 + Math.random(), blood: true });
+  }
+}
+function screenSplat(n) {
+  for (let i = 0; i < n; i++) {
+    const x = W * (0.15 + Math.random() * 0.7), y = H * (0.08 + Math.random() * 0.55);
+    const r = 18 + Math.random() * 45;
+    const drips = [];
+    const nd = 1 + Math.floor(Math.random() * 4);
+    for (let k = 0; k < nd; k++) drips.push({ dx: (Math.random() - 0.5) * r * 1.4, len: 0, speed: 25 + Math.random() * 70, max: 60 + Math.random() * 260, w: 4 + Math.random() * 7 });
+    const lobes = []; for (let k = 0; k < 9; k++) lobes.push([Math.random() * Math.PI * 2, r * (0.3 + Math.random() * 0.7), r * (0.15 + Math.random() * 0.35)]);
+    S.splats.push({ x, y, r, drips, lobes, a: 0.92 });
+  }
+}
+function tearPineapple() {
+  const x = PX(), y = GROUND - 55;
+  const pieces = [['crown', 0, -40], ['chunk', -16, -15], ['chunk', 16, -15], ['chunk', -14, 15], ['chunk', 14, 15], ['chunk', 0, 0], ['leg', -9, 30], ['leg', 9, 30], ['eye', -2, -10], ['eye', 18, -10]];
+  for (const [kind, dx, dy] of pieces) {
+    const a = Math.atan2(dy - 10, dx + (Math.random() - 0.5) * 20);
+    const sp = 260 + Math.random() * 320;
+    S.chunks.push({ kind, x: x + dx, y: y + dy, vx: Math.cos(a) * sp + 80, vy: Math.sin(a) * sp - 260, rot: 0, vr: (Math.random() - 0.5) * 14, r: kind === 'chunk' ? 14 + Math.random() * 6 : 10, rest: false });
+  }
+}
+function updateGore(dt) {
+  if (!S) return;
+  if (S.torn) S.pool = Math.min(1, S.pool + dt * 0.35);
+  for (const c of S.chunks) {
+    if (c.rest) continue;
+    c.vy += 1100 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.rot += c.vr * dt;
+    if (c.x < 10 || c.x > W - 10) c.vx *= -0.6;
+    if (c.y > GROUND - 6) { c.y = GROUND - 6; c.vy *= -0.3; c.vx *= 0.55; c.vr *= 0.5; if (Math.abs(c.vy) < 40) { c.rest = true; c.vy = 0; } addDecal(c.x, 10 + Math.random() * 12); }
+  }
+  for (const sp of S.splats) for (const d of sp.drips) if (d.len < d.max) d.len += d.speed * dt * (1 - d.len / (d.max * 1.15));
+}
+function addDecal(sx, r) { if (S.decals.length < 220) S.decals.push({ wx: S.px + (sx - PX()), r, k: Math.random() }); }
 function fail(title, body) {
   mode = 'over';
+  ui.overlay.querySelector('.card').classList.remove('wide');
   ui.ovTitle.textContent = title;
   ui.ovBody.innerHTML = body;
   ui.ovBtn.textContent = 'Try level ' + level + ' again';
@@ -197,7 +282,9 @@ function levelComplete() {
   ui.ovTitle.textContent = `Level ${doneLevel} complete! 🍍`;
   ui.ovBody.innerHTML = `Average: <b>${avg.toFixed(1)}s</b> per goo ball` +
     (isBest ? ' — <b>new best!</b>' : ` (best ${prevBest.toFixed(1)}s)`) +
-    `<br>Score: <b>${S.score}</b><br><small>The masked creeper will chase you if you're slower than your best.</small>`;
+    `<br>Score: <b>${S.score}</b> <small>— the skinwalker chases you if you're slower than your best.</small>` +
+    `<h2>Your times for every number</h2>` + statsHTML(new Set(S.balls.map((b) => b.n)));
+  ui.overlay.querySelector('.card').classList.add('wide');
   ui.ovBtn.textContent = `Start level ${level} ▶`;
   ui.overlay.hidden = false;
 }
@@ -238,7 +325,16 @@ function update(dt) {
     if (S.phaseT > 1.6) fail('Stuck in the goo! 🫠', `Time ran out on <b>${S.cur.n}</b>.<br>Answer: ${S.cur.pairs.map(([a, b]) => `${b} × ${a}`).join(', ')}`);
   } else if (S.phase === 'eaten') {
     S.phaseT += dt;
-    if (S.phaseT > 1.6) fail('The creeper got you! 😱', `You were slower than your best average (${S.bench.toFixed(1)}s).<br>Be quick and it stays away!`);
+    while (S.bitesDone < BITES.length && S.phaseT >= BITES[S.bitesDone]) {
+      const i = S.bitesDone++;
+      sfx.crunch(i); S.shake = 0.5;
+      const hx = PX() + 6, hy = GROUND - 60;
+      if (i === 0) { tearPineapple(); S.torn = true; spray(hx, hy, 90, 1.1); screenSplat(4); }
+      else { spray(hx, hy, 55, 0.9); screenSplat(2 + (i % 2)); }
+      for (let k = 0; k < 6; k++) addDecal(PX() + (Math.random() - 0.3) * 140, 6 + Math.random() * 16);
+    }
+    if (S.torn && Math.random() < dt * 25) spray(PX() + 10, GROUND - 40, 3, 0.45); // dripping from the jaws
+    if (S.phaseT > 3.1) fail('The skinwalker got you! 😱', `You were slower than your best average (${S.bench.toFixed(1)}s).<br>Be quick and it stays away!`);
   }
 
   // Monster pacing vs. benchmark
@@ -259,7 +355,10 @@ function update(dt) {
     const ph = S.walk; S.walk += (S.v / 60) * dt * 2.2;
     if (Math.floor(ph) !== Math.floor(S.walk) && S.v > 40) sfx.step();
   } else if (S.phase === 'stuck') S.walk += (S.v / 60) * dt * 2.2 + dt * 3; // straining legs
-  for (const p of S.particles) { p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.y > GROUND + 8) { p.y = GROUND + 8; p.vy *= -0.3; p.vx *= 0.7; } }
+  for (const p of S.particles) {
+    p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+    if (p.y > GROUND + 8) { if (p.blood) { if (Math.random() < 0.35) addDecal(p.x, p.r * 1.6); p.life = 0; } else { p.y = GROUND + 8; p.vy *= -0.3; p.vx *= 0.7; } }
+  }
   S.particles = S.particles.filter((p) => p.life > 0);
   for (const f of S.floaters) { f.y -= 50 * dt; f.life -= dt; }
   S.floaters = S.floaters.filter((f) => f.life > 0);
@@ -291,8 +390,10 @@ function draw() {
   const cam = S ? S.px : performance.now() / 1000 * 60;
   drawBackground(cam);
   if (S) {
+    drawGroundGore();
     for (const b of S.balls) if (!b.done) drawGooBall(b);
     drawPineapple();
+    drawChunks();
     drawMonster();
     for (const p of S.particles) { g.fillStyle = p.color; g.globalAlpha = Math.min(1, p.life * 2); blob(p.x, p.y, p.r); }
     g.globalAlpha = 1;
@@ -305,6 +406,7 @@ function draw() {
     drawPineappleAt(W * 0.5, GROUND, performance.now() / 300, 1.6, 'happy', 0);
   }
   g.restore();
+  if (S) drawScreenSplats();
 }
 function blob(x, y, r) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
 
@@ -401,7 +503,7 @@ function drawStrands(b, bx, by) {
 function drawPineapple() {
   const ph = S.phase;
   const mood = ph === 'stuck' ? 'strain' : ph === 'trapped' || ph === 'eaten' ? 'scared' : S.gap < 0.6 ? 'scared' : 'happy';
-  if (ph === 'eaten' && S.phaseT > 0.35) return;
+  if (ph === 'eaten' && S.torn) return;
   drawPineappleAt(PX(), GROUND, S.walk, 1, mood, ph === 'stuck' ? -0.12 : 0);
   if (ph === 'trapped') { // encased in goo
     const b = S.cur;
@@ -458,53 +560,203 @@ function drawPineappleAt(x, gy, walk, s, mood, lean) {
   g.stroke();
   g.restore();
 }
+// ---------- Skinwalker (original design) ----------
+function ik(hx, hy, fx, fy, l1, l2, bend) {
+  const dx = fx - hx, dy = fy - hy;
+  let d = Math.hypot(dx, dy);
+  d = Math.min(d, l1 + l2 - 0.01);
+  const a = Math.atan2(dy, dx);
+  const c = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))));
+  const ang = a + c * bend;
+  return [hx + Math.cos(ang) * l1, hy + Math.sin(ang) * l1];
+}
+const rand = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function monsterX() {
+  const px = PX();
+  if (S.phase === 'eaten') {
+    const from = px - 135, to = px - 118;
+    const k = Math.min(1, S.phaseT / 0.3);
+    return from + (to - from) * k;
+  }
+  return px - 135 - S.gap * (px + 170);
+}
 function drawMonster() {
   if (S.bench == null) return;
-  let gap = S.gap;
-  if (S.phase === 'eaten') gap = Math.max(-0.05, -S.phaseT);
-  if (gap >= 0.999) return;
-  const px = PX();
-  const x = px - 70 - gap * (px + 120);
-  const t = S.t * (S.phase === 'stuck' ? 5 : 8);
+  if (S.phase !== 'eaten' && S.gap >= 0.999) return;
+  const eating = S.phase === 'eaten';
+  const x = monsterX();
+  const t = eating ? S.phaseT * 2 : S.t * (S.phase === 'stuck' ? 2.4 : 3.4);
+  // bite animation: head dips + jaw
+  let dip = 0, jaw = 0.08 + Math.max(0, Math.sin(S.t * 1.3)) * 0.12;
+  if (eating) {
+    for (const bt of BITES) {
+      const u = (S.phaseT - (bt - 0.28)) / 0.4;
+      if (u > 0 && u < 1) { jaw = u < 0.7 ? 0.75 * (u / 0.7) : 0.75 * (1 - (u - 0.7) / 0.3); dip = Math.sin(u * Math.PI) * 22; }
+    }
+    if (S.phaseT < 0.15) jaw = 0.7;
+  }
   g.save(); g.translate(x, GROUND);
-  // shadow
-  g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(0, 6, 80, 9, 0, 0, Math.PI * 2); g.fill();
-  // 4 long creepy legs (back to front)
-  g.strokeStyle = '#2b1f3a'; g.lineCap = 'round'; g.lineJoin = 'round';
-  const legs = [[-50, 0], [-30, Math.PI], [25, Math.PI / 2], [45, Math.PI * 1.5]];
-  legs.forEach(([hx, p], i) => {
-    const s = Math.sin(t + p);
-    const footX = hx + s * 18 + (hx > 0 ? 20 : -10);
-    const kneeX = hx + (hx > 0 ? 28 : -26) + s * 6, kneeY = -105 - Math.max(0, Math.cos(t + p)) * 12;
-    g.lineWidth = i < 2 ? 7 : 8;
-    g.beginPath(); g.moveTo(hx, -62); g.lineTo(kneeX, kneeY); g.lineTo(footX, -Math.max(0, Math.cos(t + p)) * 10); g.stroke();
-    g.fillStyle = '#2b1f3a'; g.beginPath(); g.moveTo(footX - 6, 0); g.lineTo(footX + 10, 2); g.lineTo(footX + 2, -6); g.fill();
-  });
-  // hunched body
-  const bg = g.createLinearGradient(0, -100, 0, -40);
-  bg.addColorStop(0, '#3d2b55'); bg.addColorStop(1, '#1a1226');
+  g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(0, 6, 110, 10, 0, 0, Math.PI * 2); g.fill();
+  const bob = Math.sin(t * 2) * 3;
+  const rearHip = [-60, -150 + bob], shoulder = [48, -168 + bob];
+  // legs: [hip, phase, front?, far?]
+  const legs = [[rearHip, 0.5, false, true], [shoulder, 0.0, true, true], [rearHip, 0.0, false, false], [shoulder, 0.5, true, false]];
+  const drawLeg = ([hip, ph, front, far]) => {
+    const p = (t / (Math.PI * 2) + ph) % 1;
+    const swing = p < 0.35; // slow creeping gait: short swing, long stance
+    const stride = 46;
+    const fxo = swing ? -stride / 2 + (p / 0.35) * stride : stride / 2 - ((p - 0.35) / 0.65) * stride;
+    const lift = swing ? Math.sin((p / 0.35) * Math.PI) * 26 : 0;
+    const baseX = hip[0] + (front ? 28 : -6) + (far ? 10 : 0);
+    const footX = eating ? baseX + (front ? 22 : -10) : baseX + fxo, footY = -lift;
+    g.strokeStyle = far ? '#15110f' : '#2b2420';
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    if (front) {
+      const wrist = [footX, footY - 10];
+      const elbow = ik(hip[0], hip[1], wrist[0], wrist[1], 88, 84, -1); // elbow bends back
+      g.lineWidth = 8; g.beginPath(); g.moveTo(hip[0], hip[1]); g.lineTo(elbow[0], elbow[1]); g.stroke();
+      g.lineWidth = 4.5; g.beginPath(); g.moveTo(elbow[0], elbow[1]); g.lineTo(wrist[0], wrist[1]); g.stroke();
+      g.fillStyle = g.strokeStyle; blob(elbow[0], elbow[1], 5);
+      // long claw fingers
+      g.lineWidth = 2; g.strokeStyle = '#d9d2c3';
+      for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(wrist[0], wrist[1]); g.quadraticCurveTo(wrist[0] + 8 + k * 3, wrist[1] + 4, wrist[0] + 16 + k * 5, footY + 1); g.stroke(); }
+    } else {
+      const hock = [footX - 14, footY - 34];
+      const knee = ik(hip[0], hip[1], hock[0], hock[1], 72, 78, 1); // knee forward, hock back
+      g.lineWidth = 10; g.beginPath(); g.moveTo(hip[0], hip[1]); g.lineTo(knee[0], knee[1]); g.stroke();
+      g.lineWidth = 5; g.beginPath(); g.moveTo(knee[0], knee[1]); g.lineTo(hock[0], hock[1]); g.lineTo(footX, footY); g.stroke();
+      g.fillStyle = g.strokeStyle; blob(knee[0], knee[1], 6); blob(hock[0], hock[1], 4);
+      g.lineWidth = 2; g.strokeStyle = '#d9d2c3';
+      g.beginPath(); g.moveTo(footX, footY); g.lineTo(footX + 12, footY + 1); g.moveTo(footX, footY); g.lineTo(footX + 9, footY - 4); g.stroke();
+    }
+  };
+  legs.filter((l) => l[3]).forEach(drawLeg);
+  // gaunt torso with sunken belly
+  const bg = g.createLinearGradient(0, -200, 0, -125);
+  bg.addColorStop(0, '#3a312b'); bg.addColorStop(1, '#16110e');
   g.fillStyle = bg; g.beginPath();
-  g.moveTo(-70, -55); g.quadraticCurveTo(-40, -110, 20, -88); g.quadraticCurveTo(60, -80, 70, -62); g.quadraticCurveTo(10, -40, -70, -55); g.fill();
-  // spiky back
-  g.fillStyle = '#1a1226';
-  for (let i = 0; i < 5; i++) { const sx = -50 + i * 18; g.beginPath(); g.moveTo(sx, -86 + i * 2); g.lineTo(sx + 6, -104 + i * 3); g.lineTo(sx + 12, -86 + i * 2); g.fill(); }
-  // head + white mask
-  g.save(); g.translate(78, -70 + Math.sin(t * 0.5) * 3); g.rotate(0.15);
-  g.fillStyle = '#1a1226'; g.beginPath(); g.ellipse(-6, 0, 24, 22, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#f4f1ea'; g.beginPath();
-  g.moveTo(0, -26); g.quadraticCurveTo(26, -24, 26, 0); g.quadraticCurveTo(24, 26, 4, 30); g.quadraticCurveTo(-12, 20, -8, 0); g.quadraticCurveTo(-8, -22, 0, -26); g.fill();
-  g.strokeStyle = '#c9c2b4'; g.lineWidth = 2; g.stroke();
-  // slanted evil eye holes
-  g.fillStyle = '#111';
-  g.beginPath(); g.moveTo(-2, -12); g.lineTo(10, -6); g.lineTo(0, -3); g.fill();
-  g.beginPath(); g.moveTo(24, -12); g.lineTo(13, -6); g.lineTo(22, -3); g.fill();
-  g.fillStyle = '#ff2a2a'; blob(3, -6, 1.8); blob(20, -6, 1.8);
-  // jagged grin
-  g.fillStyle = '#111'; g.beginPath(); g.moveTo(0, 10);
-  for (let i = 0; i <= 6; i++) g.lineTo(2 + i * 3.4, 10 + (i % 2 ? 6 : 1));
-  g.lineTo(22, 10); g.quadraticCurveTo(12, 22, 0, 10); g.fill();
+  g.moveTo(-82, -158 + bob);
+  g.quadraticCurveTo(-40, -186 + bob, 10, -186 + bob);
+  g.quadraticCurveTo(50, -200 + bob, 66, -178 + bob);
+  g.quadraticCurveTo(74, -150 + bob, 52, -140 + bob);
+  g.quadraticCurveTo(10, -150 + bob, -20, -132 + bob);
+  g.quadraticCurveTo(-55, -128 + bob, -82, -158 + bob);
+  g.fill();
+  // ribs
+  g.strokeStyle = 'rgba(150,130,112,0.55)'; g.lineWidth = 2;
+  for (let k = 0; k < 6; k++) { const rx = -6 + k * 9; g.beginPath(); g.moveTo(rx, -178 + bob); g.quadraticCurveTo(rx + 8, -160 + bob, rx + 2, -146 + bob + k * 0.5); g.stroke(); }
+  // hip bones + spine knobs
+  g.fillStyle = '#4a3f36'; blob(-60, -165 + bob, 6);
+  for (let k = 0; k < 9; k++) blob(-70 + k * 15, -182 + bob - Math.sin((k / 8) * Math.PI) * 8 + (k > 6 ? -6 : 0), 3.2);
+  // matted fur tufts along the back and belly
+  for (let i = 0; i < 46; i++) {
+    const u = i / 45, bx = -82 + u * 148;
+    const top = -160 - Math.sin(u * Math.PI) * 30 - (u > 0.8 ? 8 : 0) + bob;
+    const len = 8 + rand(i) * 14, ang = -2.1 + rand(i + 9) * 1.2 + Math.sin(S.t * 2 + i) * 0.06;
+    g.strokeStyle = rand(i + 3) < 0.5 ? '#120e0c' : '#4b4038'; g.lineWidth = 2 + rand(i + 5) * 2;
+    g.beginPath(); g.moveTo(bx, top + 4); g.lineTo(bx + Math.cos(ang) * len, top + 4 + Math.sin(ang) * len); g.stroke();
+    if (i % 3 === 0) { const by = -138 + bob + Math.sin(u * Math.PI) * 4; g.beginPath(); g.moveTo(bx, by); g.lineTo(bx - 3, by + 7 + rand(i) * 9); g.stroke(); }
+  }
+  // neck reaching forward and low
+  const head = [118 + (eating ? 8 : 0), -168 + bob + dip];
+  g.strokeStyle = '#231c18'; g.lineWidth = 16; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(52, -176 + bob); g.quadraticCurveTo(92, -196 + bob, head[0] - 8, head[1] - 6); g.stroke();
+  for (let i = 0; i < 10; i++) { const u = i / 9; const nx = 52 + u * (head[0] - 60), ny = -186 + bob - Math.sin(u * Math.PI) * 10 + u * (head[1] + 180 - bob); g.strokeStyle = '#120e0c'; g.lineWidth = 2; g.beginPath(); g.moveTo(nx, ny - 4); g.lineTo(nx - 6, ny - 12 - rand(i + 40) * 6); g.stroke(); }
+  legs.filter((l) => !l[3]).forEach(drawLeg);
+  drawSkull(head[0], head[1], jaw, eating && S.torn);
   g.restore();
+}
+function drawSkull(hx, hy, jaw, bloody) {
+  g.save(); g.translate(hx, hy); g.rotate(0.35);
+  const bone = '#ece6d6', shade = '#b8ad98';
+  // broken, twisted antlers
+  g.strokeStyle = '#d8cfbc'; g.lineWidth = 3.5; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(-6, -16); g.quadraticCurveTo(-18, -38, -10, -56); g.moveTo(-14, -34); g.lineTo(-26, -42); g.moveTo(-11, -48); g.lineTo(-2, -60); g.stroke();
+  g.lineWidth = 3; g.beginPath(); g.moveTo(4, -16); g.quadraticCurveTo(10, -34, 22, -40); g.moveTo(12, -30); g.lineTo(14, -44); g.stroke();
+  // lower jaw (opens)
+  g.save(); g.translate(6, 8); g.rotate(jaw);
+  g.fillStyle = shade; g.beginPath(); g.moveTo(0, 0); g.lineTo(40, 6); g.quadraticCurveTo(44, 10, 38, 12); g.lineTo(2, 10); g.closePath(); g.fill();
+  g.fillStyle = '#fffaf0'; for (let k = 0; k < 6; k++) g.fillRect(10 + k * 5, 2, 3, 5 - (k % 2));
+  if (bloody) { g.fillStyle = gore().main; g.beginPath(); g.ellipse(26, 8, 14, 5, 0.1, 0, Math.PI * 2); g.fill(); g.fillRect(20, 10, 3, 9); g.fillRect(31, 11, 2.5, 6); }
   g.restore();
+  // cranium + long snout
+  const sk = g.createLinearGradient(0, -20, 0, 14); sk.addColorStop(0, '#fbf8ef'); sk.addColorStop(1, shade);
+  g.fillStyle = sk; g.beginPath();
+  g.moveTo(-18, -2); g.quadraticCurveTo(-18, -22, 2, -20); g.quadraticCurveTo(18, -18, 26, -6);
+  g.quadraticCurveTo(40, -2, 50, 4); g.quadraticCurveTo(52, 10, 44, 11); g.lineTo(8, 10); g.quadraticCurveTo(-16, 12, -18, -2); g.fill();
+  g.strokeStyle = '#9d927e'; g.lineWidth = 1.5; g.stroke();
+  // cracks
+  g.beginPath(); g.moveTo(-6, -19); g.lineTo(-3, -12); g.lineTo(-7, -7); g.stroke();
+  // upper teeth
+  g.fillStyle = '#fffaf0'; for (let k = 0; k < 6; k++) g.fillRect(14 + k * 5, 9, 3, 5 + (k % 2));
+  // hollow eye socket + glowing pinpoint
+  g.fillStyle = '#0b0807'; g.beginPath(); g.ellipse(4, -6, 9, 7, -0.25, 0, Math.PI * 2); g.fill();
+  const fl = 0.75 + Math.sin(S.t * 9) * 0.15 + rand(Math.floor(S.t * 12)) * 0.1;
+  const gl = g.createRadialGradient(6, -5, 0, 6, -5, 8); gl.addColorStop(0, `rgba(255,248,215,${fl})`); gl.addColorStop(0.3, `rgba(255,220,150,${fl * 0.45})`); gl.addColorStop(1, 'rgba(255,200,120,0)');
+  g.fillStyle = gl; blob(6, -5, 8); g.fillStyle = '#fffbe8'; blob(6, -5, 1.4);
+  // nasal cavity
+  g.fillStyle = '#1a1310'; g.beginPath(); g.ellipse(42, 2, 4, 2.2, 0.3, 0, Math.PI * 2); g.fill();
+  if (bloody) { g.fillStyle = gore().main; g.beginPath(); g.ellipse(36, 10, 12, 4, 0, 0, Math.PI * 2); g.fill(); g.fillRect(30, 10, 3, 10 + Math.sin(S.t * 3) * 3); g.fillRect(40, 10, 2.5, 7); }
+  g.restore();
+}
+// ---------- Gore rendering ----------
+function drawGroundGore() {
+  const c = gore();
+  if (S.pool > 0) {
+    const x = screenX(S.eatX);
+    g.fillStyle = c.pool; g.globalAlpha = 0.9;
+    g.beginPath(); g.ellipse(x + 10, GROUND + 8, 130 * S.pool, 14 * S.pool + 2, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = c.dark; g.beginPath(); g.ellipse(x + 4, GROUND + 9, 70 * S.pool, 7 * S.pool + 1, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.25)'; g.beginPath(); g.ellipse(x - 30 * S.pool, GROUND + 5, 20 * S.pool, 2.5 * S.pool, 0, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1;
+  }
+  for (const d of S.decals) {
+    const x = screenX(d.wx); if (x < -50 || x > W + 50) continue;
+    g.fillStyle = d.k < 0.5 ? c.main : c.dark; g.globalAlpha = 0.85;
+    g.beginPath(); g.ellipse(x, GROUND + 4 + d.k * 8, d.r, d.r * 0.28, 0, 0, Math.PI * 2); g.fill();
+  }
+  g.globalAlpha = 1;
+}
+function drawChunks() {
+  const c = gore();
+  for (const ch of S.chunks) {
+    g.save(); g.translate(ch.x, ch.y); g.rotate(ch.rot);
+    if (ch.kind === 'chunk') {
+      g.fillStyle = '#f5b424'; g.beginPath();
+      for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2, r = ch.r * (0.65 + rand(i + ch.r) * 0.45); i ? g.lineTo(Math.cos(a) * r, Math.sin(a) * r) : g.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+      g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(176,110,10,0.7)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-ch.r * 0.6, -ch.r * 0.5); g.lineTo(ch.r * 0.5, ch.r * 0.6); g.moveTo(ch.r * 0.5, -ch.r * 0.5); g.lineTo(-ch.r * 0.6, ch.r * 0.6); g.stroke();
+      g.fillStyle = '#fff2b0'; g.beginPath(); g.ellipse(ch.r * 0.25, -ch.r * 0.1, ch.r * 0.35, ch.r * 0.25, 0.4, 0, Math.PI * 2); g.fill(); // juicy flesh
+      g.fillStyle = c.main; g.beginPath(); g.ellipse(-ch.r * 0.2, ch.r * 0.45, ch.r * 0.55, ch.r * 0.25, 0.2, 0, Math.PI * 2); g.fill();
+    } else if (ch.kind === 'crown') {
+      g.fillStyle = '#2fae4a';
+      for (let i = -2; i <= 2; i++) { g.save(); g.rotate(i * 0.38); g.beginPath(); g.moveTo(-6, 6); g.quadraticCurveTo(-3, -20, 0, -28); g.quadraticCurveTo(3, -20, 6, 6); g.fill(); g.restore(); }
+      g.fillStyle = c.main; g.beginPath(); g.ellipse(0, 7, 13, 5, 0, 0, Math.PI * 2); g.fill();
+    } else if (ch.kind === 'leg') {
+      g.strokeStyle = '#7a5a1a'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, -12); g.lineTo(0, 10); g.stroke();
+      g.fillStyle = '#e8543c'; g.beginPath(); g.ellipse(5, 12, 10, 6, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = c.main; blob(0, -13, 5);
+    } else {
+      g.fillStyle = '#fff'; blob(0, 0, 8); g.fillStyle = '#222'; blob(2, 0, 3.5);
+    }
+    g.restore();
+  }
+}
+function drawScreenSplats() {
+  const c = gore();
+  for (const sp of S.splats) {
+    g.globalAlpha = sp.a;
+    g.fillStyle = c.main;
+    for (const d of sp.drips) {
+      g.fillRect(sp.x + d.dx - d.w / 2, sp.y, d.w, d.len);
+      blob(sp.x + d.dx, sp.y + d.len, d.w * 0.75);
+    }
+    blob(sp.x, sp.y, sp.r * 0.6);
+    for (const [a, dist, r] of sp.lobes) blob(sp.x + Math.cos(a) * dist, sp.y + Math.sin(a) * dist, r);
+    g.fillStyle = c.dark; g.globalAlpha = sp.a * 0.5; blob(sp.x + sp.r * 0.1, sp.y + sp.r * 0.12, sp.r * 0.35);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.globalAlpha = sp.a; g.beginPath(); g.ellipse(sp.x - sp.r * 0.25, sp.y - sp.r * 0.25, sp.r * 0.15, sp.r * 0.08, -0.6, 0, Math.PI * 2); g.fill();
+  }
+  g.globalAlpha = 1;
 }
 
 // ---------- Layout ----------
@@ -527,11 +779,12 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (mode === 'play' && S) update(dt);
-  else if (S && (mode === 'over')) { S.t += dt; }
+  else if (S && (mode === 'over')) { S.t += dt; for (const p of S.particles) { p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.y > GROUND + 8) p.life = 0; } S.particles = S.particles.filter((p) => p.life > 0); }
+  if (mode !== 'title') updateGore(dt);
   draw();
   requestAnimationFrame(frame);
 }
 resize();
 requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
-window.__pm = { CONFIG, get state() { return S; }, get mode() { return mode; }, startPlay, tryAnswer: (t) => S && S.phase === 'stuck' && tryAnswer(t) };
+window.__pm = { CONFIG, statsHTML, recordAttempt, get blood() { return bloodOn; }, get state() { return S; }, get mode() { return mode; }, startPlay, tryAnswer: (t) => S && S.phase === 'stuck' && tryAnswer(t) };

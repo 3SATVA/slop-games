@@ -55,6 +55,22 @@
     #keypad { width: 230px; grid-template-columns: repeat(3, 1fr); align-content: center; }
     #keypad button[data-k=go] { grid-column: span 3; }
   }
+  #bloodBtn { font: inherit; font-size: 15px; font-weight: 700; border: 2px solid #8a0015; border-radius: 999px; padding: 4px 14px; background: #ffe3e3; color: #8a0015; cursor: pointer; margin-top: 4px; }
+  #bloodBtn.off { border-color: #d99a00; background: #fff3c4; color: #8a5a00; }
+  #statsBtn, #statsClose { font: inherit; font-size: 15px; font-weight: 700; border: 2px solid #2a6fb0; border-radius: 999px; padding: 4px 14px; background: #e3f1ff; color: #1d4f80; cursor: pointer; margin: 4px 0 0 6px; }
+  #statsClose { font-size: 20px; padding: 8px 28px; margin-top: 10px; }
+  #statsOverlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10,20,40,.7); z-index: 6; }
+  .card.wide { max-width: min(860px, 96vw); max-height: 96%; overflow-y: auto; padding: 12px 18px; }
+  .card h2 { margin: 8px 0 4px; font-size: clamp(16px, 3vw, 22px); color: #6a4a00; }
+  .statsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 5px; margin: 6px 0; }
+  .tile { border-radius: 10px; padding: 3px 2px; color: #1a1a1a; line-height: 1.05; display: flex; flex-direction: column; align-items: center; box-shadow: inset 0 -2px 0 rgba(0,0,0,.15); }
+  .tile b { font-size: 20px; } .tile span { font-size: 13px; font-weight: 700; } .tile small { font-size: 10px; opacity: .75; }
+  .tile.none { background: #c9c9c9; color: #666; }
+  .tile.hl { outline: 3px solid #1d4f80; outline-offset: 1px; transform: scale(1.04); }
+  .statlegend { font-size: 12px; display: flex; gap: 4px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; } .hlsw { outline: 2px solid #1d4f80; background: #fff; }
+  .practice { margin-top: 6px; font-size: 14px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; }
+  .practice span { background: #ffe0d0; border-radius: 8px; padding: 2px 8px; } .practice i { opacity: .7; }
   .hint { opacity: .8; font-size: 13px !important; }
 </style>
 </head>
@@ -75,6 +91,14 @@
       <div id="slots"></div>
       <div id="timer"><div id="timerFill"></div></div>
     </div>
+    <div id="statsOverlay" hidden>
+      <div class="card wide">
+        <h1>📊 My Stats</h1>
+        <p>Average seconds per number, across every try.</p>
+        <div id="statsBody"></div>
+        <button id="statsClose" type="button">Close</button>
+      </div>
+    </div>
     <div id="legend"></div>
     <div id="transcript"></div>
     <div id="overlay">
@@ -82,9 +106,10 @@
         <h1 id="ovTitle">🍍 Pineapple Math March</h1>
         <div id="ovBody">
           <p>Your pineapple walks into number goo! <b>Say the times-table answers out loud</b> to break free, like “eight times three”.</p>
-          <p>Bigger, oranger goo has more answers: say them <b>all</b>. Too slow and you get stuck… and the masked creeper comes for you!</p>
+          <p>Bigger, oranger goo has more answers: say them <b>all</b>. Too slow and you get stuck… and the skinwalker comes for you!</p>
           <p class="hint">Turn your sound on. Allow the microphone when asked. No mic? Tap ⌨️ and type answers like 8x3.</p>
         </div>
+        <div class="opts"><button id="bloodBtn" type="button">🩸 Blood: ON</button><button id="statsBtn" type="button">📊 My Stats</button></div>
         <button id="ovBtn">Tap to start ▶</button>
       </div>
     </div>
