@@ -24,8 +24,12 @@ export interface RenderInput {
   aim?: { range: number; radius: number; electric?: boolean; venom?: boolean; at: Vec | null } | null
   /** Hacking Interface: the rival the player drives with the second arrow. */
   hacked?: Horse | null
-  hackPad?: { active: boolean; angle: number; power: number } | null
-  hackKeys?: { f: boolean; b: boolean; l: boolean; r: boolean } | null
+  /** Touch: the purple second drag arrow (active while a right-half finger is down). */
+  hackDrag?: DragState | null
+  /** Touch-first screen: the purple arrow only shows while dragging (like yours); otherwise it mirrors the arrow keys. */
+  hackTouch?: boolean
+  /** Desktop: arrow-key input for the hacked horse (fwd = ↑ held, back = ↓ held). */
+  hackKeys?: { fwd: boolean; back: boolean }
 }
 
 interface TrackCache { track: Track; posts: Vec[] }
@@ -36,6 +40,8 @@ export class Renderer {
   h = 0
   dpr = 1
   cam: Camera = { x: 0, y: 0, zoom: 1 }
+  /** Debug: where the purple hack arrow was drawn last frame (null if hidden). */
+  lastHackArrow: { ox: number; oy: number; angle: number; power: number } | null = null
   private cache: TrackCache | null = null
 
   constructor(public canvas: HTMLCanvasElement) {
@@ -131,7 +137,6 @@ export class Renderer {
     const sorted = [...r.horses].sort((a, b) => (a.z > 0 ? 1 : 0) - (b.z > 0 ? 1 : 0) || a.pos.y - b.pos.y)
     for (const h of sorted) this.drawHorse(h, h === r.player, r.time)
     if (r.items) drawItems(this.ctx, r.items, r.horses, r.player, r.time, false)
-    if (r.hacked && r.showArrow) this.drawHackArrow(r.player, r.hacked, r.time)
 
     for (const p of r.fx.particles) if (p.kind !== 'dust' && p.kind !== 'boost') this.drawParticle(p)
     for (const ring of r.fx.rings) {
@@ -159,16 +164,25 @@ export class Renderer {
       ctx.restore()
     }
     if (r.showArrow && r.drag && r.drag.active) this.drawDragArrow(r.drag, r.maxDrag)
+    this.lastHackArrow = null
     if (r.hacked && r.showArrow) {
-      // Hint for the second arrow (keys on desktop, pad on phones).
+      // Hacking Interface: a purple copy of your steering arrow drives the hacked horse.
+      let hd: DragState | null = null
+      if (r.hackDrag && r.hackDrag.active) hd = r.hackDrag
+      else if (!r.hackTouch && r.hacked.state === 'normal') {
+        // Desktop (arrow keys): the same arrow, anchored on the right, showing where the hacked horse is headed and how hard.
+        const ox = this.w - r.maxDrag - 36, oy = Math.max(r.maxDrag + 30, this.h * 0.5)
+        hd = { active: true, ox, oy, x: ox, y: oy, angle: r.hacked.heading, power: r.hackKeys?.back ? 0 : r.hackKeys?.fwd ? 1 : Math.max(0, Math.min(1, Math.hypot(r.hacked.vel.x, r.hacked.vel.y) / r.hacked.topSpeed)) }
+      }
+      if (hd) { this.drawDragArrow(hd, r.maxDrag, true); this.lastHackArrow = { ox: hd.ox, oy: hd.oy, angle: hd.angle, power: hd.power } }
       ctx.save()
       ctx.font = '800 15px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-      const txt = r.hackPad && (r.hackPad.active || this.w < 1000 && matchMedia('(pointer: coarse)').matches) ? `💻 Drag the pink pad to drive ${r.hacked.name}` : `💻 Arrow keys drive ${r.hacked.name} · WASD/drag drive you`
+      const txt = r.hackTouch ? `💻 Drag on the right half: purple arrow drives ${r.hacked.name}` : `💻 Arrow keys: purple arrow drives ${r.hacked.name} · WASD/drag drive you`
       const w = ctx.measureText(txt).width + 26, y = Math.min(150, this.h * 0.34)
-      ctx.fillStyle = 'rgba(50,0,60,0.75)'
+      ctx.fillStyle = 'rgba(36,10,70,0.78)'
       ctx.beginPath(); ctx.roundRect(this.w / 2 - w / 2, y - 15, w, 30, 15); ctx.fill()
-      ctx.strokeStyle = '#ff4fd8'; ctx.lineWidth = 2; ctx.stroke()
-      ctx.fillStyle = '#ffe6fb'; ctx.fillText(txt, this.w / 2, y + 1)
+      ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 2; ctx.stroke()
+      ctx.fillStyle = '#f3e8ff'; ctx.fillText(txt, this.w / 2, y + 1)
       ctx.restore()
     }
     this.drawMinimap(r)
@@ -263,43 +277,15 @@ export class Renderer {
   }
 
   /** Little status markers: spinning out (banana), scorched (fireball), knocked back (spiked ball). */
-  /** Hacking Interface: magenta link from you to the hacked horse plus its "second arrow" (heading x speed). */
-  private drawHackArrow(p: Horse, h: Horse, time: number) {
-    const ctx = this.ctx
-    ctx.save()
-    // Dashed data link.
-    ctx.strokeStyle = 'rgba(255,79,216,0.55)'; ctx.lineWidth = 3
-    ctx.setLineDash([10, 9]); ctx.lineDashOffset = -time * 60
-    ctx.beginPath(); ctx.moveTo(p.pos.x, p.pos.y); ctx.lineTo(h.pos.x, h.pos.y); ctx.stroke()
-    ctx.setLineDash([])
-    if (h.state === 'normal') {
-      const fr = Math.max(0, Math.min(1, h.fwdSpeed / h.topSpeed))
-      const len = 46 + fr * 90
-      const a = h.heading
-      const sx = h.pos.x + Math.cos(a) * 30, sy = h.pos.y + Math.sin(a) * 30
-      const ex = h.pos.x + Math.cos(a) * len, ey = h.pos.y + Math.sin(a) * len
-      ctx.lineCap = 'round'
-      ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 12
-      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke()
-      ctx.strokeStyle = '#ff4fd8'; ctx.lineWidth = 8
-      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke()
-      ctx.translate(ex, ey); ctx.rotate(a)
-      ctx.fillStyle = '#ff4fd8'
-      ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-6, -14); ctx.lineTo(-6, 14); ctx.closePath(); ctx.fill()
-      ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 2; ctx.stroke()
-    }
-    ctx.restore()
-  }
-
   private drawAfflictions(h: Horse, time: number) {
     const ctx = this.ctx
     const marks: string[] = []
     if (h.venomTimer > 0) marks.push('🧪')
     if (h.hackedBy >= 0) {
-      // Hacked: pulsing magenta ring, the laptop badge and the seconds left.
+      // Hacked: pulsing purple ring, the laptop badge and the seconds left.
       ctx.save()
-      ctx.strokeStyle = '#ff4fd8'; ctx.lineWidth = 3.5
-      ctx.shadowColor = '#ff4fd8'; ctx.shadowBlur = 12
+      ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 3.5
+      ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 12
       ctx.setLineDash([7, 6]); ctx.lineDashOffset = time * 40
       ctx.beginPath(); ctx.arc(h.pos.x, h.pos.y, 38 + Math.sin(time * 12) * 3, 0, Math.PI * 2); ctx.stroke()
       ctx.restore()
@@ -482,17 +468,19 @@ export class Renderer {
     ctx.closePath(); ctx.fill(); ctx.stroke()
   }
 
-  private drawDragArrow(d: DragState, maxDrag: number) {
+  /** Your steering arrow. `purple`: the identical Hacking Interface copy, tinted purple. */
+  private drawDragArrow(d: DragState, maxDrag: number, purple = false) {
     const ctx = this.ctx
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'
+    ctx.save()
+    ctx.strokeStyle = purple ? 'rgba(200,150,255,0.5)' : 'rgba(255,255,255,0.35)'
     ctx.lineWidth = 2
     ctx.beginPath(); ctx.arc(d.ox, d.oy, maxDrag, 0, Math.PI * 2); ctx.stroke()
-    ctx.fillStyle = 'rgba(255,255,255,0.5)'
+    ctx.fillStyle = purple ? 'rgba(200,150,255,0.65)' : 'rgba(255,255,255,0.5)'
     ctx.beginPath(); ctx.arc(d.ox, d.oy, 9, 0, Math.PI * 2); ctx.fill()
     const len = Math.max(18, d.power * maxDrag)
     const ex = d.ox + Math.cos(d.angle) * len, ey = d.oy + Math.sin(d.angle) * len
     const hue = 120 - d.power * 120
-    const col = `hsl(${hue},90%,55%)`
+    const col = purple ? `hsl(${278 - d.power * 10},88%,${72 - d.power * 14}%)` : `hsl(${hue},90%,55%)`
     ctx.strokeStyle = 'rgba(0,0,0,0.4)'
     ctx.lineWidth = 12
     ctx.lineCap = 'round'
@@ -510,8 +498,9 @@ export class Renderer {
     ctx.restore()
     ctx.font = '800 13px system-ui, sans-serif'
     ctx.textAlign = 'center'
-    ctx.fillStyle = '#fff'
+    ctx.fillStyle = purple ? '#e9d5ff' : '#fff'
     ctx.fillText(`${Math.round(d.power * 100)}%`, d.ox, d.oy - maxDrag - 8)
+    ctx.restore()
   }
 
   /** Little arrows at the screen edge pointing to nearby off-screen rivals. */

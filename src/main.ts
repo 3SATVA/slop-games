@@ -37,9 +37,7 @@ if (isOwner()) {
   b.id = 'ownerBadge'; b.className = 'owner-badge'; b.textContent = 'OWNER'; b.title = 'All abilities + 3 slots on this device'
   document.querySelector('#screenMenu .menu-panel')?.appendChild(b)
 }
-const hackPadEl = document.getElementById('hackPad') as HTMLElement
-input.attachHackPad(hackPadEl, document.getElementById('hackKnob') as HTMLElement)
-/** Touch-first device (phones/tablets) or ?touch: show the on-screen hack pad. */
+/** Touch-first device (phones/tablets) or ?touch: the purple hack arrow is a right-half drag. */
 const touchUi = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch')
 const pen = new Pen(document.getElementById('pen') as HTMLCanvasElement, audio)
 window.addEventListener('resize', () => pen.resize())
@@ -375,11 +373,9 @@ function frame(now: number) {
   const nadeAim = aimId === 'nade', venomAim = aimId === 'venom'
   const range = nadeAim ? ABILITY.nadeRange : venomAim ? ABILITY.venomRange : ABILITY.papayaRange
   const aim = aiming ? { range, radius: nadeAim ? ABILITY.nadeRadius : venomAim ? r.abilities.venomRadius : ABILITY.papayaRadius, electric: nadeAim, venom: venomAim, at: input.hover ? r.abilities.clampThrow(r.player, renderer.toWorld(input.hover.x, input.hover.y), range) : null } : null
-  // Hacking Interface: show the second-arrow pad on touch screens while hacking.
+  // Hacking Interface: the purple second arrow (drawn by the renderer).
   const hk = screen === 'race' && race ? race.hacked : null
-  hackPadEl.hidden = !hk || !touchUi
-  hackPadEl.classList.toggle('on', !!hk)
-  renderer.draw({ aim, track: r.track, horses: r.horses, player: r.player, fx, drag: input.drag, maxDrag: input.maxDrag, time: now / 1000, showArrow: screen === 'race', items: r.abilities.items, hacked: hk, hackPad: hk ? input.hackPad : null, hackKeys: hk ? { f: input.hackForward, b: input.hackBack, l: input.hackLeft, r: input.hackRight } : null })
+  renderer.draw({ aim, track: r.track, horses: r.horses, player: r.player, fx, drag: input.drag, maxDrag: input.maxDrag, time: now / 1000, showArrow: screen === 'race', items: r.abilities.items, hacked: hk, hackDrag: hk ? input.hackDrag : null, hackTouch: touchUi, hackKeys: { fwd: input.hackForward, back: input.hackBack } })
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
@@ -451,7 +447,8 @@ window.__horse = {
     venomRadius: () => (race ? race.abilities.venomRadius : 0),
     grappleTargets: (id: number) => (race ? race.abilities.grappleTargets(race.horses[id], ABILITY.grappleMaxTargets).map((h) => h.id) : []),
     /** Hack pad (phone second arrow) state, for tests. */
-    hackPad: () => ({ ...input.hackPad, shown: !hackPadEl.hidden }),
+    hackDrag: () => ({ ...input.hackDrag, hacking: !!(race && race.hacked) }),
+    hackArrow: () => renderer.lastHackArrow,
     /** Write a raw save (e.g. an old v5 save with charges) for migration tests. */
     rawSave: (obj: unknown) => { localStorage.setItem('derby.save', JSON.stringify(obj)); save = loadSave(); ui.updateWallet(save) },
     /** Skip the player's cooldowns. */

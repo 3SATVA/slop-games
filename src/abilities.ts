@@ -22,7 +22,7 @@ export const ABILITIES: AbilityDef[] = [
   { id: 'emp', name: 'EMP', icon: '⚡', rarity: 'SR', desc: `An electric pulse around you. Every rival inside the ring is stunned for ${ABILITY.empStunSeconds}s, then runs at ${ABILITY.empSlowMul}x speed for ${ABILITY.empSlowSeconds}s. While they're stunned you turn into a ghost and gallop straight through horses.` },
   { id: 'venom', name: 'Venom Bomb', icon: '🧪', rarity: 'SR', desc: `Tap the track to throw it. It splashes a venom pool as wide as the track for ${ABILITY.venomSeconds}s. Horses in it are slowed to ${Math.round(ABILITY.venomSlowMul * 100)}% and wobble a little, like a much weaker banana peel. You're immune.` },
   { id: 'grapple', name: 'Grappling Hook', icon: '🪝', rarity: 'SSR', desc: `Hooks up to ${ABILITY.grappleMaxTargets} of the nearest rivals in range at once and reels them in. Each one that reaches you gets a mini explosion: a short stun and no catch-up boost.` },
-  { id: 'hack', name: 'Hacking Interface', icon: '💻', rarity: 'SSR', desc: `Hacks the nearest rival: for ${ABILITY.hackSeconds}s you get a second arrow to drive it (arrow keys or the on-screen pad). Then it explodes, with no catch-up boost.` },
+  { id: 'hack', name: 'Hacking Interface', icon: '💻', rarity: 'SSR', desc: `Hacks the nearest rival: for ${ABILITY.hackSeconds}s you get a purple copy of your steering arrow to drive it (arrow keys, or drag on the right half on phone). Then it explodes, with no catch-up boost.` },
   { id: 'papaya', name: 'Papaya-Bomb', icon: '🥭', rarity: 'SSR', desc: `Tap the track to throw it. It lands ${ABILITY.papayaFlight}s later and explodes in a big radius: rivals there are stunned ${ABILITY.papayaStunSeconds}s with no catch-up boost.` },
   { id: 'meteor', name: 'Meteor Storm', icon: '☄️', rarity: 'SSR', desc: `Summons ${ABILITY.meteorCount} meteors that rain down all over the track for ${ABILITY.meteorSeconds}s. A red marker shows where each one lands. Any rival a meteor hits is stunned ${ABILITY.meteorStunSeconds}s with no catch-up boost. You're immune.` },
 ]
@@ -342,7 +342,7 @@ export class AbilitySystem {
         if (!h) { if (me && !quiet) this.say('💻 No horse close enough to hack!', true); return false }
         h.hackedBy = p.id; h.hackTimer = ABILITY.hackSeconds; h.hackTurn = 0
         this.items.push({ owner: p.id, kind: 'hack', target: h.id, t: 0, life: ABILITY.hackSeconds, done: false, aimOff: 0, reAim: 0, hits: 0 })
-        this.say(me ? `💻 Hacked ${h.name}! Drive it with the second arrow (${'\u2190\u2191\u2192'} keys or the pad).` : h.isPlayer ? `💻 ${p.name} HACKED you! Fight the steering!` : '', me || h.isPlayer, 'zap')
+        this.say(me ? `💻 Hacked ${h.name}! Drive it with the purple arrow.` : h.isPlayer ? `💻 ${p.name} HACKED you! Fight the steering!` : '', me || h.isPlayer, 'zap')
         break
       }
       case 'vest': {

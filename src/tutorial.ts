@@ -18,7 +18,7 @@ import { ABILITY, GACHA, HORSE, MAX_SLOTS, SLOT_PRICES } from './config'
 import type { Race } from './race'
 
 /** Bump this whenever you append steps for a new feature. */
-export const TUTORIAL_VERSION = 8
+export const TUTORIAL_VERSION = 9
 export const TUTORIAL_KEY = 'derby.tutorial'
 
 export interface TutCtx {
@@ -216,8 +216,8 @@ export const STEPS: TutStep[] = [
     next: 'Next',
   },
   {
-    id: 'hack', since: 8, where: 'any', title: 'New SSR: Hacking Interface 💻',
-    text: (c) => `<b>Hacking Interface</b> (SSR) hacks the <b>nearest horse</b> for ${ABILITY.hackSeconds}s. You get a <b>second, pink arrow</b> to drive it: ${c.mobile ? 'drag the pink pad on the right' : 'use the <kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> arrow keys (<kbd>↓</kbd> brakes) while <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the mouse drive you'}. When time runs out the hacked horse <b>explodes</b>, with no catch-up boost.`,
+    id: 'hack', since: 9, where: 'any', title: 'New SSR: Hacking Interface 💻',
+    text: (c) => `<b>Hacking Interface</b> (SSR) hacks the <b>nearest horse</b> for ${ABILITY.hackSeconds}s. You get a <b>second steering arrow, tinted purple</b>: the same arrow you steer with, but it drives the hacked horse. ${c.mobile ? 'Drag with a finger on the <b>right half</b> of the screen to drive it, and on the left half to drive you' : 'Drive it with the <kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> arrow keys (<kbd>↓</kbd> brakes) while <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the mouse drive you'}. When time runs out the hacked horse <b>explodes</b>, with no catch-up boost.`,
     next: 'Next',
   },
   {
@@ -272,11 +272,13 @@ export const NEWS: NewsItem[] = [
   { id: 'walls', since: 8, icon: '🧱', title: 'Fences don\'t stick any more', text: 'Touching the fence now slides you off it and keeps your speed, instead of gluing you to the rail. Same for the bots.' },
   { id: 'grapple3', since: 8, icon: '🪝', title: 'Grappling Hook: 3 at once', text: `The hook now grabs up to ${ABILITY.grappleMaxTargets} horses at the same time, each on its own rope. Every one pulled all the way to you explodes.` },
   { id: 'venom', since: 8, icon: '🧪', title: 'New SR ability: Venom Bomb', text: `Throw it like the papaya. It leaves a venom pool as wide as the track for ${ABILITY.venomSeconds}s: rivals in it run at ${Math.round(ABILITY.venomSlowMul * 100)}% speed and wobble a little (a much weaker banana peel). You're immune.` },
-  { id: 'hack', since: 8, icon: '💻', title: 'New SSR ability: Hacking Interface', text: `Hack the nearest horse for ${ABILITY.hackSeconds}s and drive it with a second arrow (arrow keys, or the pink pad on phones). Then it explodes, with no catch-up boost. The SSR pool is now Papaya-Bomb, Grappling Hook, Meteor Storm and Hacking Interface.` },
+  { id: 'hack', since: 8, icon: '💻', title: 'New SSR ability: Hacking Interface', text: `Hack the nearest horse for ${ABILITY.hackSeconds}s and drive it with a second, purple steering arrow (arrow keys, or drag on the right half on phones). Then it explodes, with no catch-up boost. The SSR pool is now Papaya-Bomb, Grappling Hook, Meteor Storm and Hacking Interface.` },
   { id: 'vest', since: 8, icon: '🦺', title: 'New R ability: Electric Vest', text: `Always on while equipped. Any horse that blows you up explodes too, and your own explosion is ${Math.round((1 - ABILITY.vestMul) * 100)}% shorter.` },
   { id: 'slots', since: 8, icon: '➕', title: 'Unlock more ability slots', text: `Buy a 2nd ability slot for 🪙${SLOT_PRICES[0].toLocaleString('en-US')} and a 3rd for 🪙${SLOT_PRICES[1].toLocaleString('en-US')} in the Magic Shop (max ${MAX_SLOTS}). Each slot has its own button in the race.` },
   { id: 'no-reverse', since: 8, icon: '⛔', title: 'No more reversing', text: 'Horses can no longer go backwards: not you, not a hacked horse, not the bots. <kbd>S</kbd> just brakes, and a tap, right-click or second finger is a quick stop.' },
   { id: 'papaya-stun', since: 8, icon: '🥭', title: 'Papaya-Bomb stun: 2.3s', text: `The Papaya-Bomb now stuns for ${ABILITY.papayaStunSeconds}s (was 1.8s), still with no catch-up boost.` },
+  // v9 tutorial (hack arrow update)
+  { id: 'hack-arrow', since: 9, icon: '💜', title: 'Hacking: a purple steering arrow', text: 'While you hack a horse, it now gets a purple copy of your own steering arrow: same shape, same pull-to-go-faster. On phones, drag on the right half of the screen to drive the hacked horse (the left half still drives you). On a keyboard, the arrow keys move it. The old pink pad and pink arrow are gone.' },
 ]
 
 /** News for a player who last saw version `seen` (nothing for brand-new players). */

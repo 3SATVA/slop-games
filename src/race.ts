@@ -201,10 +201,10 @@ export class Race {
     c.mode = this.lastInput === 'drag' ? 'stop' : 'coast'
   }
 
-  /** The player's second arrow drives the horse they hacked: arrow keys or the on-screen pad. Forward only. */
+  /** The purple second arrow drives the horse they hacked: arrow keys, or a right-half drag on touch. Forward only. */
   private hackControl(h: Horse, input: Input) {
     const c = h.ctrl
-    const pad = input.hackPad
+    const pad = input.hackDrag
     h.surge = 0
     c.steer = (input.hackRight ? 1 : 0) - (input.hackLeft ? 1 : 0)
     c.aim = null
@@ -221,6 +221,7 @@ export class Race {
   update(dt: number, input: Input) {
     const hk = this.phase === 'racing' ? this.hacked : null
     input.hackMode = !!hk
+    if (!hk && input.hackDrag.active) input.endHackDrag()
     const frozen = this.phase === 'countdown'
     if (this.phase === 'countdown') {
       const before = Math.ceil(this.countdown)
