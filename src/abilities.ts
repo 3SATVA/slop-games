@@ -88,6 +88,13 @@ export const forcedRolls: AbilityId[] = []
 export function rollAbility(rng = Math.random): AbilityId {
   const forced = forcedRolls.shift()
   if (forced) return forced
+  return gachaPick(rng)
+}
+
+/** The gacha odds themselves (no forced test rolls): rarity by GACHA.rates, then uniform within that
+ *  rarity. Shared by Magic Shop rolls and by rival horses picking their race ability, so a rival has an
+ *  SSR exactly as often as you roll one. */
+export function gachaPick(rng = Math.random): AbilityId {
   const total = (Object.values(GACHA.rates) as number[]).reduce((a, b) => a + b, 0)
   let x = rng() * total
   let rarity: Rarity = 'C'

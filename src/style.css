@@ -314,8 +314,8 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5
 .johnny-wrap.react-sad .johnny { animation: jSad 0.6s ease 1, johnnyBob 2.4s ease-in-out 0.6s infinite; }
 @keyframes jHop { 40% { transform: translateY(-16px) scaleY(1.05); } 70% { transform: translateY(0) scaleY(0.94); } }
 @keyframes jSpin { 50% { transform: translateY(-20px) rotateY(180deg); } 100% { transform: rotateY(360deg); } }
-@keyframes jSSR { 0% { filter: drop-shadow(0 0 8px #c06bff); } 25% { transform: translateY(-26px) scale(1.12) rotate(-6deg); filter: drop-shadow(0 0 22px #e7a6ff) brightness(1.5); }
-  50% { transform: translateY(-10px) scale(1.12) rotate(6deg); } 75% { transform: translateY(-20px) scale(1.08) rotate(-4deg); filter: drop-shadow(0 0 18px #c06bff) brightness(1.3); } }
+@keyframes jSSR { 0% { filter: drop-shadow(0 0 8px #ffc96b); } 25% { transform: translateY(-26px) scale(1.12) rotate(-6deg); filter: drop-shadow(0 0 22px #ffdea6) brightness(1.5); }
+  50% { transform: translateY(-10px) scale(1.12) rotate(6deg); } 75% { transform: translateY(-20px) scale(1.08) rotate(-4deg); filter: drop-shadow(0 0 18px #ffc96b) brightness(1.3); } }
 @keyframes jSad { 25% { transform: translateX(-5px) rotate(-4deg); } 75% { transform: translateX(5px) rotate(4deg); } }
 .gacha-side { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
 .johnny-say { position: relative; text-align: left; background: #fbf1ff; color: #3a1270; font-weight: 800; font-size: 14px; line-height: 1.3;
@@ -339,8 +339,8 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5
 .rate { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 4px; border-radius: 10px; background: rgba(10,2,24,0.45); border: 1px solid var(--rc); }
 .rate .rb, .rarity-badge { display: inline-grid; place-items: center; min-width: 26px; padding: 1px 5px; border-radius: 6px; font-weight: 900; font-size: 12px; color: #1a0630; background: var(--rc); }
 .dupe-note { width: 100%; font-size: 11.5px; font-weight: 700; opacity: 0.8; }
-.r-C { --rc: #b9c2cf; } .r-R { --rc: #4fa3ff; } .r-SR { --rc: #ffc93c; } .r-SSR { --rc: #d77bff; }
-.rate.r-SSR .rb, .rarity-badge.r-SSR { background: linear-gradient(90deg, #ff8be4, #c06bff, #7d8bff); color: #fff; text-shadow: 0 1px 2px #4a0d7a; box-shadow: 0 0 10px #c06bff; }
+.r-C { --rc: #b9c2cf; } .r-R { --rc: #4fa3ff; } .r-SR { --rc: #ffc93c; } .r-SSR { --rc: #ffd23f; }
+.rate.r-SSR .rb, .rarity-badge.r-SSR { background: linear-gradient(90deg, #ffd48b, #ffc96b, #ffcf7d); color: #fff; text-shadow: 0 1px 2px #7a520d; box-shadow: 0 0 10px #ffc96b; }
 
 /* collection cards */
 .shop-item { border-color: color-mix(in srgb, var(--rc) 55%, transparent);
@@ -351,7 +351,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5
 .shop-item .rarity-badge { position: absolute; top: -9px; left: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
 .shop-item.r-R { background: linear-gradient(160deg, rgba(60,110,230,0.35), rgba(40,14,70,0.6)); }
 .shop-item.r-SR { background: linear-gradient(160deg, rgba(220,160,40,0.3), rgba(60,16,80,0.65)); }
-.shop-item.r-SSR { background: linear-gradient(160deg, rgba(220,90,255,0.45), rgba(60,10,110,0.7)); box-shadow: 0 0 16px rgba(200,100,255,0.45); }
+.shop-item.r-SSR { background: linear-gradient(160deg, rgba(255,195,90,0.45), rgba(110,73,10,0.7)); box-shadow: 0 0 16px rgba(255,198,100,0.45); }
 .shop-item.r-SSR.owned { animation: ssrGlow 2.6s ease-in-out infinite; }
 .shop-list.intro .shop-item.r-SSR.owned { animation: cardIn 0.5s var(--ease) both, ssrGlow 2.6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 40ms), 0s; }
 @keyframes ssrGlow { 50% { box-shadow: 0 0 28px rgba(220,130,255,0.85); border-color: #f0c0ff; } }
@@ -381,7 +381,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5
 @keyframes spin { to { transform: rotate(360deg); } }
 .gacha-reveal.r-R.charging .rv-orb { box-shadow: 0 0 50px #4fa3ff, 0 0 100px rgba(80,160,255,0.6); }
 .gacha-reveal.r-SR.charging .rv-orb { box-shadow: 0 0 60px #ffc93c, 0 0 120px rgba(255,200,60,0.6); }
-.gacha-reveal.r-SSR.charging .rv-orb { box-shadow: 0 0 70px #e07bff, 0 0 160px rgba(200,90,255,0.9); animation: orbCharge var(--charge) cubic-bezier(.5,0,.75,0) both, orbJitter 0.08s linear infinite; }
+.gacha-reveal.r-SSR.charging .rv-orb { box-shadow: 0 0 70px #ffcf7b, 0 0 160px rgba(255,195,90,0.9); animation: orbCharge var(--charge) cubic-bezier(.5,0,.75,0) both, orbJitter 0.08s linear infinite; }
 @keyframes orbJitter { 50% { translate: 2px -2px; } }
 .gacha-reveal.open .rv-orb { display: none; }
 .rv-card { position: relative; z-index: 2; width: min(300px, 80vw); padding: 18px 18px 16px; border-radius: 22px; text-align: center; display: none; flex-direction: column; gap: 8px; align-items: center;
@@ -407,29 +407,29 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5
 .rv-burst { position: relative; z-index: 1; width: 0; height: 0; }
 .rv-burst i { position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); margin: calc(var(--s) / -2); border-radius: 50%;
   background: var(--rc); box-shadow: 0 0 10px var(--rc); animation: burst var(--t) var(--ease-out, ease-out) both; }
-.gacha-reveal.r-SSR .rv-burst i:nth-child(odd) { background: #fff; box-shadow: 0 0 12px #e7a6ff, 0 0 24px #b24bff; }
-.gacha-reveal.r-SSR .rv-burst i:nth-child(3n) { border-radius: 1px; transform: rotate(45deg); background: #f3b8ff; }
+.gacha-reveal.r-SSR .rv-burst i:nth-child(odd) { background: #fff; box-shadow: 0 0 12px #ffdea6, 0 0 24px #ffbd4b; }
+.gacha-reveal.r-SSR .rv-burst i:nth-child(3n) { border-radius: 1px; transform: rotate(45deg); background: #ffe5b8; }
 @keyframes burst { 0% { transform: translate(0, 0) scale(1.4); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; } }
-/* rotating rays (SR gold, SSR purple) */
+/* rotating rays (SR gold, SSR rich gold) */
 .rv-rays { position: absolute; left: 50%; top: 50%; width: 170vmax; height: 170vmax; margin: -85vmax 0 0 -85vmax; display: none; pointer-events: none; opacity: 0.55;
   background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rc) 55%, transparent) 0deg 7deg, transparent 7deg 22deg);
   -webkit-mask: radial-gradient(circle, #000 0%, transparent 55%); mask: radial-gradient(circle, #000 0%, transparent 55%); }
 .gacha-reveal.r-SR.open .rv-rays, .gacha-reveal.r-SSR.open .rv-rays { display: block; animation: fadeIn 0.4s ease both, spin 14s linear infinite; }
-/* SSR: purple screen flash, glowing banner */
+/* SSR: gold screen flash, glowing banner */
 .gacha-reveal.r-SSR.open::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none;
-  background: radial-gradient(circle, #fff 0%, #f0c8ff 30%, #b24bff 70%, #6a1ab8); animation: ssrFlash 0.9s ease-out both; }
+  background: radial-gradient(circle, #fff 0%, #ffebc8 30%, #ffbd4b 70%, #b87e1a); animation: ssrFlash 0.9s ease-out both; }
 @keyframes ssrFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
-.gacha-reveal.r-SSR .rv-tint { background: radial-gradient(circle, rgba(190,80,255,0.75), rgba(60,10,120,0.88) 55%, rgba(14,2,30,0.95)); }
-.gacha-reveal.r-SSR .rv-rays { opacity: 0.8; background: repeating-conic-gradient(from 0deg, rgba(240,170,255,0.6) 0deg 6deg, transparent 6deg 15deg); }
-.gacha-reveal.r-SSR .rv-card { border-width: 3px; border-color: #f0c0ff; background: linear-gradient(170deg, rgba(150,50,230,0.97), rgba(50,8,100,0.98));
-  box-shadow: 0 0 40px #c06bff, 0 0 120px rgba(200,100,255,0.7), inset 0 0 30px rgba(255,200,255,0.25); }
+.gacha-reveal.r-SSR .rv-tint { background: radial-gradient(circle, rgba(255,191,80,0.75), rgba(120,80,10,0.88) 55%, rgba(30,20,2,0.95)); }
+.gacha-reveal.r-SSR .rv-rays { opacity: 0.8; background: repeating-conic-gradient(from 0deg, rgba(255,224,170,0.6) 0deg 6deg, transparent 6deg 15deg); }
+.gacha-reveal.r-SSR .rv-card { border-width: 3px; border-color: #ffe8c0; background: linear-gradient(170deg, rgba(230,164,50,0.97), rgba(100,66,8,0.98));
+  box-shadow: 0 0 40px #ffc96b, 0 0 120px rgba(255,198,100,0.7), inset 0 0 30px rgba(255,235,200,0.25); }
 .gacha-reveal.r-SSR.open .rv-card { animation: cardPop 0.7s var(--ease) both, ssrCard 1.8s ease-in-out 0.7s infinite; }
-@keyframes ssrCard { 50% { box-shadow: 0 0 60px #e7a6ff, 0 0 160px rgba(220,120,255,0.85), inset 0 0 30px rgba(255,200,255,0.35); } }
-.gacha-reveal.r-SSR .rv-banner { font-size: 17px; color: #fff; text-shadow: 0 0 10px #e7a6ff, 0 0 22px #b24bff; animation: bannerGlow 1.2s ease-in-out infinite; }
-.gacha-reveal.r-SSR .rv-banner b { background: linear-gradient(90deg, #ff8be4, #c06bff, #7d8bff); color: #fff; font-size: 22px; box-shadow: 0 0 16px #e7a6ff; }
-@keyframes bannerGlow { 50% { text-shadow: 0 0 16px #fff, 0 0 34px #d77bff; transform: scale(1.06); } }
-.gacha-reveal.r-SSR .rv-ico { font-size: 92px; filter: drop-shadow(0 0 18px #fff) drop-shadow(0 0 30px #c06bff); animation: icoPulse 1s ease-in-out infinite; }
-.gacha-reveal.r-SSR .rv-name { font-size: 26px; text-shadow: 0 0 12px #e7a6ff; }
+@keyframes ssrCard { 50% { box-shadow: 0 0 60px #ffdea6, 0 0 160px rgba(255,206,120,0.85), inset 0 0 30px rgba(255,235,200,0.35); } }
+.gacha-reveal.r-SSR .rv-banner { font-size: 17px; color: #fff; text-shadow: 0 0 10px #ffdea6, 0 0 22px #ffbd4b; animation: bannerGlow 1.2s ease-in-out infinite; }
+.gacha-reveal.r-SSR .rv-banner b { background: linear-gradient(90deg, #ffd48b, #ffc96b, #ffcf7d); color: #fff; font-size: 22px; box-shadow: 0 0 16px #ffdea6; }
+@keyframes bannerGlow { 50% { text-shadow: 0 0 16px #fff, 0 0 34px #ffcf7b; transform: scale(1.06); } }
+.gacha-reveal.r-SSR .rv-ico { font-size: 92px; filter: drop-shadow(0 0 18px #fff) drop-shadow(0 0 30px #ffc96b); animation: icoPulse 1s ease-in-out infinite; }
+.gacha-reveal.r-SSR .rv-name { font-size: 26px; text-shadow: 0 0 12px #ffdea6; }
 
 @media (max-width: 900px), (max-height: 520px) {
   .gacha { gap: 10px; padding: 8px 10px; }
@@ -470,8 +470,8 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5
 @keyframes johnnyBob { 50% { transform: translateY(-8px); } }
 @keyframes jHop { 40% { transform: translateY(-30px) scaleY(1.05); } 70% { transform: translateY(0) scaleY(0.94); } }
 @keyframes jSpin { 50% { transform: translateY(-36px) rotateY(180deg); } 100% { transform: rotateY(360deg); } }
-@keyframes jSSR { 0% { filter: drop-shadow(0 0 8px #c06bff); } 25% { transform: translateY(-46px) scale(1.1) rotate(-6deg); filter: drop-shadow(0 0 30px #e7a6ff) brightness(1.5); }
-  50% { transform: translateY(-16px) scale(1.1) rotate(6deg); } 75% { transform: translateY(-34px) scale(1.06) rotate(-4deg); filter: drop-shadow(0 0 24px #c06bff) brightness(1.3); } }
+@keyframes jSSR { 0% { filter: drop-shadow(0 0 8px #ffc96b); } 25% { transform: translateY(-46px) scale(1.1) rotate(-6deg); filter: drop-shadow(0 0 30px #ffdea6) brightness(1.5); }
+  50% { transform: translateY(-16px) scale(1.1) rotate(6deg); } 75% { transform: translateY(-34px) scale(1.06) rotate(-4deg); filter: drop-shadow(0 0 24px #ffc96b) brightness(1.3); } }
 .gacha-side { gap: 14px; }
 .johnny-say { font-size: 19px; line-height: 1.35; padding: 16px 20px; border-radius: 20px; min-height: 92px; display: flex; align-items: center;
   box-shadow: 0 5px 0 #b07ce0, 0 0 24px rgba(240,200,255,0.35); border: 3px solid #e7c6ff; }
@@ -509,14 +509,14 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5
 
 /* ---- SSR cinematic ---- */
 /* 1. dark */
-.gacha-reveal.r-SSR .rv-tint { background: radial-gradient(circle, rgba(40,6,70,0.9), rgba(4,0,10,0.97)); transition: background 0.6s; animation: fadeIn 0.5s ease both; }
-.gacha-reveal.r-SSR.st-circle .rv-tint { background: radial-gradient(circle, rgba(120,40,200,0.75), rgba(30,4,60,0.92) 55%, rgba(4,0,10,0.97)); }
-.gacha-reveal.r-SSR.open .rv-tint { background: radial-gradient(circle, rgba(190,80,255,0.75), rgba(60,10,120,0.88) 55%, rgba(14,2,30,0.95)); }
+.gacha-reveal.r-SSR .rv-tint { background: radial-gradient(circle, rgba(70,47,6,0.9), rgba(10,6,0,0.97)); transition: background 0.6s; animation: fadeIn 0.5s ease both; }
+.gacha-reveal.r-SSR.st-circle .rv-tint { background: radial-gradient(circle, rgba(200,141,40,0.75), rgba(60,39,4,0.92) 55%, rgba(10,6,0,0.97)); }
+.gacha-reveal.r-SSR.open .rv-tint { background: radial-gradient(circle, rgba(255,191,80,0.75), rgba(120,80,10,0.88) 55%, rgba(30,20,2,0.95)); }
 .gacha-reveal.r-SSR.st-dark:not(.st-circle) .rv-orb { filter: brightness(0.6) saturate(0.7); }
 /* 2. magic circle + vortex */
 .rv-circle { position: absolute; left: 50%; top: 50%; width: min(78vmin, 560px); height: min(78vmin, 560px); margin: calc(min(78vmin, 560px) / -2) 0 0 calc(min(78vmin, 560px) / -2);
-  pointer-events: none; opacity: 0; overflow: visible; fill: none; stroke: #e3a8ff; stroke-width: 3; filter: drop-shadow(0 0 6px #c06bff) drop-shadow(0 0 16px #8a2be2); }
-.rv-circle text { fill: #f3d0ff; stroke: none; font-size: 26px; font-weight: 700; }
+  pointer-events: none; opacity: 0; overflow: visible; fill: none; stroke: #ffdfa8; stroke-width: 3; filter: drop-shadow(0 0 6px #ffc96b) drop-shadow(0 0 16px #e29f2b); }
+.rv-circle text { fill: #ffeed0; stroke: none; font-size: 26px; font-weight: 700; }
 .rv-circle .thin { stroke-width: 1.5; stroke-dasharray: 6 8; }
 .rv-circle .c-outer { animation: spin 9s linear infinite; transform-origin: 0 0; }
 .rv-circle .c-inner { animation: spin 6s linear infinite reverse; transform-origin: 0 0; }
@@ -526,14 +526,14 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5
 @keyframes circleIn { from { opacity: 0; transform: scale(0.1) rotate(-90deg); } to { opacity: 0.95; transform: none; } }
 @keyframes circleOut { from { opacity: 0.95; } to { opacity: 0; transform: scale(1.8); } }
 .rv-vortex { position: absolute; left: 50%; top: 50%; width: 140vmax; height: 140vmax; margin: -70vmax 0 0 -70vmax; pointer-events: none; opacity: 0;
-  background: repeating-conic-gradient(from 0deg, rgba(190,90,255,0.5) 0deg 10deg, rgba(40,0,80,0) 10deg 30deg);
+  background: repeating-conic-gradient(from 0deg, rgba(255,195,90,0.5) 0deg 10deg, rgba(80,51,0,0) 10deg 30deg);
   -webkit-mask: radial-gradient(circle, transparent 0 6%, #000 12%, transparent 48%); mask: radial-gradient(circle, transparent 0 6%, #000 12%, transparent 48%); }
 .gacha-reveal.st-circle .rv-vortex { animation: fadeIn 0.6s ease both, spin 2.4s linear infinite; opacity: 0.85; }
 .gacha-reveal.st-lightning .rv-vortex { animation: fadeIn 0.6s ease both, spin 0.9s linear infinite; }
 .gacha-reveal.open .rv-vortex { animation: fadeOut 0.5s ease both; }
 /* 3. lightning cracks */
 .rv-bolts { position: absolute; left: 50%; top: 50%; width: 130vmax; height: 130vmax; margin: -65vmax 0 0 -65vmax; pointer-events: none; display: none; overflow: visible;
-  fill: none; stroke: #fff; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 6px #e7a6ff) drop-shadow(0 0 16px #a24bff); }
+  fill: none; stroke: #fff; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 6px #ffdea6) drop-shadow(0 0 16px #ffbd4b); }
 .rv-bolts .br { stroke-width: 3; }
 .gacha-reveal.st-lightning .rv-bolts { display: block; }
 .rv-bolts path { stroke-dasharray: 1400; stroke-dashoffset: 1400; animation: boltDraw 0.35s ease-out calc(var(--k, 0) * 0.12s) forwards, boltFlick 0.16s steps(2) calc(var(--k, 0) * 0.12s + 0.35s) infinite; }
@@ -549,35 +549,35 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5
 .rv-shards { position: relative; z-index: 2; width: 0; height: 0; display: none; }
 .gacha-reveal.st-shatter .rv-shards { display: block; }
 .rv-shards i { position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); margin: calc(var(--s) / -2);
-  clip-path: polygon(50% 0, 100% 70%, 20% 100%); background: linear-gradient(135deg, #fff, #e6b3ff 40%, #9b3cff); filter: drop-shadow(0 0 6px #d77bff);
+  clip-path: polygon(50% 0, 100% 70%, 20% 100%); background: linear-gradient(135deg, #fff, #ffe3b3 40%, #ffb83c); filter: drop-shadow(0 0 6px #ffcf7b);
   animation: shardFly var(--t) var(--ease-out) both; }
 @keyframes shardFly { 0% { transform: translate(0, 0) rotate(0) scale(1.3); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.3); opacity: 0; } }
 .gacha-reveal.r-SSR.open::after { animation: none; opacity: 0; }
 .gacha-reveal.r-SSR.st-shatter::before { content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none;
-  background: radial-gradient(circle, #fff 0%, #f0c8ff 30%, #b24bff 70%, #6a1ab8); animation: ssrFlash 0.9s ease-out both; }
-/* 5. card descends in a purple aura with trailing sparkles */
+  background: radial-gradient(circle, #fff 0%, #ffebc8 30%, #ffbd4b 70%, #b87e1a); animation: ssrFlash 0.9s ease-out both; }
+/* 5. card descends in a gold aura with trailing sparkles */
 .gacha-reveal.r-SSR.open .rv-card { animation: cardDescend 0.9s cubic-bezier(.2,.9,.3,1.15) both, ssrCard 1.8s ease-in-out 0.9s infinite; }
 @keyframes cardDescend { 0% { transform: translateY(-75vh) scale(0.75) rotate(-4deg); opacity: 0; } 15% { opacity: 1; } 100% { transform: none; opacity: 1; } }
 .rv-aura { position: relative; z-index: 1; width: min(460px, 110vw); height: min(560px, 120vh); border-radius: 50%; pointer-events: none; display: none;
-  background: radial-gradient(ellipse, rgba(240,170,255,0.75), rgba(180,70,255,0.45) 35%, transparent 68%); filter: blur(6px); }
+  background: radial-gradient(ellipse, rgba(255,224,170,0.75), rgba(255,187,70,0.45) 35%, transparent 68%); filter: blur(6px); }
 .gacha-reveal.open .rv-aura { display: block; animation: cardDescend 0.9s cubic-bezier(.2,.9,.3,1.15) both, auraPulse 1.6s ease-in-out 0.9s infinite; }
 @keyframes auraPulse { 50% { transform: scale(1.12); opacity: 0.75; } }
 .rv-trail { position: relative; z-index: 3; width: 0; height: 0; display: none; pointer-events: none; }
 .gacha-reveal.open .rv-trail { display: block; }
-.rv-trail i { position: absolute; left: var(--x); top: 0; width: var(--s); height: var(--s); border-radius: 50%; background: #fff; box-shadow: 0 0 8px #f0c0ff, 0 0 16px #b24bff;
+.rv-trail i { position: absolute; left: var(--x); top: 0; width: var(--s); height: var(--s); border-radius: 50%; background: #fff; box-shadow: 0 0 8px #ffe8c0, 0 0 16px #ffbd4b;
   animation: trailFall var(--t) ease-out var(--d) both; }
-.rv-trail i:nth-child(3n) { border-radius: 1px; transform: rotate(45deg); background: #f3b8ff; }
+.rv-trail i:nth-child(3n) { border-radius: 1px; transform: rotate(45deg); background: #ffe5b8; }
 @keyframes trailFall { 0% { transform: translateY(-70vh); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(calc(40px + var(--s) * 8)); opacity: 0; } }
 /* 6. pulsing banner + Johnny bursts in */
 .gacha-reveal.r-SSR.st-banner .rv-banner { animation: bannerPulse 0.9s ease-in-out infinite; }
-@keyframes bannerPulse { 0%, 100% { transform: scale(1); text-shadow: 0 0 10px #e7a6ff, 0 0 22px #b24bff; } 50% { transform: scale(1.16); text-shadow: 0 0 18px #fff, 0 0 40px #d77bff; } }
+@keyframes bannerPulse { 0%, 100% { transform: scale(1); text-shadow: 0 0 10px #ffdea6, 0 0 22px #ffbd4b; } 50% { transform: scale(1.16); text-shadow: 0 0 18px #fff, 0 0 40px #ffcf7b; } }
 .gacha-reveal.r-SSR.st-banner .rv-banner b { animation: badgeHue 1.4s linear infinite; }
 @keyframes badgeHue { 50% { filter: hue-rotate(40deg) brightness(1.25); } }
 .rv-johnny { position: absolute; left: max(2vw, calc(50% - 560px)); bottom: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
   transform: translateY(110%); opacity: 0; }
-.rv-johnny img { width: 222px; height: 400px; image-rendering: pixelated; image-rendering: crisp-edges; filter: drop-shadow(0 0 18px #e7a6ff) drop-shadow(0 0 40px #b24bff); }
-.rv-jsay { max-width: 260px; background: #fbf1ff; color: #3a1270; font-weight: 900; font-size: 20px; padding: 10px 14px; border-radius: 16px; border: 3px solid #e7c6ff; text-align: center;
-  box-shadow: 0 4px 0 #b07ce0, 0 0 22px rgba(240,200,255,0.6); }
+.rv-johnny img { width: 222px; height: 400px; image-rendering: pixelated; image-rendering: crisp-edges; filter: drop-shadow(0 0 18px #ffdea6) drop-shadow(0 0 40px #ffbd4b); }
+.rv-jsay { max-width: 260px; background: #fffaf1; color: #704e12; font-weight: 900; font-size: 20px; padding: 10px 14px; border-radius: 16px; border: 3px solid #ffeac6; text-align: center;
+  box-shadow: 0 4px 0 #e0bb7c, 0 0 22px rgba(255,235,200,0.6); }
 .gacha-reveal.st-banner .rv-johnny { animation: johnnyPop 0.7s var(--ease) both; }
 .gacha-reveal.st-banner .rv-johnny img { animation: johnnyCheer 0.5s ease-in-out 0.7s infinite alternate; }
 .gacha-reveal.closing .rv-johnny { animation: fadeOut 0.26s ease-in both; transform: none; }
@@ -607,3 +607,11 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 5
 @media (prefers-reduced-motion: reduce) { .rv-vortex, .rv-circle g, .rv-ring, .rv-coins i, .gacha::before { animation: none !important; } }
 
 .owner-badge { position: absolute; top: 10px; right: 12px; font: 800 10px/1 system-ui, sans-serif; letter-spacing: .12em; color: #ffe08a; background: rgba(40, 20, 70, .55); border: 1px solid rgba(255, 224, 138, .45); border-radius: 999px; padding: 4px 8px; opacity: .8; pointer-events: none; }
+
+/* v15: the SSR pull is gold (orb, OK button); the rest of the Magic Shop stays purple. */
+.gacha-reveal.r-SSR .rv-orb { background: radial-gradient(circle at 35% 30%, #fff, #ffe9a0 25%, #f0a000 60%, #8a4f00); box-shadow: 0 0 40px #ffb800, 0 0 90px rgba(255,190,40,0.6); }
+.gacha-reveal.r-SSR .rv-orb span { border-color: rgba(255,236,170,0.8); }
+.gacha-reveal.r-SSR .rv-ok { background: linear-gradient(180deg, #ffe066, #f0a000); color: #3a2200; box-shadow: 0 5px 0 #8a4f00; }
+.gacha-reveal.r-SSR.st-banner .rv-banner b { animation-name: badgeGold; }
+@keyframes badgeGold { 50% { filter: brightness(1.3) saturate(1.2); } }
+.rate.r-SSR .rb, .rarity-badge.r-SSR, .gacha-reveal.r-SSR .rv-banner b { background: linear-gradient(90deg, #fff1a8, #ffc21a 45%, #ff9500); color: #3a2200; text-shadow: 0 1px 0 rgba(255,255,255,0.5); box-shadow: 0 0 12px #ffb800; }

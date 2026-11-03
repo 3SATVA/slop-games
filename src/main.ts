@@ -1,4 +1,4 @@
-import { ABILITIES, abilityDef, buySlot, equip, forcedRolls, nextSlotPrice, loadSave, rollAbility, raceReward, roll, storeSave, type AbilityId } from './abilities'
+import { ABILITIES, abilityDef, buySlot, equip, forcedRolls, gachaPick, nextSlotPrice, loadSave, rollAbility, raceReward, roll, storeSave, type AbilityId } from './abilities'
 import { Audio } from './audio'
 import { ABILITY, GACHA, HORSE, RACE, TRACK, type Rarity } from './config'
 import { NEWS, STEPS, TUTORIAL_KEY, TUTORIAL_VERSION, Tutorial, initSeen, markSeen, newsFor, seenVersion, type NewsItem, type TutCtx } from './tutorial'
@@ -426,6 +426,8 @@ window.__horse = {
     /** Wallet / inventory helpers for tests. */
     grantCoins: (n: number) => { save = loadSave(); save.coins += n; storeSave(save); ui.updateWallet(save); if (screen === 'shop') refreshShop() },
     /** Roll n times without saving; returns counts per rarity (rate check). */
+    /** Rarity counts of `n` rival-ability picks (same draw as race start). */
+    botAbilityStats: (n: number) => { const c: Record<string, number> = { C: 0, R: 0, SR: 0, SSR: 0 }; const ids: Record<string, number> = {}; for (let i = 0; i < n; i++) { const id = gachaPick(); c[abilityDef(id).rarity]++; ids[id] = (ids[id] || 0) + 1 } return { rarity: c, ids } },
     rollStats: (n: number) => { const c: Record<string, number> = { C: 0, R: 0, SR: 0, SSR: 0 }; for (let i = 0; i < n; i++) c[abilityDef(rollAbility()).rarity]++; return c },
     rollIdStats: (n: number) => { const c: Record<string, number> = {}; for (let i = 0; i < n; i++) { const id = rollAbility(); c[id] = (c[id] || 0) + 1 } return c },
     rarities: () => Object.fromEntries(ABILITIES.map((a) => [a.id, a.rarity])),

@@ -18,7 +18,7 @@ import { ABILITY, GACHA, HORSE, MAX_SLOTS, SLOT_PRICES } from './config'
 import type { Race } from './race'
 
 /** Bump this whenever you append steps for a new feature. */
-export const TUTORIAL_VERSION = 9
+export const TUTORIAL_VERSION = 10
 export const TUTORIAL_KEY = 'derby.tutorial'
 
 export interface TutCtx {
@@ -120,7 +120,7 @@ export const STEPS: TutStep[] = [
   },
   {
     id: 'gacha', since: 6, where: 'shop', title: 'Rarities: C, R, SR, SSR 🔮',
-    text: `Every ability has a <b>rarity</b>: <b>C</b> Common ${GACHA.rates.C}%, <b>R</b> Rare ${GACHA.rates.R}%, <b>SR</b> Super Rare ${GACHA.rates.SR}% and <b>SSR</b> Super Super Rare ${GACHA.rates.SSR}%, the rarest and strongest. Rolled one you already own? Johnny pays some coins back (C 🪙${GACHA.dupeRefund.C} up to SSR 🪙${GACHA.dupeRefund.SSR}).`,
+    text: `Every ability has a <b>rarity</b>: <b>C</b> Common ${GACHA.rates.C}%, <b>R</b> Rare ${GACHA.rates.R}%, <b>SR</b> Super Rare ${GACHA.rates.SR}% and <b>SSR</b> Super Super Rare ${GACHA.rates.SSR}%, the rarest and strongest. Rival horses get their ability at these same odds. Rolled one you already own? Johnny pays some coins back (C 🪙${GACHA.dupeRefund.C} up to SSR 🪙${GACHA.dupeRefund.SSR}).`,
     next: 'Next',
   },
   {
@@ -279,6 +279,8 @@ export const NEWS: NewsItem[] = [
   { id: 'papaya-stun', since: 8, icon: '🥭', title: 'Papaya-Bomb stun: 2.3s', text: `The Papaya-Bomb now stuns for ${ABILITY.papayaStunSeconds}s (was 1.8s), still with no catch-up boost.` },
   // v9 tutorial (hack arrow update)
   { id: 'hack-arrow', since: 9, icon: '💜', title: 'Hacking: a purple steering arrow', text: 'While you hack a horse, it now gets a purple copy of your own steering arrow: same shape, same pull-to-go-faster. On phones, drag on the right half of the screen to drive the hacked horse (the left half still drives you). On a keyboard, the arrow keys move it. The old pink pad and pink arrow are gone.' },
+  // v10 tutorial (rival ability odds)
+  { id: 'rival-odds', since: 10, icon: '🎲', title: 'Rival odds + a golden SSR pull', text: `Rival horses now get their ability exactly like a Magic Shop roll: <b>C</b> ${GACHA.rates.C}%, <b>R</b> ${GACHA.rates.R}%, <b>SR</b> ${GACHA.rates.SR}%, <b>SSR</b> ${GACHA.rates.SSR}%. SSRs like Meteor Storm or the Hacking Interface are rare now, and common ones like the Banana Peel show up far more. And pulling an SSR in the Magic Shop now explodes in <b>gold</b> instead of purple.` },
 ]
 
 /** News for a player who last saw version `seen` (nothing for brand-new players). */

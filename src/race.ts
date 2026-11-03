@@ -1,4 +1,4 @@
-import { ABILITIES, AIMED, AbilitySystem, PASSIVE, type AbilityId } from './abilities'
+import { AIMED, AbilitySystem, PASSIVE, gachaPick, type AbilityId } from './abilities'
 import { setupBot, thinkBot } from './ai'
 import type { Audio } from './audio'
 import { ABILITY, HORSE, HORSE_COLORS, HORSE_NAMES, RACE } from './config'
@@ -64,10 +64,11 @@ export class Race {
     })
     this.placeOnGrid()
     this.abilities = new AbilitySystem(this.track, this.horses, this.player)
-    // Every bot gets a random ability, first used 5-25s after GO.
+    // Every bot gets one ability at the Magic Shop's gacha odds (rarity first, then any ability of
+    // that rarity), first used 5-25s after GO.
     for (const h of this.horses) {
       if (h.isPlayer) continue
-      h.ability = ABILITIES[randInt(0, ABILITIES.length - 1)].id
+      h.ability = gachaPick()
       h.abilityFirstAt = rand(ABILITY.botFirstMin, ABILITY.botFirstMax)
       h.abilityCd = 0
       h.vest = h.ability === 'vest' // passive: worn all race
