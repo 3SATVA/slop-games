@@ -55,6 +55,10 @@
     #keypad { width: 230px; grid-template-columns: repeat(3, 1fr); align-content: center; }
     #keypad button[data-k=go] { grid-column: span 3; }
   }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; margin-top: 4px; }
+  #monsterBtn { font: inherit; font-size: 15px; font-weight: 700; border: 2px solid #5a3a1a; border-radius: 999px; padding: 4px 14px; background: #ffe8c8; color: #5a3a1a; cursor: pointer; }
+  #monsterBtn[aria-checked="false"] { background: #e8e8e8; color: #666; border-color: #999; }
+  #monsterBtn:focus-visible { outline: 3px solid #1d4f80; outline-offset: 2px; }
   #statsBtn, #statsClose { font: inherit; font-size: 15px; font-weight: 700; border: 2px solid #2a6fb0; border-radius: 999px; padding: 4px 14px; background: #e3f1ff; color: #1d4f80; cursor: pointer; margin: 4px 0 0 6px; }
   #statsClose { font-size: 20px; padding: 8px 28px; margin-top: 10px; }
   #statsOverlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10,20,40,.7); z-index: 6; }
@@ -131,10 +135,13 @@
         <h1 id="ovTitle">🍍 Pineapple Math March</h1>
         <div id="ovBody">
           <p>Your pineapple walks into number goo! <b>Say the times-table answers out loud</b> to break free, like “eight times three”.</p>
-          <p>Bigger, oranger goo has more answers: say them <b>all</b>. Too slow and you get stuck… and the skinwalker comes for you!</p>
+          <p>Bigger, oranger goo has more answers: say them <b>all</b>. Too slow and you get stuck<span id="monsterHint">… and the skinwalker comes for you</span>!</p>
           <p class="hint">Turn your sound on. Allow the microphone when asked. No mic? Tap ⌨️ and type answers like 8x3.</p>
         </div>
-        <div class="opts"><button id="statsBtn" type="button">📊 My Stats</button></div>
+        <div class="opts">
+          <button id="monsterBtn" type="button" role="switch" aria-checked="true" aria-label="Skinwalker monster on">👹 Skinwalker ON</button>
+          <button id="statsBtn" type="button">📊 My Stats</button>
+        </div>
         <button id="ovBtn">Tap to start ▶</button>
       </div>
     </div>

@@ -31,7 +31,7 @@ const ui = {
   mic: $('mic'), transcript: $('transcript'), stuck: $('stuckPanel'), stuckNum: $('stuckNum'),
   ansCard: $('answerCard'), ansBody: $('answerBody'), ansBar: $('answerBar'), ansBtn: $('gotIt'),
   slots: $('slots'), timer: $('timerFill'), overlay: $('overlay'), ovTitle: $('ovTitle'), ovBody: $('ovBody'),
-  ovBtn: $('ovBtn'), keypad: $('keypad'), typed: $('typed'), kbToggle: $('kbToggle'), legend: $('legend'),
+  ovBtn: $('ovBtn'), monsterBtn: $('monsterBtn'), keypad: $('keypad'), typed: $('typed'), kbToggle: $('kbToggle'), legend: $('legend'),
   hint: $('hint'),
 };
 
@@ -44,6 +44,25 @@ function benchmarkFor(level) {
   const best = store.get('bestAvg', {});
   return best[level] ?? store.get('lastAvg', null);
 }
+
+
+// ---------- Monster preference (start-screen toggle; default ON) ----------
+let monsterOn = store.get('monster', true) !== false; // only an explicit false turns it off
+function syncMonsterBtn() {
+  const b = ui.monsterBtn; if (!b) return;
+  b.setAttribute('aria-checked', monsterOn ? 'true' : 'false');
+  b.setAttribute('aria-label', monsterOn ? 'Skinwalker monster on' : 'Skinwalker monster off');
+  b.textContent = monsterOn ? '👹 Skinwalker ON' : '👹 Skinwalker OFF';
+  const hint = $('monsterHint');
+  if (hint) hint.textContent = monsterOn ? '… and the skinwalker comes for you' : '';
+}
+function setMonsterOn(on) {
+  monsterOn = !!on;
+  store.set('monster', monsterOn);
+  syncMonsterBtn();
+}
+syncMonsterBtn();
+ui.monsterBtn.addEventListener('click', (e) => { e.stopPropagation(); setMonsterOn(!monsterOn); });
 
 // ---------- Per-number stats (all attempts ever) ----------
 function recordAttempt(n, secs, solved) {
@@ -99,7 +118,7 @@ function newLevel() {
   S = {
     px: 0, v: CONFIG.BASE_SPEED, t: 0, walk: 0, phase: 'walk', balls, cur: null,
     found: new Set(), stuckT: 0, limit: 0, anchor: 0, solvedTimes: [], score: 0,
-    bench: benchmarkFor(level), gap: 1, monsterSeen: false, growlCd: 0, particles: [], floaters: [], chunks: [], decals: [], splats: [], pool: 0, eatX: 0, torn: false,
+    bench: benchmarkFor(level), gap: 1, monsterOn, monsterSeen: false, growlCd: 0, particles: [], floaters: [], chunks: [], decals: [], splats: [], pool: 0, eatX: 0, torn: false,
     endX: x + 250, phaseT: 0, shake: 0, lastTick: 0,
   };
   ui.stuck.hidden = true;
@@ -279,6 +298,7 @@ function answerDone() {
 const ANSWER_SECONDS = 6;
 
 function startGrace(kind) {
+  if (kind === 'monster' && !monsterOn) return;
   S.grace = { kind, t: 0, deadline: performance.now() };
   ui.timer.style.width = '0%';
 }
@@ -306,6 +326,7 @@ initCloud(onCloud);
 $('statsBtn').addEventListener('click', (e) => { e.stopPropagation(); $('statsBody').innerHTML = statsHTML(); statsOv.hidden = false; });
 $('statsClose').addEventListener('click', (e) => { e.stopPropagation(); statsOv.hidden = true; voice.ensure(); });
 function eaten() {
+  if (!monsterOn) return; // Skinwalker OFF: never eat / never record an eat-fail
   S.eatenOn = S.phase === 'stuck' && S.cur ? { b: S.cur, found: new Set(S.found) } : null;
   if (S.eatenOn) recordAttempt(S.cur.n, S.stuckT, false); // eaten while stuck = failed try
   S.phase = 'eaten'; S.phaseT = 0; S.bitesDone = 0; S.torn = false; S.eatX = S.px;
@@ -449,8 +470,8 @@ function update(dt) {
     }
   }
 
-  // Monster pacing vs. benchmark
-  if (S.bench != null && (S.phase === 'walk' || S.phase === 'stuck') && !S.grace) {
+  // Monster pacing vs. benchmark (fully disabled when Skinwalker is OFF)
+  if (monsterOn && S.bench != null && (S.phase === 'walk' || S.phase === 'stuck') && !S.grace) {
     const avg = currentAvg();
     const slow = avg != null && avg > S.bench;
     if (slow) {
@@ -614,7 +635,7 @@ function drawStrands(b, bx, by) {
 }
 function drawPineapple() {
   const ph = S.phase;
-  const mood = ph === 'stuck' ? 'strain' : ph === 'trapped' || ph === 'eaten' ? 'scared' : S.gap < 0.6 ? 'scared' : 'happy';
+  const mood = ph === 'stuck' ? 'strain' : ph === 'trapped' || ph === 'eaten' ? 'scared' : (monsterOn && S.gap < 0.6) ? 'scared' : 'happy';
   if (ph === 'eaten' && S.torn) return;
   drawPineappleAt(PX(), GROUND, S.walk, 1, mood, ph === 'stuck' ? -0.12 : 0);
   if (ph === 'trapped') { // encased in goo
@@ -693,7 +714,7 @@ function monsterX() {
   return px - 135 - S.gap * (px + 170);
 }
 function drawMonster() {
-  if (S.bench == null) return;
+  if (!monsterOn || S.bench == null) return;
   if (S.phase !== 'eaten' && S.gap >= 0.999) return;
   const eating = S.phase === 'eaten';
   const x = monsterX();
@@ -899,4 +920,4 @@ function frame(now) {
 resize();
 requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
-window.__pm = { store, pickLevelNumbers, CONFIG, voice, statsHTML, recordAttempt, get state() { return S; }, get mode() { return mode; }, startPlay, tryAnswer: (t) => S && S.phase === 'stuck' && tryAnswer(t) };
+window.__pm = { store, pickLevelNumbers, CONFIG, voice, statsHTML, recordAttempt, get state() { return S; }, get mode() { return mode; }, get monsterOn() { return monsterOn; }, setMonsterOn, startPlay, tryAnswer: (t) => S && S.phase === 'stuck' && tryAnswer(t) };
