@@ -52,6 +52,9 @@ export class Player {
   }
 
   basis() {
+    // Positive yaw is a right turn: forward (sin yaw, -cos yaw), right (cos yaw, sin yaw).
+    // That matches the camera only because updateCamera negates yaw. Three.js
+    // rotation.y is counterclockwise from above, so +rotation.y looks left.
     fwd.set(Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     right.set(Math.cos(this.yaw), 0, Math.sin(this.yaw));
   }
@@ -202,7 +205,7 @@ export class Player {
     this.moving = len > 0 ? 1 : 0;
 
     this.mesh.position.set(this.pos.x, 0, this.pos.z);
-    this.mesh.rotation.y = this.yaw;
+    this.mesh.rotation.y = -this.yaw;
     this.mesh.userData.tick(time, 0);
     if (this.iframe > 0) this.iframe -= dt;
 
@@ -215,7 +218,7 @@ export class Player {
     const cam = this.game.camera;
     cam.position.set(this.pos.x, balance.camera.eye, this.pos.z);
     cam.rotation.order = 'YXZ';
-    cam.rotation.y = this.yaw;
+    cam.rotation.y = -this.yaw;
     cam.rotation.x = -this.pitch;
     cam.rotation.z = 0;
     cam.updateMatrixWorld();
