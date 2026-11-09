@@ -1,20 +1,19 @@
 import { Vector3 } from 'three';
 import { balance, upgradePrice } from './config.js';
 import { clamp, trySlide } from './geom.js';
-import { createCat } from './models.js';
+import { createCat, createViewmodel } from './models.js';
 
 const fwd = new Vector3();
 const right = new Vector3();
 const aim = new Vector3();
 const muzzle = new Vector3();
-const look = new Vector3();
-
 export class Player {
   constructor(game) {
     this.game = game;
     this.pos = new Vector3(0, 0, 0);
     this.yaw = 0;
-    this.pitch = 0.28;
+    this.pitch = 0.12;
+    this.recoil = 0;
     this.radius = balance.player.radius;
     this.maxHp = balance.player.maxHealth;
     this.hp = this.maxHp;
@@ -42,6 +41,10 @@ export class Player {
     this.mesh = createCat('player');
     this.mesh.userData.setGun(this.current);
     game.scene.add(this.mesh);
+    this.viewmodel = createViewmodel();
+    this.viewmodel.visible = false;
+    this.viewmodel.userData.setGun(this.current);
+    game.camera.add(this.viewmodel);
   }
 
   get buildKind() {
@@ -81,14 +84,16 @@ export class Player {
     this.hp -= amount;
     this.iframe = balance.player.iframe;
     this.game.audio.hurt();
-    this.game.hud.pulseDamage();
-    this.game.shake(0.16);
+    this.game.shake(0.12);
+    let hitAngle = null;
     if (fromX !== undefined) {
-      const dx = this.pos.x - fromX;
-      const dz = this.pos.z - fromZ;
+      const dx = fromX - this.pos.x;
+      const dz = fromZ - this.pos.z;
       const d = Math.hypot(dx, dz) || 1;
-      this.knock.set((dx / d) * 7.5, 0, (dz / d) * 7.5);
+      this.knock.set((-dx / d) * 7.5, 0, (-dz / d) * 7.5);
+      hitAngle = Math.atan2(dx, -dz) - this.yaw;
     }
+    this.game.hud.pulseDamage(hitAngle);
     if (this.hp <= 0) {
       this.hp = 0;
       this.alive = false;
@@ -106,6 +111,7 @@ export class Player {
     this.current = id;
     this.reloadT = 0;
     this.mesh.userData.setGun(id);
+    this.viewmodel.userData.setGun(id);
     this.game.audio.buy();
     return true;
   }
@@ -141,6 +147,7 @@ export class Player {
     this.fireCd = 0.1;
     this.buildMode = false;
     this.mesh.userData.setGun(id);
+    this.viewmodel.userData.setGun(id);
   }
 
   update(dt, time) {
@@ -196,30 +203,47 @@ export class Player {
 
     this.mesh.position.set(this.pos.x, 0, this.pos.z);
     this.mesh.rotation.y = this.yaw;
-    this.mesh.userData.tick(time, this.moving);
-    if (this.iframe > 0) {
-      this.iframe -= dt;
-      this.mesh.userData.flash(Math.sin(time * 28) > 0 ? 0.55 : 0);
-    } else this.mesh.userData.flash(0);
+    this.mesh.userData.tick(time, 0);
+    if (this.iframe > 0) this.iframe -= dt;
 
     this.updateCamera();
+    this.updateView(dt, time);
     if (!this.buildMode) this.updateCombat(dt);
   }
 
   updateCamera() {
-    this.basis();
-    const cam = balance.camera;
-    look.set(
-      this.pos.x + fwd.x * cam.lookAhead,
-      1.15 - this.pitch * 6.2,
-      this.pos.z + fwd.z * cam.lookAhead,
+    const cam = this.game.camera;
+    cam.position.set(this.pos.x, balance.camera.eye, this.pos.z);
+    cam.rotation.order = 'YXZ';
+    cam.rotation.y = this.yaw;
+    cam.rotation.x = -this.pitch;
+    cam.rotation.z = 0;
+    cam.updateMatrixWorld();
+  }
+
+  updateView(dt, time) {
+    this.syncPresentation();
+    this.recoil = Math.max(0, this.recoil - dt * (this.recoil > 0.35 ? 5.5 : 9));
+    const step = this.moving ? Math.sin(time * 9.5) : Math.sin(time * 1.6) * 0.35;
+    const reloadSpec = balance.weapons[this.current];
+    const reload = this.reloadT > 0 ? Math.sin((1 - this.reloadT / reloadSpec.reload) * Math.PI) : 0;
+    const rig = this.viewmodel;
+    rig.position.set(
+      step * 0.014,
+      Math.abs(step) * this.moving * -0.012 - reload * 0.07,
+      this.recoil * 0.065,
     );
-    this.game.camera.position.set(
-      this.pos.x - fwd.x * cam.back + right.x * cam.shoulder,
-      2.55 + this.pitch * 2.4,
-      this.pos.z - fwd.z * cam.back + right.z * cam.shoulder,
+    rig.rotation.set(
+      -this.recoil * 0.28 + reload * 0.62,
+      step * 0.025,
+      reload * -0.22,
     );
-    this.game.camera.lookAt(look);
+  }
+
+  syncPresentation() {
+    const menu = this.game.state === 'menu';
+    this.mesh.visible = menu;
+    this.viewmodel.visible = !menu;
   }
 
   updateCombat(dt) {
@@ -243,35 +267,26 @@ export class Player {
     this.fireCd = spec.fireInterval;
     this.mag[this.current] -= 1;
     this.shoot(spec);
+    this.recoil = Math.min(1.35, this.recoil + 0.42 + spec.kick * 3.2);
     this.game.shake(spec.kick);
     if (this.mag[this.current] <= 0) this.reloadT = spec.reload;
   }
 
   shoot(spec) {
-    this.basis();
-    this.aimPoint(aim);
-    muzzle.set(
-      this.pos.x + fwd.x * 0.9 + right.x * 0.28,
-      0.86,
-      this.pos.z + fwd.z * 0.9 + right.z * 0.28,
-    );
-    const base = aim.clone().sub(muzzle);
-    if (base.dot(fwd) < 0.15 || base.lengthSq() < 0.04) {
-      base.copy(fwd);
-      base.y = 0;
-    }
-    base.normalize();
-    const side = new Vector3().crossVectors(base, new Vector3(0, 1, 0));
+    const cam = this.game.camera;
+    cam.getWorldDirection(aim);
+    const side = new Vector3().crossVectors(aim, new Vector3(0, 1, 0));
     if (side.lengthSq() < 1e-5) side.set(1, 0, 0);
     side.normalize();
-    const lift = new Vector3().crossVectors(side, base).normalize();
+    const lift = new Vector3().crossVectors(side, aim).normalize();
+    muzzle.copy(cam.position).addScaledVector(aim, 0.42);
     for (let i = 0; i < spec.pellets; i++) {
-      const dir = base.clone()
+      const dir = aim.clone()
         .addScaledVector(side, (Math.random() - 0.5) * spec.spread)
         .addScaledVector(lift, (Math.random() - 0.5) * spec.spread)
         .normalize();
       this.game.projectiles.spawn({
-        pos: muzzle.clone(),
+        pos: muzzle.clone().addScaledVector(dir, 0.15),
         vel: dir.multiplyScalar(spec.projectileSpeed),
         damage: spec.damage * this.damageMult(),
         team: 'player',
@@ -281,28 +296,12 @@ export class Player {
       });
     }
     this.game.audio.shoot(this.current);
-    this.game.effects.burst(muzzle.x, muzzle.y, muzzle.z, 0xffe2a0, 0.32);
-  }
-
-  aimPoint(out) {
-    const raycaster = this.game.raycaster;
-    raycaster.setFromCamera(this.game.ndc, this.game.camera);
-    const hits = raycaster.intersectObjects(this.game.aimables, true);
-    this.basis();
-    for (const hit of hits) {
-      const dx = hit.point.x - this.pos.x;
-      const dz = hit.point.z - this.pos.z;
-      if (dx * fwd.x + dz * fwd.z > 0.8) {
-        out.copy(hit.point);
-        return out;
-      }
-    }
-    out.set(this.pos.x + fwd.x * 26, 0.9, this.pos.z + fwd.z * 26);
-    return out;
+    this.game.effects.burst(muzzle.x, muzzle.y, muzzle.z, 0xffe2a0, 0.28);
   }
 
   animate(time, moving) {
     this.mesh.position.set(this.pos.x, 0, this.pos.z);
     this.mesh.userData.tick(time, moving);
+    this.syncPresentation();
   }
 }

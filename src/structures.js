@@ -203,7 +203,7 @@ export class Structures {
     player.basis();
     const dx = hit.x - player.pos.x;
     const dz = hit.z - player.pos.z;
-    if (dx * fwdX(player) + dz * fwdZ(player) < 0.6) return null;
+    if (dx * fwdX(player) + dz * fwdZ(player) < 0.2) return null;
     return hit;
   }
 

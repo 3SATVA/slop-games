@@ -22,14 +22,18 @@ npm run preview
 
 ## Controls
 
-- **WASD** move, **Shift** sprint
-- **Mouse** aim, **click** shoot
-- **R** reload
+First person. Click the clearing to capture the mouse. **Esc** releases it.
+
+- **WASD** moves with the view, **Shift** sprint
+- **Mouse** looks, **click** shoots from the crosshair
+- **R** reload. The gun in your paws kicks and dips
 - **1–4** weapons (pistol, SMG, shotgun, rifle)
-- **B** build mode
+- **B** build mode. The ghost lands on the ground grid under the crosshair, within reach
 - In build mode: **Q / E** rotate, **Z / X** or the mouse wheel to pick an item, **click** to place, **right click** to leave
 - **M** mute
 - **Enter** or **Esc** leaves the peddler's shop
+
+A red edge flashes when you are hit. A mark on the rim of the view points toward whoever did it.
 
 Bullets fly over wooden pallets. Walls, blocks, turrets, and the forcefield stop them. You can walk and shoot through a forcefield. Evil cats cannot.
 

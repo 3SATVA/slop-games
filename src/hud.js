@@ -46,9 +46,10 @@ export class Hud {
         <div id="reload-track" hidden><div id="reload-fill"></div></div>
         <div id="slots"></div>
       </div>
-      <div id="hint" class="chip">WASD move · mouse aim · click fire · Shift sprint · R reload · 1–4 guns · B build</div>
+      <div id="hint" class="chip">Click to look · Esc releases · WASD · click fire · R reload · 1–4 guns · B build</div>
       <div id="build-chip" class="chip" hidden></div>
-      <div id="lock-hint" hidden>Click to aim</div>
+      <div id="lock-hint" hidden>Click to look</div>
+      <div id="hit-dir" hidden><i></i></div>
       <div id="debug-chip" class="chip" hidden></div>
       <div id="stats" hidden></div>
       <section id="screen-start" class="card">
@@ -56,9 +57,10 @@ export class Hud {
         <h1>Whiskerwood</h1>
         <p class="lead">Evil cats are pouring out of the trees. You have a pistol, a round of fish coin, and whatever you can raise between the waves.</p>
         <ul>
-          <li><b>WASD</b> move, <b>mouse</b> aim, <b>click</b> shoot, <b>Shift</b> sprint</li>
+          <li><b>Click</b> to look, <b>Esc</b> to release the mouse</li>
+          <li><b>WASD</b> moves with your view, <b>Shift</b> sprint, <b>click</b> shoot</li>
           <li><b>R</b> reload · <b>1–4</b> weapons · <b>B</b> build</li>
-          <li>In build mode: <b>Q/E</b> rotate, <b>Z/X</b> or wheel to choose, click to place</li>
+          <li>In build mode the ghost sits on the ground under the crosshair. <b>Q/E</b> rotate, <b>Z/X</b> or wheel to choose</li>
           <li>Every 5th wave, Mara opens her pack. Every 20th, King Bramble walks in.</li>
         </ul>
         <p id="best-line" class="muted"></p>
@@ -117,6 +119,7 @@ export class Hud {
       over: this.root.querySelector('#screen-over'),
       overCopy: this.root.querySelector('#over-copy'),
       crosshair: this.root.querySelector('#crosshair'),
+      hitDir: this.root.querySelector('#hit-dir'),
       best: this.root.querySelector('#best-line'),
       selftest: this.root.querySelector('#selftest'),
     };
@@ -248,10 +251,23 @@ export class Hud {
     this.el.crosshair.hidden = true;
   }
 
-  pulseDamage() {
+  pulseDamage(angle = null) {
+    this.el.vignette.classList.remove('hurt');
+    void this.el.vignette.offsetWidth;
     this.el.vignette.classList.add('hurt');
     clearTimeout(this.hurtTimer);
-    this.hurtTimer = setTimeout(() => this.el.vignette.classList.remove('hurt'), 180);
+    this.hurtTimer = setTimeout(() => this.el.vignette.classList.remove('hurt'), 320);
+    if (angle === null || !Number.isFinite(angle)) return;
+    this.el.hitDir.hidden = false;
+    this.el.hitDir.style.transform = `translate(-50%, -50%) rotate(${angle}rad)`;
+    this.el.hitDir.classList.remove('show');
+    void this.el.hitDir.offsetWidth;
+    this.el.hitDir.classList.add('show');
+    clearTimeout(this.hitDirTimer);
+    this.hitDirTimer = setTimeout(() => {
+      this.el.hitDir.classList.remove('show');
+      this.el.hitDir.hidden = true;
+    }, 560);
   }
 
   flashCrosshair() {

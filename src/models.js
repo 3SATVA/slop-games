@@ -342,6 +342,82 @@ export function paintStructure(group, ratio) {
   });
 }
 
+export function createViewmodel() {
+  const root = new Group();
+  const fur = lambert(balance.player.color);
+  const dark = lambert(balance.player.dark);
+  const pad = lambert(0xf3c2ae);
+  const metal = lambert(0x2a2926);
+  const wood = lambert(0x6a4630);
+  const steel = lambert(0x3e342c);
+
+  const armR = addMesh(root, new BoxGeometry(0.07, 0.2, 0.08), fur, 0.24, -0.42, -0.55);
+  armR.rotation.z = 0.55;
+  armR.rotation.x = 0.5;
+  const armL = addMesh(root, new BoxGeometry(0.065, 0.18, 0.07), fur, -0.12, -0.44, -0.7);
+  armL.rotation.z = -0.4;
+  armL.rotation.x = 0.65;
+
+  const right = new Group();
+  right.position.set(0.16, -0.3, -0.62);
+  const rightPaw = addMesh(right, new BoxGeometry(0.13, 0.06, 0.12), fur, 0, 0, 0);
+  addMesh(rightPaw, new BoxGeometry(0.1, 0.02, 0.08), pad, 0, -0.035, 0.01);
+  for (let i = 0; i < 3; i++) {
+    addMesh(right, new BoxGeometry(0.03, 0.035, 0.045), fur, -0.035 + i * 0.035, 0.015, -0.07);
+  }
+  root.add(right);
+
+  const left = new Group();
+  left.position.set(-0.02, -0.32, -0.78);
+  const leftPaw = addMesh(left, new BoxGeometry(0.12, 0.055, 0.1), fur, 0, 0, 0);
+  addMesh(leftPaw, new BoxGeometry(0.09, 0.018, 0.07), pad, 0, -0.032, 0);
+  for (let i = 0; i < 3; i++) {
+    addMesh(left, new BoxGeometry(0.028, 0.03, 0.04), fur, -0.03 + i * 0.03, 0.012, -0.06);
+  }
+  root.add(left);
+
+  const guns = new Group();
+  guns.position.set(0.1, -0.27, -0.68);
+  const pistol = new Group();
+  addMesh(pistol, new BoxGeometry(0.045, 0.055, 0.16), metal, 0, 0.03, -0.02);
+  addMesh(pistol, new BoxGeometry(0.02, 0.02, 0.14), dark, 0, 0.06, -0.12);
+  addMesh(pistol, new BoxGeometry(0.04, 0.09, 0.05), dark, 0, -0.04, 0.05);
+  guns.add(pistol);
+
+  const smg = new Group();
+  addMesh(smg, new BoxGeometry(0.04, 0.05, 0.28), metal, 0, 0.03, -0.08);
+  addMesh(smg, new BoxGeometry(0.018, 0.02, 0.12), steel, 0.03, 0.045, -0.16);
+  addMesh(smg, new BoxGeometry(0.035, 0.1, 0.045), dark, 0, -0.045, 0.04);
+  guns.add(smg);
+
+  const shotgun = new Group();
+  addMesh(shotgun, new BoxGeometry(0.06, 0.05, 0.14), wood, 0, 0.01, 0.06);
+  addMesh(shotgun, new BoxGeometry(0.055, 0.04, 0.26), metal, 0, 0.025, -0.12);
+  addMesh(shotgun, new BoxGeometry(0.035, 0.08, 0.045), dark, 0, -0.045, 0.08);
+  guns.add(shotgun);
+
+  const rifle = new Group();
+  addMesh(rifle, new BoxGeometry(0.04, 0.04, 0.18), wood, 0, 0.01, 0.08);
+  addMesh(rifle, new BoxGeometry(0.025, 0.03, 0.42), steel, 0, 0.035, -0.14);
+  addMesh(rifle, new BoxGeometry(0.028, 0.09, 0.04), dark, 0, -0.04, 0.07);
+  guns.add(rifle);
+
+  root.add(guns);
+  const byId = { pistol, smg, shotgun, rifle };
+  root.userData.setGun = (id) => {
+    for (const [key, gun] of Object.entries(byId)) gun.visible = key === id;
+  };
+  root.userData.setGun('pistol');
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = false;
+    o.receiveShadow = false;
+    o.frustumCulled = false;
+  });
+  root.frustumCulled = false;
+  return root;
+}
+
 export function createGroundTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;

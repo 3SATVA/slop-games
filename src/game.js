@@ -17,7 +17,7 @@ export class Game {
     this.renderer = renderer;
     this.launch = launch;
     this.scene = new Scene();
-    this.camera = new PerspectiveCamera(55, 1, 0.1, 180);
+    this.camera = new PerspectiveCamera(balance.camera.fov, 1, 0.05, 180);
     this.clock = new Clock();
     this.raycaster = new Raycaster();
     this.ndc = new Vector2(0, 0);
@@ -32,6 +32,7 @@ export class Game {
     this.projectiles = new Projectiles(this);
     this.structures = new Structures(this);
     this.player = new Player(this);
+    this.scene.add(this.camera);
     this.enemies = new Enemies(this);
     this.waves = new Waves(this);
     this.hud = new Hud(this);

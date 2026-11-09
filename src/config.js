@@ -35,12 +35,11 @@ export const balance = {
   },
 
   camera: {
-    back: 6.6,
-    shoulder: 1.15,
-    lookAhead: 14,
-    minPitch: -0.42,
-    maxPitch: 0.95,
-    sensitivity: 0.0022,
+    eye: 1.46,
+    fov: 72,
+    minPitch: -1.15,
+    maxPitch: 1.2,
+    sensitivity: 0.00215,
   },
 
   player: {
