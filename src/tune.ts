@@ -44,18 +44,18 @@ export const TUNE = {
   lookHeight: 1.05,
   mouseSens: 0.00215,
 
-  turretYaw: 4.2,
-  turretPitch: 2.8,
+  turretYaw: 8,
+  turretPitch: 6,
   minPitch: -0.32,
   maxPitch: 0.7,
 
-  shellSpeed: 84,
-  shellGravity: 10,
-  shellInherit: 0.28,
-  reload: 0.72,
-  splashRadius: 7.4,
-  directDamage: 64,
-  splashDamage: 48,
+  shellSpeed: 90,
+  shellGravity: 3.5,
+  shellInherit: 0.15,
+  reload: 0.55,
+  splashRadius: 8,
+  directDamage: 100,
+  splashDamage: 70,
 
   targetLength: 4.75,
 };

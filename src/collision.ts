@@ -263,6 +263,33 @@ function rayOBB(
   };
 }
 
+/** Distance along a normalized ray to a sphere. Ignores hits at or behind the origin. */
+export function raySphere(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  cx: number,
+  cy: number,
+  cz: number,
+  radius: number,
+  maxT: number,
+): number | null {
+  const lx = cx - ox;
+  const ly = cy - oy;
+  const lz = cz - oz;
+  const tca = lx * dx + ly * dy + lz * dz;
+  const d2 = lx * lx + ly * ly + lz * lz - tca * tca;
+  const r2 = radius * radius;
+  if (d2 > r2) return null;
+  const thc = Math.sqrt(r2 - d2);
+  const t = tca - thc > 0.05 ? tca - thc : tca + thc;
+  if (t <= 0.05 || t > maxT) return null;
+  return t;
+}
+
 /** Distance along a normalized ray to the y=0 plane, if it hits within maxT. */
 export function rayGroundY(
   oy: number,
@@ -308,4 +335,6 @@ export function runCollisionChecks(): void {
   if (sphereOBB(2.2, 0, 0, 0.4, turned)) {
     throw new Error("rotated box false positive");
   }
+  const sphereT = raySphere(0, 0, -5, 0, 0, 1, 0, 0, 0, 1, 20);
+  if (sphereT === null || Math.abs(sphereT - 4) > 1e-3) throw new Error("raySphere failed");
 }

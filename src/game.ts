@@ -21,8 +21,8 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { createArena } from "./arena.ts";
 import { AudioBus } from "./audio.ts";
-import { raycastColliders, rayGroundY, runCollisionChecks, type Collider } from "./collision.ts";
-import { Combat } from "./combat.ts";
+import { raycastColliders, rayGroundY, raySphere, runCollisionChecks, type Collider } from "./collision.ts";
+import { Combat, type ShellTarget } from "./combat.ts";
 import { createDummies, type Dummy } from "./dummies.ts";
 import { Hud } from "./hud.ts";
 import { Input } from "./input.ts";
@@ -258,9 +258,22 @@ export class Game {
 
     if (control.fire && this.suppressFire <= 0) {
       tank.muzzle(_muzzle, _barrel);
+      let sx = _aim.x - _muzzle.x;
+      let sy = _aim.y - _muzzle.y;
+      let sz = _aim.z - _muzzle.z;
+      const sm = Math.hypot(sx, sy, sz);
+      if (sm < 0.4) {
+        sx = _barrel.x;
+        sy = _barrel.y;
+        sz = _barrel.z;
+      } else {
+        sx /= sm;
+        sy /= sm;
+        sz /= sm;
+      }
       const shot = combat.fire(
         _muzzle.x, _muzzle.y, _muzzle.z,
-        _barrel.x, _barrel.y, _barrel.z,
+        sx, sy, sz,
         tank.vel.x, tank.vel.y, tank.vel.z,
       );
       if (shot) {
@@ -270,7 +283,7 @@ export class Game {
       }
     }
 
-    const booms = combat.update(dt, this.colliders);
+    const booms = combat.update(dt, this.colliders, this.shellTargets());
     this.applyBooms(booms, tank);
     this.audio.setBoost(tank.boosting, tank.fuel);
 
@@ -347,6 +360,16 @@ export class Game {
     this.camera.lookAt(this.lookAt);
   }
 
+  private shellTargets(): ShellTarget[] {
+    const targets: ShellTarget[] = [];
+    for (const dummy of this.dummies) {
+      if (!dummy.alive) continue;
+      dummy.center(_center);
+      targets.push({ tag: `d:${dummy.id}`, x: _center.x, y: _center.y, z: _center.z, radius: 2.4 });
+    }
+    return targets;
+  }
+
   private computeAim(): void {
     const origin = this.camera.position;
     _dir.copy(this.lookAt).sub(origin);
@@ -356,22 +379,39 @@ export class Game {
       return;
     }
     _dir.multiplyScalar(1 / len);
-    const start = len * 0.72;
-    const ox = origin.x + _dir.x * start;
-    const oy = origin.y + _dir.y * start;
-    const oz = origin.z + _dir.z * start;
+    let bestT = 260;
+    let onTarget = false;
+    for (const dummy of this.dummies) {
+      if (!dummy.alive) continue;
+      dummy.center(_center);
+      const t = raySphere(
+        origin.x, origin.y, origin.z,
+        _dir.x, _dir.y, _dir.z,
+        _center.x, _center.y, _center.z,
+        2.6,
+        bestT,
+      );
+      if (t !== null && t > 3.2 && t < bestT) {
+        bestT = t;
+        onTarget = true;
+      }
+    }
+    if (onTarget) {
+      _aim.set(origin.x + _dir.x * bestT, origin.y + _dir.y * bestT, origin.z + _dir.z * bestT);
+      return;
+    }
     const maxT = 280;
-    const hit = raycastColliders(ox, oy, oz, _dir.x, _dir.y, _dir.z, maxT, this.colliders);
-    const ground = rayGroundY(oy, _dir.y, hit ? hit.t : maxT, 0);
-    if (ground !== null) {
-      _aim.set(ox + _dir.x * ground, 0, oz + _dir.z * ground);
+    const hit = raycastColliders(origin.x, origin.y, origin.z, _dir.x, _dir.y, _dir.z, maxT, this.colliders);
+    const ground = rayGroundY(origin.y, _dir.y, hit ? hit.t : maxT, 0);
+    if (ground !== null && ground > 3.2) {
+      _aim.set(origin.x + _dir.x * ground, 0, origin.z + _dir.z * ground);
       return;
     }
-    if (hit) {
-      _aim.set(ox + _dir.x * hit.t, oy + _dir.y * hit.t, oz + _dir.z * hit.t);
+    if (hit && hit.t > 3.2) {
+      _aim.set(origin.x + _dir.x * hit.t, origin.y + _dir.y * hit.t, origin.z + _dir.z * hit.t);
       return;
     }
-    _aim.set(ox + _dir.x * 160, oy + _dir.y * 160, oz + _dir.z * 160);
+    _aim.set(origin.x + _dir.x * 160, origin.y + _dir.y * 160, origin.z + _dir.z * 160);
   }
 
   private applyBooms(

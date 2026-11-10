@@ -10,8 +10,10 @@ import {
   SphereGeometry,
   Vector3,
 } from "three";
-import { raycastColliders, rayGroundY, type Collider } from "./collision.ts";
+import { raycastColliders, rayGroundY, raySphere, type Collider } from "./collision.ts";
 import { TUNE } from "./tune.ts";
+
+export type ShellTarget = { tag: string; x: number; y: number; z: number; radius: number };
 
 export type BoomEvent = {
   x: number;
@@ -166,7 +168,7 @@ export class Combat {
   }
 
   /** Advance shells and explosions. Events are valid until the next call. */
-  update(dt: number, colliders: readonly Collider[]): BoomEvent[] {
+  update(dt: number, colliders: readonly Collider[], targets: readonly ShellTarget[] = []): BoomEvent[] {
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.events.length = 0;
 
@@ -183,8 +185,30 @@ export class Combat {
       let impacted = false;
       if (dist > 1e-5) {
         _dir.copy(shell.vel).multiplyScalar(1 / speed);
-        const hit = raycastColliders(shell.pos.x, shell.pos.y, shell.pos.z, _dir.x, _dir.y, _dir.z, dist, colliders);
-        if (hit) {
+        for (let i = 0; i < targets.length; i++) {
+          const target = targets[i]!;
+          const t = raySphere(
+            shell.pos.x, shell.pos.y, shell.pos.z,
+            _dir.x, _dir.y, _dir.z,
+            target.x, target.y, target.z,
+            target.radius,
+            dist,
+          );
+          if (t !== null && t < hitT) {
+            hitT = t;
+            hx = target.x - (shell.pos.x + _dir.x * t);
+            hy = target.y - (shell.pos.y + _dir.y * t);
+            hz = target.z - (shell.pos.z + _dir.z * t);
+            const nlen = Math.hypot(hx, hy, hz) || 1;
+            hx /= nlen;
+            hy /= nlen;
+            hz /= nlen;
+            direct = target.tag;
+            impacted = true;
+          }
+        }
+        const hit = raycastColliders(shell.pos.x, shell.pos.y, shell.pos.z, _dir.x, _dir.y, _dir.z, hitT, colliders);
+        if (hit && hit.t < hitT) {
           hitT = hit.t;
           hx = hit.nx;
           hy = hit.ny;
