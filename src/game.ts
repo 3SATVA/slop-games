@@ -25,10 +25,37 @@ import { raycastColliders, rayGroundY, raySphere, runCollisionChecks, type Colli
 import { Combat, type ShellTarget } from "./combat.ts";
 import { createDummies, type Dummy } from "./dummies.ts";
 import { Hud } from "./hud.ts";
-import { Input } from "./input.ts";
+import { Input, prefersTouch } from "./input.ts";
 import { Tank } from "./tank.ts";
 import { TUNE } from "./tune.ts";
 import { damp } from "./util.ts";
+
+function portraitOrientation(): boolean {
+  const type = screen.orientation?.type;
+  if (type) return type.startsWith("portrait");
+  if (window.matchMedia("(orientation: landscape)").matches) return false;
+  if (window.matchMedia("(orientation: portrait)").matches) return true;
+  return window.innerHeight > window.innerWidth;
+}
+
+async function lockLandscape(): Promise<void> {
+  const el = document.documentElement as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void> | void;
+  };
+  try {
+    if (!document.fullscreenElement) {
+      const request = el.requestFullscreen?.bind(el) ?? el.webkitRequestFullscreen?.bind(el);
+      if (request) await request();
+    }
+  } catch {
+    /* Desktop and some mobile browsers refuse fullscreen. */
+  }
+  try {
+    await screen.orientation?.lock("landscape");
+  } catch {
+    /* iOS does not support orientation lock. */
+  }
+}
 
 const _aim = new Vector3();
 const _dir = new Vector3();
@@ -59,6 +86,8 @@ export class Game {
   private shake = 0;
   private suppressFire = 0;
   private reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  private touchQuality = prefersTouch();
+  private orientArmed = false;
   private sun: DirectionalLight;
   private clock = 0;
 
@@ -76,11 +105,17 @@ export class Game {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    this.renderer.setPixelRatio(this.pixelRatio());
 
     this.camera = new PerspectiveCamera(68, 1, 0.12, 700);
     this.resize();
-    window.addEventListener("resize", () => this.resize());
+    const onView = () => {
+      this.resize();
+      this.syncPortrait();
+    };
+    window.addEventListener("resize", onView);
+    window.matchMedia("(orientation: portrait)").addEventListener("change", () => this.syncPortrait());
+    screen.orientation?.addEventListener("change", () => this.syncPortrait());
 
     this.scene.background = new Color("#9eb8cc");
     this.scene.fog = new Fog("#d5e2ea", 70, 230);
@@ -89,7 +124,8 @@ export class Game {
     const ambient = new AmbientLight(0xffffff, 0.18);
     this.sun = new DirectionalLight(0xfff1d8, 2.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    const shadow = this.touchQuality ? 1024 : 2048;
+    this.sun.shadow.mapSize.set(shadow, shadow);
     this.sun.shadow.camera.near = 8;
     this.sun.shadow.camera.far = 120;
     this.sun.shadow.camera.left = -42;
@@ -111,7 +147,9 @@ export class Game {
     this.scene.add(arena.group);
     this.staticColliders.push(...arena.colliders);
 
-    this.input.attach(canvas);
+    this.input.attach(canvas, () => this.onTouchLayout());
+    this.syncPortrait();
+    document.getElementById("rotate-lock")?.addEventListener("click", () => this.armLandscape());
     this.hud.showLoading();
     this.hud.onStart(() => this.begin());
 
@@ -154,6 +192,7 @@ export class Game {
 
   private begin(): void {
     if (!this.tank) return;
+    if (document.body.classList.contains("touch")) this.armLandscape();
     this.audio.unlock();
     if (this.mode !== "play") {
       this.mode = "play";
@@ -167,6 +206,11 @@ export class Game {
 
   private frame(dt: number): void {
     this.clock += dt;
+    this.syncPortrait();
+    if (document.body.classList.contains("need-landscape")) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
     const tank = this.tank;
     const combat = this.combat;
     if (!tank || !combat) {
@@ -274,6 +318,7 @@ export class Game {
     }
 
     this.followSun(tank);
+    this.hud.setAirborne(!tank.grounded);
     const kmh = Math.round(tank.vel.length() * 3.6);
     const label = tank.boosting ? "Boost" : tank.grounded ? "Drive" : "Air";
     this.hud.update(dt, kmh, label, tank.fuel, combat.reloadReady, this.kills);
@@ -498,7 +543,44 @@ export class Game {
     const h = Math.max(1, window.innerHeight);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(this.pixelRatio());
     this.renderer.setSize(w, h, false);
+  }
+
+  private pixelRatio(): number {
+    const cap = this.touchQuality ? 2 : 1.75;
+    return Math.min(window.devicePixelRatio || 1, cap);
+  }
+
+  /** Phones must be landscape. The overlay blocks play until they turn sideways. */
+  private syncPortrait(): void {
+    const blocked = document.body.classList.contains("touch") && portraitOrientation();
+    const was = document.body.classList.contains("need-landscape");
+    document.body.classList.toggle("need-landscape", blocked);
+    if (blocked && !was) {
+      this.input.releaseTouches();
+      this.audio.setBoost(false, 0);
+    }
+  }
+
+  private onTouchLayout(): void {
+    this.touchQuality = true;
+    this.sun.shadow.mapSize.set(1024, 1024);
+    const map = this.sun.shadow.map;
+    if (map) {
+      map.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.hud.noteTouch();
+    this.resize();
+    this.syncPortrait();
+  }
+
+  /** First finger tap: fullscreen, then landscape lock. iOS rejects the lock. */
+  private armLandscape(): void {
+    if (this.orientArmed || !document.body.classList.contains("touch")) return;
+    this.orientArmed = true;
+    void lockLandscape();
   }
 
   private addSky(): void {

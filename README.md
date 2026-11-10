@@ -35,6 +35,8 @@ npm run build
 
 Click **Enter arena** to start. The cursor stays free. Esc pauses.
 
+On a phone, the left thumb is a stick and the right side aims. Hold Fire to shoot. Jump, Boost, and airborne roll buttons sit on the right; Reset and Pause are in the corner. Landscape is required: portrait pauses under a full-screen rotate prompt and play resumes when the phone is sideways.
+
 ## Arena
 
 Flat test pad, grid ground, launch ramps, bounce walls, crates, and target dummies. Static posts and two slow patrol tanks take splash damage, die, and respawn after a few seconds.

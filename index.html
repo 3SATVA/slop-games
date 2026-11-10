@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>Bolt Hull</title>
   </head>
   <body>
@@ -52,7 +52,7 @@
         </div>
       </div>
 
-      <p id="hint">
+      <p id="hint" class="desktop-only">
         <kbd>W</kbd><kbd>S</kbd> throttle
         <kbd>A</kbd><kbd>D</kbd> turn
         <kbd>Mouse</kbd> aim
@@ -63,25 +63,63 @@
         <kbd>R</kbd> reset
         <kbd>Esc</kbd> pause
       </p>
+      <p id="hint-touch" class="touch-only">Left stick drives · Right side aims · Hold Fire</p>
+
+      <div id="touch-ui" class="touch-only">
+        <div id="pad-left" data-zone="stick"></div>
+        <div id="pad-right" data-zone="aim"></div>
+        <div id="stick" hidden><div id="stick-knob"></div></div>
+        <div id="touch-corner">
+          <button type="button" data-zone="reset">Reset</button>
+          <button type="button" data-zone="pause">Pause</button>
+        </div>
+        <div id="touch-actions">
+          <div id="roll-row">
+            <button type="button" data-zone="roll-l">Roll L</button>
+            <button type="button" data-zone="roll-r">Roll R</button>
+          </div>
+          <button type="button" id="btn-boost" data-zone="boost">Boost</button>
+          <button type="button" id="btn-jump" data-zone="jump">Jump</button>
+          <button type="button" id="btn-fire" data-zone="fire">Fire</button>
+        </div>
+      </div>
     </div>
 
     <div id="overlay">
       <div class="card">
         <p class="eyebrow" id="eyebrow">Proving ground 01</p>
         <h1 id="title">Bolt Hull</h1>
-        <p class="lede" id="lede">
+        <p class="lede desktop-only" id="lede">
           A test range for a tank that drives like a rocket car. The hull is on the keyboard. The gun is on the mouse.
         </p>
-        <ul class="controls" id="control-list">
+        <p class="lede touch-only" id="lede-touch">
+          A test range for a tank that drives like a rocket car. The left thumb drives. The right thumb aims.
+        </p>
+        <ul class="controls desktop-only" id="control-list">
           <li><span><kbd>W</kbd><kbd>S</kbd></span> Throttle. In the air, pitch the nose.</li>
           <li><span><kbd>A</kbd><kbd>D</kbd></span> Turn the hull. It keeps its momentum.</li>
           <li><span><kbd>Mouse</kbd></span> Cursor aims the gun. The camera follows the hull.</li>
           <li><span><kbd>Click</kbd></span> Fire a shell. It travels, then it splashes.</li>
           <li><span><kbd>Space</kbd> <kbd>Shift</kbd></span> Jump. Shift is a short boost.</li>
         </ul>
+        <ul class="controls touch-only" id="control-list-touch">
+          <li><span>Left</span> Stick throttles and turns. In the air, pitch the nose.</li>
+          <li><span>Right</span> Drag to aim. The camera follows the hull.</li>
+          <li><span>Fire</span> Hold to shoot. Shells travel, then splash.</li>
+          <li><span>Jump</span> Hop. Boost is a short burst. Roll appears in the air.</li>
+        </ul>
         <button id="start" type="button" disabled>Loading tank…</button>
         <p class="fine" id="status">Reading the hull.</p>
       </div>
+    </div>
+
+    <div id="rotate-lock" class="touch-only">
+      <svg viewBox="0 0 80 80" aria-hidden="true">
+        <rect x="28" y="10" width="24" height="40" rx="3" fill="none" stroke="currentColor" stroke-width="3" />
+        <path d="M50 58a22 22 0 1 0-8-18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+        <path d="M42 34l2 10 10-2" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <p>Rotate your phone sideways</p>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

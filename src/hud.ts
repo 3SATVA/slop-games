@@ -11,7 +11,9 @@ export class Hud {
   private hud = must<HTMLDivElement>("hud");
   private title = must<HTMLHeadingElement>("title");
   private lede = must<HTMLParagraphElement>("lede");
+  private ledeTouch = must<HTMLParagraphElement>("lede-touch");
   private controls = must<HTMLUListElement>("control-list");
+  private controlsTouch = must<HTMLUListElement>("control-list-touch");
   private button = must<HTMLButtonElement>("start");
   private status = must<HTMLParagraphElement>("status");
   private speed = must<HTMLSpanElement>("speed-value");
@@ -25,8 +27,10 @@ export class Hud {
   private hit = must<HTMLDivElement>("hit-mark");
   private toastEl = must<HTMLDivElement>("toast");
   private hint = must<HTMLParagraphElement>("hint");
+  private hintTouch = must<HTMLParagraphElement>("hint-touch");
   private toastTimer = 0;
   private hintTimer = 0;
+  private screen: "loading" | "menu" | "paused" | "play" | "error" = "loading";
 
   constructor() {
     this.arc.style.strokeDasharray = `${ARC}`;
@@ -38,56 +42,70 @@ export class Hud {
   }
 
   showLoading(): void {
-    document.body.classList.remove("playing");
+    this.screen = "loading";
+    document.body.classList.remove("playing", "airborne");
     this.overlay.hidden = false;
     this.overlay.classList.remove("paused");
     this.hud.hidden = true;
     this.title.textContent = "Bolt Hull";
-    this.lede.hidden = false;
-    this.controls.hidden = false;
+    this.setIntro(true);
     this.button.disabled = true;
     this.button.textContent = "Loading tank…";
   }
 
   showMenu(note: string): void {
-    document.body.classList.remove("playing");
+    this.screen = "menu";
+    document.body.classList.remove("playing", "airborne");
     this.overlay.hidden = false;
     this.overlay.classList.remove("paused");
     this.hud.hidden = true;
     this.title.textContent = "Bolt Hull";
-    this.lede.hidden = false;
-    this.controls.hidden = false;
+    this.setIntro(true);
     this.button.disabled = false;
-    this.button.textContent = "Enter arena";
+    this.button.textContent = this.touch() ? "Tap to start" : "Enter arena";
     this.status.textContent = note;
   }
 
   showPaused(): void {
-    document.body.classList.remove("playing");
+    this.screen = "paused";
+    document.body.classList.remove("playing", "airborne");
     this.overlay.hidden = false;
     this.overlay.classList.add("paused");
     this.title.textContent = "Paused";
-    this.lede.hidden = true;
-    this.controls.hidden = true;
+    this.setIntro(false);
     this.button.disabled = false;
     this.button.textContent = "Resume";
-    this.status.textContent = "Click resume. The cursor aims the gun.";
+    this.status.textContent = this.touch()
+      ? "Tap resume. Drag the right side to aim."
+      : "Click resume. The cursor aims the gun.";
   }
 
   showPlay(): void {
+    this.screen = "play";
     document.body.classList.add("playing");
     this.overlay.hidden = true;
     this.hud.hidden = false;
     this.hint.classList.remove("dim");
+    this.hintTouch.classList.remove("dim");
     this.hintTimer = 12;
   }
 
   showError(message: string): void {
-    document.body.classList.remove("playing");
+    this.screen = "error";
+    document.body.classList.remove("playing", "airborne");
     this.overlay.hidden = false;
     this.button.disabled = true;
     this.button.textContent = "Could not start";
     this.status.textContent = message;
+  }
+
+  noteTouch(): void {
+    if (this.screen === "menu") this.button.textContent = "Tap to start";
+    if (this.screen === "paused") this.status.textContent = "Tap resume. Drag the right side to aim.";
+  }
+
+  setAirborne(airborne: boolean): void {
+    document.body.classList.toggle("airborne", airborne);
   }
 
   update(
@@ -113,8 +131,22 @@ export class Hud {
     }
     if (this.hintTimer > 0) {
       this.hintTimer -= dt;
-      if (this.hintTimer <= 0) this.hint.classList.add("dim");
+      if (this.hintTimer <= 0) {
+        this.hint.classList.add("dim");
+        this.hintTouch.classList.add("dim");
+      }
     }
+  }
+
+  private touch(): boolean {
+    return document.body.classList.contains("touch");
+  }
+
+  private setIntro(show: boolean): void {
+    this.lede.hidden = !show;
+    this.ledeTouch.hidden = !show;
+    this.controls.hidden = !show;
+    this.controlsTouch.hidden = !show;
   }
 
   setAim(x: number, y: number): void {

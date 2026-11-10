@@ -337,11 +337,11 @@ export class Tank {
     _flat.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const horizForward = this.vel.x * _flat.x + this.vel.z * _flat.z;
     if (this.grounded && control.throttle > 0) {
-      this.vel.addScaledVector(_flat, TUNE.groundAccel * dt);
+      this.vel.addScaledVector(_flat, TUNE.groundAccel * control.throttle * dt);
     } else if (this.grounded && control.throttle < 0 && horizForward > 0.4) {
-      this.vel.addScaledVector(_flat, -TUNE.brake * dt);
+      this.vel.addScaledVector(_flat, TUNE.brake * control.throttle * dt);
     } else if (this.grounded && control.throttle < 0) {
-      this.vel.addScaledVector(_flat, -TUNE.reverseAccel * dt);
+      this.vel.addScaledVector(_flat, TUNE.reverseAccel * control.throttle * dt);
     }
 
     if (!this.grounded) {
