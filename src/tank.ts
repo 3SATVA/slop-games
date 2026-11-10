@@ -326,7 +326,13 @@ export class Tank {
       this.vel.y -= TUNE.gravity * scale * dt;
     }
 
-    if (this.boosting) this.vel.addScaledVector(_fwd, TUNE.boostAccel * dt);
+    if (this.boosting) {
+      const along = this.vel.x * _fwd.x + this.vel.y * _fwd.y + this.vel.z * _fwd.z;
+      if (along < TUNE.boostMax) {
+        const add = Math.min(TUNE.boostAccel * dt, TUNE.boostMax - along);
+        this.vel.addScaledVector(_fwd, add);
+      }
+    }
 
     _flat.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const horizForward = this.vel.x * _flat.x + this.vel.z * _flat.z;
@@ -388,6 +394,7 @@ export class Tank {
     const lz = _target.z - this.turretPivot.position.z;
     const yaw = Math.atan2(lx, lz);
     const pitch = Math.atan2(ly, Math.max(Math.hypot(lx, lz), 0.001));
+    // +Y rotation swings barrel +Z toward +X, and -X rotation pitches it up.
     this.turretPivot.rotation.y = moveAngle(this.turretPivot.rotation.y, yaw, TUNE.turretYaw * dt);
     const clamped = clamp(pitch, TUNE.minPitch, TUNE.maxPitch);
     this.barrelPivot.rotation.x = moveAngle(this.barrelPivot.rotation.x, -clamped, TUNE.turretPitch * dt);

@@ -9,38 +9,36 @@ export type Control = {
   jump: boolean;
   fire: boolean;
   reset: boolean;
-  recenter: boolean;
-  lookX: number;
-  lookY: number;
-  arrowYaw: number;
-  arrowPitch: number;
+  pointerX: number;
+  pointerY: number;
 };
 
 export class Input {
   private keys = new Set<string>();
-  private dx = 0;
-  private dy = 0;
   private fireQueued = false;
   private jumpQueued = false;
   private jumpAt = 0;
   private resetQueued = false;
-  private recenterQueued = false;
-  private dragging = false;
+  private pauseQueued = false;
+  private pointerX = 0;
+  private pointerY = 0;
   canvas: HTMLCanvasElement | null = null;
 
   attach(canvas: HTMLCanvasElement): void {
     this.canvas = canvas;
+    this.pointerX = window.innerWidth * 0.5;
+    this.pointerY = window.innerHeight * 0.5;
 
     window.addEventListener("keydown", (e) => {
       if (e.repeat) return;
-      if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
+      if (e.code === "Space") e.preventDefault();
       this.keys.add(e.code);
       if (e.code === "Space") {
         this.jumpQueued = true;
         this.jumpAt = performance.now();
       }
       if (e.code === "KeyR") this.resetQueued = true;
-      if (e.code === "KeyC") this.recenterQueued = true;
+      if (e.code === "Escape") this.pauseQueued = true;
     });
 
     window.addEventListener("keyup", (e) => {
@@ -49,30 +47,21 @@ export class Input {
 
     window.addEventListener("blur", () => {
       this.keys.clear();
-      this.dragging = false;
     });
 
-    document.addEventListener("mousemove", (e) => {
-      const locked = document.pointerLockElement === canvas;
-      if (locked || this.dragging) {
-        this.dx += e.movementX;
-        this.dy += e.movementY;
-      }
+    window.addEventListener("mousemove", (e) => {
+      this.pointerX = e.clientX;
+      this.pointerY = e.clientY;
     });
 
     canvas.addEventListener("mousedown", (e) => {
       if (e.button === 0) this.fireQueued = true;
-      if (e.button === 2) this.dragging = true;
-    });
-
-    window.addEventListener("mouseup", (e) => {
-      if (e.button === 2) this.dragging = false;
     });
 
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
-  /** Mouse deltas are consumed. Jump stays latched until the tank takes it or it expires. */
+  /** One-shot edges are consumed. Jump stays latched until the tank takes it or it expires. */
   read(airborne: boolean): Control {
     const w = this.keys.has("KeyW");
     const s = this.keys.has("KeyS");
@@ -95,19 +84,19 @@ export class Input {
       jump,
       fire: this.fireQueued,
       reset: this.resetQueued,
-      recenter: this.recenterQueued,
-      lookX: this.dx,
-      lookY: this.dy,
-      arrowYaw: (this.keys.has("ArrowRight") ? 1 : 0) - (this.keys.has("ArrowLeft") ? 1 : 0),
-      arrowPitch: (this.keys.has("ArrowDown") ? 1 : 0) - (this.keys.has("ArrowUp") ? 1 : 0),
+      pointerX: this.pointerX,
+      pointerY: this.pointerY,
     };
 
-    this.dx = 0;
-    this.dy = 0;
     this.fireQueued = false;
     this.resetQueued = false;
-    this.recenterQueued = false;
     return control;
+  }
+
+  takePause(): boolean {
+    const pause = this.pauseQueued;
+    this.pauseQueued = false;
+    return pause;
   }
 
   consumeJump(): void {

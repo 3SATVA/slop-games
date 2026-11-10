@@ -1,6 +1,6 @@
 # Bolt Hull
 
-A fast arcade tank prototype. The hull handles like a rocket car — jump, boost, drift, and bounce — while the turret tracks a third-person crosshair and fires shells that actually travel.
+A fast arcade tank prototype. The hull handles like a rocket car — jump, boost, drift, and bounce — while the turret tracks the cursor and fires shells that actually travel.
 
 The player tank is the Blender FBX in `public/assets/tank.fbx`. It is five separate meshes (hull, lower hull, tracks, turret, barrel) with no parent hierarchy, so the game splits the turret and barrel at load time and aims them independently.
 
@@ -25,16 +25,15 @@ npm run build
 | --- | --- |
 | W / S | Throttle forward and back. In the air, pitch the nose (S pulls up). |
 | A / D | Turn the hull. Speed carries, so a hard turn slides. |
-| Mouse | Orbit the camera. The turret and barrel track the crosshair. |
+| Mouse | Aim. The reticle sits on the cursor, and the turret tracks that point. The camera stays behind the hull. |
 | Left click | Fire. Shells have travel time, drop, splash, and knockback. |
 | Space | Jump. |
-| Shift | Boost. Drains the meter, recharges after a short delay. |
+| Shift | Boost. A short burst. The meter drains quickly and refills slowly. |
 | Q / E | Roll while airborne. Landing self-rights the hull. |
-| C | Recenter the camera behind the hull. |
 | R | Reset to the start line. |
-| Arrow keys | Aim when the pointer is not locked. Right-drag does the same. |
+| Esc | Pause. |
 
-Click **Enter arena** to capture the mouse. Esc pauses.
+Click **Enter arena** to start. The cursor stays free. Esc pauses.
 
 ## Arena
 

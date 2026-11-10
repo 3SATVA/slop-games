@@ -20,6 +20,7 @@ export class Hud {
   private boostBlock = must<HTMLDivElement>("boost-block");
   private kills = must<HTMLElement>("kill-count");
   private arc = must<SVGCircleElement>("reload-arc");
+  private reticle = must<HTMLDivElement>("reticle-wrap");
   private gun = must<HTMLDivElement>("gun-mark");
   private hit = must<HTMLDivElement>("hit-mark");
   private toastEl = must<HTMLDivElement>("toast");
@@ -37,6 +38,7 @@ export class Hud {
   }
 
   showLoading(): void {
+    document.body.classList.remove("playing");
     this.overlay.hidden = false;
     this.overlay.classList.remove("paused");
     this.hud.hidden = true;
@@ -48,6 +50,7 @@ export class Hud {
   }
 
   showMenu(note: string): void {
+    document.body.classList.remove("playing");
     this.overlay.hidden = false;
     this.overlay.classList.remove("paused");
     this.hud.hidden = true;
@@ -60,6 +63,7 @@ export class Hud {
   }
 
   showPaused(): void {
+    document.body.classList.remove("playing");
     this.overlay.hidden = false;
     this.overlay.classList.add("paused");
     this.title.textContent = "Paused";
@@ -67,10 +71,11 @@ export class Hud {
     this.controls.hidden = true;
     this.button.disabled = false;
     this.button.textContent = "Resume";
-    this.status.textContent = "Click to capture the mouse.";
+    this.status.textContent = "Click resume. The cursor aims the gun.";
   }
 
   showPlay(): void {
+    document.body.classList.add("playing");
     this.overlay.hidden = true;
     this.hud.hidden = false;
     this.hint.classList.remove("dim");
@@ -78,6 +83,7 @@ export class Hud {
   }
 
   showError(message: string): void {
+    document.body.classList.remove("playing");
     this.overlay.hidden = false;
     this.button.disabled = true;
     this.button.textContent = "Could not start";
@@ -109,6 +115,13 @@ export class Hud {
       this.hintTimer -= dt;
       if (this.hintTimer <= 0) this.hint.classList.add("dim");
     }
+  }
+
+  setAim(x: number, y: number): void {
+    this.reticle.style.left = `${x}px`;
+    this.reticle.style.top = `${y}px`;
+    this.hit.style.left = `${x}px`;
+    this.hit.style.top = `${y}px`;
   }
 
   setGunMark(x: number, y: number, visible: boolean): void {

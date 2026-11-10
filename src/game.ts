@@ -28,10 +28,11 @@ import { Hud } from "./hud.ts";
 import { Input } from "./input.ts";
 import { Tank } from "./tank.ts";
 import { TUNE } from "./tune.ts";
-import { clamp, damp } from "./util.ts";
+import { damp } from "./util.ts";
 
 const _aim = new Vector3();
 const _dir = new Vector3();
+const _ndc = new Vector3();
 const _muzzle = new Vector3();
 const _barrel = new Vector3();
 const _desired = new Vector3();
@@ -53,8 +54,6 @@ export class Game {
   private readonly staticColliders: Collider[] = [];
   private mode: "loading" | "menu" | "play" = "loading";
   private kills = 0;
-  private orbitYaw = 0;
-    private orbitPitch = 0.28;
   private camPos = new Vector3(16, 8, -24);
   private lookAt = new Vector3(0, 1, -10);
   private shake = 0;
@@ -62,7 +61,6 @@ export class Game {
   private reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   private sun: DirectionalLight;
   private clock = 0;
-  private usingLock = false;
 
   constructor() {
     const canvas = document.querySelector<HTMLCanvasElement>("#view");
@@ -117,16 +115,6 @@ export class Game {
     this.hud.showLoading();
     this.hud.onStart(() => this.begin());
 
-    document.addEventListener("pointerlockchange", () => {
-      const locked = document.pointerLockElement === canvas;
-      if (locked) {
-        this.usingLock = true;
-        if (this.mode === "play") this.hud.showPlay();
-      } else if (this.usingLock && this.mode === "play") {
-        this.hud.showPaused();
-      }
-    });
-
     this.dummies = createDummies(arena.platform);
     for (const dummy of this.dummies) this.scene.add(dummy.group);
 
@@ -166,16 +154,9 @@ export class Game {
 
   private begin(): void {
     if (!this.tank) return;
-    const canvas = this.input.canvas;
-    if (canvas && document.pointerLockElement !== canvas) {
-      const lock = canvas.requestPointerLock();
-      void Promise.resolve(lock).catch(() => undefined);
-    }
     this.audio.unlock();
     if (this.mode !== "play") {
       this.mode = "play";
-      this.orbitYaw = 0;
-      this.orbitPitch = TUNE.camPitch;
       this.suppressFire = 0.25;
       this.placeChase(1);
     } else {
@@ -194,6 +175,7 @@ export class Game {
     }
 
     if (this.mode !== "play") {
+      this.input.takePause();
       for (const dummy of this.dummies) dummy.update(dt, tank.pos.x, tank.pos.z);
       this.menuFrame(dt, tank);
       this.renderer.render(this.scene, this.camera);
@@ -201,6 +183,15 @@ export class Game {
     }
 
     if (!this.hudPlaying()) {
+      this.input.takePause();
+      this.input.read(false);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    if (this.input.takePause()) {
+      this.input.read(!tank.grounded);
+      this.hud.showPaused();
       this.renderer.render(this.scene, this.camera);
       return;
     }
@@ -214,22 +205,9 @@ export class Game {
 
     if (control.reset || this.outOfBounds(tank)) {
       tank.reset(TUNE.spawnX, TUNE.spawnZ);
-      this.orbitYaw = 0;
-      this.orbitPitch = TUNE.camPitch;
       this.placeChase(1);
       if (!control.reset) this.hud.toast("Back on the pad");
     }
-    if (control.recenter) {
-      this.orbitYaw = 0;
-      this.orbitPitch = TUNE.camPitch;
-    }
-
-    this.orbitYaw += control.lookX * TUNE.mouseSens + control.arrowYaw * 1.7 * dt;
-    this.orbitPitch = clamp(
-      this.orbitPitch + control.lookY * TUNE.mouseSens + control.arrowPitch * 1.15 * dt,
-      0.08,
-      1.15,
-    );
 
     const steps = Math.min(6, Math.max(1, Math.round(dt / (1 / 120))));
     const step = dt / steps;
@@ -251,7 +229,8 @@ export class Game {
     }
 
     this.placeChase(dt);
-    this.computeAim();
+    this.computeAim(control.pointerX, control.pointerY);
+    this.hud.setAim(control.pointerX, control.pointerY);
     tank.aim(dt, _aim);
     tank.present(dt, control);
     tank.object.updateMatrixWorld(true);
@@ -296,14 +275,14 @@ export class Game {
 
     this.followSun(tank);
     const kmh = Math.round(tank.vel.length() * 3.6);
-    const label = !tank.grounded ? (tank.boosting ? "Fly" : "Air") : tank.boosting ? "Boost" : "Drive";
+    const label = tank.boosting ? "Boost" : tank.grounded ? "Drive" : "Air";
     this.hud.update(dt, kmh, label, tank.fuel, combat.reloadReady, this.kills);
     this.projectGun(tank);
     this.applyShake(dt);
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** True when the pause card is hidden. Pointer-lock exit shows it again. */
+  /** True when the pause card is hidden. Esc shows it again. */
   private hudPlaying(): boolean {
     return document.getElementById("overlay")?.hidden !== false;
   }
@@ -320,7 +299,7 @@ export class Game {
     tank.aim(dt, aim);
     tank.present(dt, {
       throttle: 0, turn: 0, pitch: 0, roll: 0, boost: false, jump: false,
-      fire: false, reset: false, recenter: false, lookX: 0, lookY: 0, arrowYaw: 0, arrowPitch: 0,
+      fire: false, reset: false, pointerX: 0, pointerY: 0,
     });
     this.followSun(tank);
   }
@@ -328,8 +307,8 @@ export class Game {
   private placeChase(dt: number): void {
     const tank = this.tank;
     if (!tank) return;
-    const yaw = tank.yaw + this.orbitYaw;
-    const pitch = this.orbitPitch;
+    const yaw = tank.yaw;
+    const pitch = TUNE.camPitch;
     const dist = TUNE.camDist + Math.min(tank.vel.length(), 40) * 0.035;
     const cp = Math.cos(pitch);
     _desired.set(
@@ -370,9 +349,20 @@ export class Game {
     return targets;
   }
 
-  private computeAim(): void {
+  /** Ray from the camera through the cursor. Targets, then the ground, then a far point. */
+  private computeAim(pointerX: number, pointerY: number): void {
+    const canvas = this.input.canvas;
+    const rect = canvas?.getBoundingClientRect();
+    const width = rect && rect.width > 0 ? rect.width : window.innerWidth;
+    const height = rect && rect.height > 0 ? rect.height : window.innerHeight;
+    const left = rect ? rect.left : 0;
+    const top = rect ? rect.top : 0;
+    const x = ((pointerX - left) / width) * 2 - 1;
+    const y = -((pointerY - top) / height) * 2 + 1;
+    _ndc.set(x, y, 0.5);
+    _ndc.unproject(this.camera);
     const origin = this.camera.position;
-    _dir.copy(this.lookAt).sub(origin);
+    _dir.copy(_ndc).sub(origin);
     const len = _dir.length();
     if (len < 0.001) {
       _aim.copy(origin);
