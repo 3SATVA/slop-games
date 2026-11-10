@@ -1,0 +1,516 @@
+import {
+  ACESFilmicToneMapping,
+  AmbientLight,
+  BackSide,
+  Color,
+  DirectionalLight,
+  Fog,
+  HemisphereLight,
+  Mesh,
+  PCFShadowMap,
+  PerspectiveCamera,
+  PMREMGenerator,
+  Scene,
+  ShaderMaterial,
+  SphereGeometry,
+  SRGBColorSpace,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+import { createArena } from "./arena.ts";
+import { AudioBus } from "./audio.ts";
+import { raycastColliders, rayGroundY, runCollisionChecks, type Collider } from "./collision.ts";
+import { Combat } from "./combat.ts";
+import { createDummies, type Dummy } from "./dummies.ts";
+import { Hud } from "./hud.ts";
+import { Input } from "./input.ts";
+import { Tank } from "./tank.ts";
+import { TUNE } from "./tune.ts";
+import { clamp, damp } from "./util.ts";
+
+const _aim = new Vector3();
+const _dir = new Vector3();
+const _muzzle = new Vector3();
+const _barrel = new Vector3();
+const _desired = new Vector3();
+const _look = new Vector3();
+const _center = new Vector3();
+const _sun = new Vector3();
+
+export class Game {
+  private renderer: WebGLRenderer;
+  private scene = new Scene();
+  private camera: PerspectiveCamera;
+  private input = new Input();
+  private audio = new AudioBus();
+  private hud = new Hud();
+  private tank: Tank | null = null;
+  private dummies: Dummy[] = [];
+  private combat: Combat | null = null;
+  private colliders: Collider[] = [];
+  private readonly staticColliders: Collider[] = [];
+  private mode: "loading" | "menu" | "play" = "loading";
+  private kills = 0;
+  private orbitYaw = 0;
+    private orbitPitch = 0.28;
+  private camPos = new Vector3(16, 8, -24);
+  private lookAt = new Vector3(0, 1, -10);
+  private shake = 0;
+  private suppressFire = 0;
+  private reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  private sun: DirectionalLight;
+  private clock = 0;
+  private usingLock = false;
+
+  constructor() {
+    const canvas = document.querySelector<HTMLCanvasElement>("#view");
+    if (!canvas) throw new Error("Missing canvas");
+    this.renderer = new WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: "high-performance",
+      failIfMajorPerformanceCaveat: false,
+    });
+    this.renderer.outputColorSpace = SRGBColorSpace;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+
+    this.camera = new PerspectiveCamera(68, 1, 0.12, 700);
+    this.resize();
+    window.addEventListener("resize", () => this.resize());
+
+    this.scene.background = new Color("#9eb8cc");
+    this.scene.fog = new Fog("#d5e2ea", 70, 230);
+
+    const hemi = new HemisphereLight(0xd5e7f5, 0x3d4036, 0.7);
+    const ambient = new AmbientLight(0xffffff, 0.18);
+    this.sun = new DirectionalLight(0xfff1d8, 2.6);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.camera.near = 8;
+    this.sun.shadow.camera.far = 120;
+    this.sun.shadow.camera.left = -42;
+    this.sun.shadow.camera.right = 42;
+    this.sun.shadow.camera.top = 42;
+    this.sun.shadow.camera.bottom = -42;
+    this.sun.shadow.bias = -0.00025;
+    this.sun.shadow.normalBias = 0.04;
+    const rim = new DirectionalLight(0xbfd4e8, 0.55);
+    rim.position.set(-30, 18, -20);
+    this.scene.add(hemi, ambient, this.sun, this.sun.target, rim);
+
+    const pmrem = new PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    this.addSky();
+    const arena = createArena(this.renderer);
+    this.scene.add(arena.group);
+    this.staticColliders.push(...arena.colliders);
+
+    this.input.attach(canvas);
+    this.hud.showLoading();
+    this.hud.onStart(() => this.begin());
+
+    document.addEventListener("pointerlockchange", () => {
+      const locked = document.pointerLockElement === canvas;
+      if (locked) {
+        this.usingLock = true;
+        if (this.mode === "play") this.hud.showPlay();
+      } else if (this.usingLock && this.mode === "play") {
+        this.hud.showPaused();
+      }
+    });
+
+    this.dummies = createDummies(arena.platform);
+    for (const dummy of this.dummies) this.scene.add(dummy.group);
+
+    const fx = new Combat(this.scene);
+    this.combat = fx;
+
+    runCollisionChecks();
+  }
+
+  async init(): Promise<void> {
+    try {
+      const fbx = await new FBXLoader().loadAsync("/assets/tank.fbx");
+      const tank = Tank.fromModel(fbx);
+      tank.reset(TUNE.spawnX, TUNE.spawnZ);
+      this.scene.add(tank.object);
+      this.tank = tank;
+      this.mode = "menu";
+      this.hud.showMenu(tank.modelNote);
+      this.snapShowcase(0);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The tank model failed to load.";
+      this.hud.showError(message);
+      console.error(error);
+    }
+  }
+
+  startLoop(): void {
+    let last = performance.now();
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      this.frame(dt);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  private begin(): void {
+    if (!this.tank) return;
+    const canvas = this.input.canvas;
+    if (canvas && document.pointerLockElement !== canvas) {
+      const lock = canvas.requestPointerLock();
+      void Promise.resolve(lock).catch(() => undefined);
+    }
+    this.audio.unlock();
+    if (this.mode !== "play") {
+      this.mode = "play";
+      this.orbitYaw = 0;
+      this.orbitPitch = TUNE.camPitch;
+      this.suppressFire = 0.25;
+      this.placeChase(1);
+    } else {
+      this.suppressFire = 0.2;
+    }
+    this.hud.showPlay();
+  }
+
+  private frame(dt: number): void {
+    this.clock += dt;
+    const tank = this.tank;
+    const combat = this.combat;
+    if (!tank || !combat) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    if (this.mode !== "play") {
+      for (const dummy of this.dummies) dummy.update(dt, tank.pos.x, tank.pos.z);
+      this.menuFrame(dt, tank);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    if (!this.hudPlaying()) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    for (const dummy of this.dummies) dummy.update(dt, tank.pos.x, tank.pos.z);
+    this.collectColliders();
+
+    this.suppressFire = Math.max(0, this.suppressFire - dt);
+    const control = this.input.read(!tank.grounded);
+    if (this.suppressFire > 0) control.fire = false;
+
+    if (control.reset || this.outOfBounds(tank)) {
+      tank.reset(TUNE.spawnX, TUNE.spawnZ);
+      this.orbitYaw = 0;
+      this.orbitPitch = TUNE.camPitch;
+      this.placeChase(1);
+      if (!control.reset) this.hud.toast("Back on the pad");
+    }
+    if (control.recenter) {
+      this.orbitYaw = 0;
+      this.orbitPitch = TUNE.camPitch;
+    }
+
+    this.orbitYaw += control.lookX * TUNE.mouseSens + control.arrowYaw * 1.7 * dt;
+    this.orbitPitch = clamp(
+      this.orbitPitch + control.lookY * TUNE.mouseSens + control.arrowPitch * 1.15 * dt,
+      0.08,
+      1.15,
+    );
+
+    const steps = Math.min(6, Math.max(1, Math.round(dt / (1 / 120))));
+    const step = dt / steps;
+    let impact = 0;
+    let jumped = false;
+    for (let i = 0; i < steps; i++) {
+      const hit = tank.simulate(step, this.colliders, control, () => {
+        if (!jumped) {
+          jumped = true;
+          this.input.consumeJump();
+        }
+      });
+      if (hit > impact) impact = hit;
+    }
+    if (jumped) this.audio.jump();
+    if (impact > 0) {
+      combat.puff(tank.pos.x, 0.2, tank.pos.z);
+      this.shake = Math.max(this.shake, Math.min(0.35, impact * 0.02));
+    }
+
+    this.placeChase(dt);
+    this.computeAim();
+    tank.aim(dt, _aim);
+    tank.present(dt, control);
+    tank.object.updateMatrixWorld(true);
+
+    if (control.fire && this.suppressFire <= 0) {
+      tank.muzzle(_muzzle, _barrel);
+      const shot = combat.fire(
+        _muzzle.x, _muzzle.y, _muzzle.z,
+        _barrel.x, _barrel.y, _barrel.z,
+        tank.vel.x, tank.vel.y, tank.vel.z,
+      );
+      if (shot) {
+        tank.flashMuzzle();
+        this.audio.fire();
+        this.shake = Math.max(this.shake, 0.04);
+      }
+    }
+
+    const booms = combat.update(dt, this.colliders);
+    this.applyBooms(booms, tank);
+    this.audio.setBoost(tank.boosting, tank.fuel);
+
+    if (!this.reduceMotion) {
+      const speed = tank.vel.length();
+      const fov = 68 + Math.min(speed, 42) * 0.28 + (tank.boosting ? 3.5 : 0);
+      this.camera.fov = damp(this.camera.fov, fov, 4, dt);
+      this.camera.updateProjectionMatrix();
+    }
+
+    this.followSun(tank);
+    const kmh = Math.round(tank.vel.length() * 3.6);
+    const label = !tank.grounded ? (tank.boosting ? "Fly" : "Air") : tank.boosting ? "Boost" : "Drive";
+    this.hud.update(dt, kmh, label, tank.fuel, combat.reloadReady, this.kills);
+    this.projectGun(tank);
+    this.applyShake(dt);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** True when the pause card is hidden. Pointer-lock exit shows it again. */
+  private hudPlaying(): boolean {
+    return document.getElementById("overlay")?.hidden !== false;
+  }
+
+  private menuFrame(dt: number, tank: Tank): void {
+    const ang = this.clock * 0.13;
+    _desired.set(Math.sin(ang) * 14, 5.2, TUNE.spawnZ + Math.cos(ang) * 12);
+    _look.set(TUNE.spawnX, tank.parkY * 0.7, TUNE.spawnZ + 1.5);
+    this.camPos.lerp(_desired, 1 - Math.exp(-1.4 * dt));
+    this.lookAt.lerp(_look, 1 - Math.exp(-1.4 * dt));
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.lookAt);
+    const aim = _aim.set(Math.sin(this.clock * 0.45) * 10, 1.6, TUNE.spawnZ + 16);
+    tank.aim(dt, aim);
+    tank.present(dt, {
+      throttle: 0, turn: 0, pitch: 0, roll: 0, boost: false, jump: false,
+      fire: false, reset: false, recenter: false, lookX: 0, lookY: 0, arrowYaw: 0, arrowPitch: 0,
+    });
+    this.followSun(tank);
+  }
+
+  private placeChase(dt: number): void {
+    const tank = this.tank;
+    if (!tank) return;
+    const yaw = tank.yaw + this.orbitYaw;
+    const pitch = this.orbitPitch;
+    const dist = TUNE.camDist + Math.min(tank.vel.length(), 40) * 0.035;
+    const cp = Math.cos(pitch);
+    _desired.set(
+      tank.pos.x - Math.sin(yaw) * cp * dist,
+      tank.pos.y + Math.sin(pitch) * dist * 0.92 + 0.4,
+      tank.pos.z - Math.cos(yaw) * cp * dist,
+    );
+    const lead = 7.5;
+    _look.set(
+      tank.pos.x + Math.sin(yaw) * lead,
+      tank.pos.y + TUNE.lookHeight,
+      tank.pos.z + Math.cos(yaw) * lead,
+    );
+    const offset = _sun.copy(_desired).sub(_look);
+    const len = offset.length();
+    if (len > 0.01) {
+      offset.multiplyScalar(1 / len);
+      const hit = raycastColliders(_look.x, _look.y, _look.z, offset.x, offset.y, offset.z, len, this.colliders);
+      if (hit && hit.t > 0.5) {
+        _desired.copy(_look).addScaledVector(offset, Math.max(0.7, hit.t - 0.4));
+      }
+    }
+    _desired.y = Math.max(0.45, _desired.y);
+    const k = dt >= 1 ? 1 : 1 - Math.exp(-14 * dt);
+    this.camPos.lerp(_desired, k);
+    this.lookAt.lerp(_look, k);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.lookAt);
+  }
+
+  private computeAim(): void {
+    const origin = this.camera.position;
+    _dir.copy(this.lookAt).sub(origin);
+    const len = _dir.length();
+    if (len < 0.001) {
+      _aim.copy(origin);
+      return;
+    }
+    _dir.multiplyScalar(1 / len);
+    const start = len * 0.72;
+    const ox = origin.x + _dir.x * start;
+    const oy = origin.y + _dir.y * start;
+    const oz = origin.z + _dir.z * start;
+    const maxT = 280;
+    const hit = raycastColliders(ox, oy, oz, _dir.x, _dir.y, _dir.z, maxT, this.colliders);
+    const ground = rayGroundY(oy, _dir.y, hit ? hit.t : maxT, 0);
+    if (ground !== null) {
+      _aim.set(ox + _dir.x * ground, 0, oz + _dir.z * ground);
+      return;
+    }
+    if (hit) {
+      _aim.set(ox + _dir.x * hit.t, oy + _dir.y * hit.t, oz + _dir.z * hit.t);
+      return;
+    }
+    _aim.set(ox + _dir.x * 160, oy + _dir.y * 160, oz + _dir.z * 160);
+  }
+
+  private applyBooms(
+    booms: { x: number; y: number; z: number; radius: number; direct: string | null }[],
+    tank: Tank,
+  ): void {
+    for (const boom of booms) {
+      let killed = 0;
+      let hitAny = false;
+      for (const dummy of this.dummies) {
+        dummy.center(_center);
+        const dx = _center.x - boom.x;
+        const dy = _center.y - boom.y;
+        const dz = _center.z - boom.z;
+        const dist = Math.hypot(dx, dy, dz);
+        const tag = `d:${dummy.id}`;
+        const direct = boom.direct === tag;
+        if (!direct && dist > boom.radius) continue;
+        const inv = dist > 0.001 ? 1 / dist : 0;
+        const falloff = direct ? 1 : 1 - dist / boom.radius;
+        const damage = direct ? TUNE.directDamage : TUNE.splashDamage * falloff;
+        const push = (direct ? 16 : 11 * falloff) * inv;
+        const dead = dummy.hit(damage, dx * push, dz * push);
+        if (damage > 0) hitAny = true;
+        if (dead) killed++;
+      }
+      const px = tank.pos.x - boom.x;
+      const py = tank.pos.y - boom.y;
+      const pz = tank.pos.z - boom.z;
+      const pd = Math.hypot(px, py, pz);
+      if (pd < boom.radius && pd > 0.001) {
+        const falloff = 1 - pd / boom.radius;
+        const scale = (26 * falloff) / pd;
+        tank.poke(px * scale, py * scale + 11 * falloff, pz * scale);
+        this.shake = Math.max(this.shake, 0.45 * falloff);
+      }
+      this.audio.boom(pd < boom.radius * 0.55);
+      if (killed === 1) this.hud.toast("Target destroyed");
+      else if (killed > 1) this.hud.toast(`${killed} targets destroyed`);
+      this.kills += killed;
+      if (hitAny) this.hud.flashHit();
+    }
+  }
+
+  private projectGun(tank: Tank): void {
+    tank.muzzle(_muzzle, _barrel);
+    _aim.copy(_muzzle).addScaledVector(_barrel, 40);
+    _aim.project(this.camera);
+    const visible = _aim.z < 1;
+    const x = (_aim.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-_aim.y * 0.5 + 0.5) * window.innerHeight;
+    this.hud.setGunMark(x, y, visible);
+  }
+
+  private applyShake(dt: number): void {
+    if (this.reduceMotion) {
+      this.shake = 0;
+      return;
+    }
+    if (this.shake <= 0.001) return;
+    const s = this.shake;
+    this.camera.position.x += Math.sin(this.clock * 53) * s;
+    this.camera.position.y += Math.cos(this.clock * 47) * s * 0.6;
+    this.shake *= Math.exp(-5.5 * dt);
+  }
+
+  private followSun(tank: Tank): void {
+    this.sun.position.set(tank.pos.x + 26, 46, tank.pos.z + 14);
+    this.sun.target.position.set(tank.pos.x, 0, tank.pos.z);
+    this.sun.target.updateMatrixWorld();
+  }
+
+  private collectColliders(): void {
+    this.colliders = this.staticColliders.slice();
+    for (const dummy of this.dummies) {
+      if (dummy.alive) this.colliders.push(dummy.collider);
+    }
+  }
+
+  private outOfBounds(tank: Tank): boolean {
+    return tank.pos.y < -12 || Math.hypot(tank.pos.x, tank.pos.z) > 135;
+  }
+
+  private snapShowcase(time: number): void {
+    const ang = time;
+    this.camPos.set(Math.sin(ang) * 14, 5.2, TUNE.spawnZ + 12);
+    this.lookAt.set(0, 1, TUNE.spawnZ);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.lookAt);
+  }
+
+  private resize(): void {
+    const w = window.innerWidth;
+    const h = Math.max(1, window.innerHeight);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h, false);
+  }
+
+  private addSky(): void {
+    const geo = new SphereGeometry(520, 28, 16);
+    const mat = new ShaderMaterial({
+      side: BackSide,
+      depthWrite: false,
+      uniforms: {
+        top: { value: new Color("#6aa6d8") },
+        mid: { value: new Color("#d7e7f2") },
+        bot: { value: new Color("#d9e3dc") },
+        sun: { value: new Vector3(0.45, 0.62, 0.28).normalize() },
+      },
+      vertexShader: `
+        varying vec3 vPos;
+        void main() {
+          vPos = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vPos;
+        uniform vec3 top;
+        uniform vec3 mid;
+        uniform vec3 bot;
+        uniform vec3 sun;
+        void main() {
+          vec3 dir = normalize(vPos);
+          float h = dir.y;
+          vec3 col = mix(bot, mid, smoothstep(-0.08, 0.18, h));
+          col = mix(col, top, smoothstep(0.12, 0.85, h));
+          float glow = pow(max(dot(dir, sun), 0.0), 10.0);
+          float disc = pow(max(dot(dir, sun), 0.0), 420.0);
+          col += vec3(1.0, 0.78, 0.48) * glow * 0.28;
+          col += vec3(1.0, 0.9, 0.7) * disc;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    const sky = new Mesh(geo, mat);
+    sky.frustumCulled = false;
+    sky.renderOrder = -1;
+    this.scene.add(sky);
+  }
+}

@@ -1,0 +1,580 @@
+import {
+  Box3,
+  ConeGeometry,
+  DoubleSide,
+  Euler,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Object3D,
+  Quaternion,
+  SphereGeometry,
+  Vector3,
+  AdditiveBlending,
+} from "three";
+import type { Collider } from "./collision.ts";
+import { sphereOBB } from "./collision.ts";
+import type { Control } from "./input.ts";
+import { TUNE } from "./tune.ts";
+import { clamp, damp, moveAngle, wrapAngle } from "./util.ts";
+
+const _fwd = new Vector3();
+const _flat = new Vector3();
+const _right = new Vector3();
+const _up = new Vector3();
+const _target = new Vector3();
+const _w0 = new Vector3();
+const _w1 = new Vector3();
+const _basis = new Matrix4();
+const _basisQ = new Quaternion();
+const _euler = new Euler();
+const _box = new Box3();
+const _size = new Vector3();
+const _center = new Vector3();
+
+type Part = {
+  mesh: Mesh;
+  name: string;
+  center: Vector3;
+  size: Vector3;
+};
+
+export class Tank {
+  readonly object = new Group();
+  readonly pos = new Vector3();
+  readonly vel = new Vector3();
+  readonly groundNormal = new Vector3(0, 1, 0);
+  readonly modelNote: string;
+  readonly separateGun: boolean;
+
+  yaw = 0;
+  pitch = 0;
+  roll = 0;
+  fuel = 100;
+  grounded = true;
+  boosting = false;
+  parkY = 1;
+  radius = 0.85;
+
+  private quat = new Quaternion();
+  private hullPivot = new Group();
+  private turretPivot = new Group();
+  private barrelPivot = new Group();
+  private tip = new Object3D();
+  private flames: Mesh[] = [];
+  private flashMesh: Mesh;
+  private flash = 0;
+  private sphereLocal = [new Vector3(), new Vector3()];
+  private coyote = 0;
+  private jumpGrace = 0;
+  private pitchLock = 0;
+  private boostDelay = 0;
+  private partNames: string[] = [];
+
+  private constructor(note: string, separateGun: boolean) {
+    this.modelNote = note;
+    this.separateGun = separateGun;
+    this.object.name = "tank";
+    this.object.add(this.hullPivot);
+    this.object.add(this.turretPivot);
+    this.turretPivot.add(this.barrelPivot);
+    this.barrelPivot.add(this.tip);
+    const flashMat = new MeshBasicMaterial({
+      color: 0xfff6d8,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: AdditiveBlending,
+    });
+    this.flashMesh = new Mesh(new SphereGeometry(0.16, 8, 6), flashMat);
+    this.tip.add(this.flashMesh);
+  }
+
+  static fromModel(root: Object3D): Tank {
+    root.updateMatrixWorld(true);
+    const meshes: Mesh[] = [];
+    root.traverse((obj) => {
+      const mesh = obj as Mesh;
+      if (mesh.isMesh) meshes.push(mesh);
+    });
+    if (meshes.length === 0) throw new Error("Tank FBX has no meshes");
+
+    const flat = new Group();
+    for (const mesh of meshes) flat.attach(mesh);
+    flat.updateMatrixWorld(true);
+
+    const parts: Part[] = meshes.map((mesh) => {
+      const box = new Box3().setFromObject(mesh);
+      return {
+        mesh,
+        name: cleanName(mesh.name || mesh.parent?.name || "part"),
+        center: box.getCenter(new Vector3()),
+        size: box.getSize(new Vector3()),
+      };
+    });
+
+    const ranked = [...parts].sort((a, b) => thinness(b.size) - thinness(a.size));
+    const barrel = ranked[0]!;
+    const barrelOk = thinness(barrel.size) >= 2.8;
+    const rest = parts.filter((p) => p !== barrel);
+    const turret = rest.length > 0 ? rest.reduce((a, b) => (a.center.y >= b.center.y ? a : b)) : barrel;
+    const hull = rest.filter((p) => p !== turret);
+    const separateGun = barrelOk && hull.length > 0 && turret.center.y > averageY(hull);
+
+    let note: string;
+    if (separateGun) {
+      const hullNames = hull.map((p) => p.name).join(", ");
+      note = `${parts.length} meshes. Turret “${turret.name}” and barrel “${barrel.name}” aim on their own. Hull: ${hullNames}.`;
+    } else {
+      note = `${parts.length} meshes, no separable barrel. Shells leave from a fixed muzzle.`;
+    }
+
+    const tank = new Tank(note, separateGun);
+    tank.partNames = parts.map((p) => `${p.name} ${p.size.x.toFixed(0)}×${p.size.y.toFixed(0)}×${p.size.z.toFixed(0)}`);
+
+    _box.setFromObject(flat);
+    _box.getCenter(_center);
+    for (const mesh of meshes) mesh.position.sub(_center);
+
+    if (separateGun) {
+      const aim = barrel.center.clone().sub(turret.center);
+      aim.y = 0;
+      if (aim.lengthSq() < 1e-6) aim.set(0, 0, 1);
+      aim.normalize();
+      flat.quaternion.setFromUnitVectors(aim, new Vector3(0, 0, 1));
+    }
+
+    flat.updateMatrixWorld(true);
+    _box.setFromObject(flat);
+    _box.getSize(_size);
+    const span = Math.max(_size.x, _size.z, 0.001);
+    flat.scale.setScalar(TUNE.targetLength / span);
+
+    const baked = new Group();
+    for (const mesh of meshes) baked.attach(mesh);
+    baked.updateMatrixWorld(true);
+    _box.setFromObject(baked);
+    _box.getCenter(_center);
+    for (const child of baked.children) child.position.sub(_center);
+
+    const wheel = hull.reduce((a, b) => (vertCount(a.mesh) >= vertCount(b.mesh) ? a : b));
+    for (const part of parts) {
+      const kind = part === barrel ? "barrel" : part === turret ? "turret" : part === wheel ? "wheel" : "hull";
+      styleMesh(part.mesh, kind);
+    }
+
+    if (separateGun) {
+      _box.setFromObject(turret.mesh);
+      tank.turretPivot.position.copy(_box.getCenter(_center));
+      tank.turretPivot.attach(turret.mesh);
+
+      _box.setFromObject(barrel.mesh);
+      const bSize = _box.getSize(new Vector3());
+      const bCenter = _box.getCenter(new Vector3());
+      const axis = dominantAxis(bSize);
+      const minP = bCenter.clone();
+      const maxP = bCenter.clone();
+      minP[axis] = _box.min[axis];
+      maxP[axis] = _box.max[axis];
+      const turretCenter = tank.turretPivot.position;
+      const maxIsTip = maxP.distanceToSquared(turretCenter) > minP.distanceToSquared(turretCenter);
+      const rear = maxIsTip ? minP : maxP;
+      const tip = maxIsTip ? maxP : minP;
+      const forward = tip.clone().sub(rear);
+      const length = forward.length();
+      forward.normalize();
+      const upRef = Math.abs(forward.dot(_up.set(0, 1, 0))) > 0.92 ? _up.set(1, 0, 0) : _up.set(0, 1, 0);
+      _right.crossVectors(upRef, forward).normalize();
+      _up.crossVectors(forward, _right).normalize();
+      _basis.makeBasis(_right, _up, forward);
+      // Turret pivot rotation is identity, so barrel local pose is body pose minus turret origin.
+      tank.barrelPivot.quaternion.setFromRotationMatrix(_basis);
+      tank.barrelPivot.position.copy(rear).sub(tank.turretPivot.position);
+      tank.object.updateMatrixWorld(true);
+      tank.barrelPivot.attach(barrel.mesh);
+      tank.tip.position.set(0, 0, Math.max(length, 0.2));
+
+      for (const part of hull) tank.hullPivot.attach(part.mesh);
+    } else {
+      for (const mesh of meshes) tank.hullPivot.attach(mesh);
+      tank.turretPivot.position.set(0, 0.4, 0);
+      tank.tip.position.set(0, 0, 1.6);
+    }
+
+    tank.object.updateMatrixWorld(true);
+    _box.setFromObject(tank.object);
+    _box.getCenter(_center);
+    for (const child of [...tank.object.children]) child.position.sub(_center);
+
+    tank.object.updateMatrixWorld(true);
+    _box.setFromObject(tank.object);
+    const height = _box.max.y - _box.min.y;
+    const width = _box.max.x - _box.min.x;
+    const length = _box.max.z - _box.min.z;
+    tank.parkY = -_box.min.y;
+    tank.radius = clamp(Math.min(height, width) * 0.4, 0.62, 1.15);
+    const zOff = clamp(length * 0.5 - tank.radius * 0.9, 0.05, length * 0.42);
+    const localY = tank.radius - tank.parkY;
+    tank.sphereLocal[0].set(0, localY, zOff);
+    tank.sphereLocal[1].set(0, localY, -zOff);
+
+    const exhaust = new Object3D();
+    exhaust.position.set(0, _box.min.y + height * 0.42, _box.min.z - 0.05);
+    tank.object.add(exhaust);
+    tank.flames = [
+      makeFlame(0xffd36a, 0.18, 1.05, 0.92),
+      makeFlame(0xff6a1f, 0.42, 1.85, 0.5),
+    ];
+    for (const flame of tank.flames) exhaust.add(flame);
+
+    console.info("[bolt-hull] parts", tank.partNames.join(" | "));
+    console.info(
+      `[bolt-hull] size ${length.toFixed(2)} × ${height.toFixed(2)} × ${width.toFixed(2)} m, park ${tank.parkY.toFixed(2)}, radius ${tank.radius.toFixed(2)}`,
+    );
+    console.info("[bolt-hull]", tank.modelNote);
+    return tank;
+  }
+
+  reset(x: number, z: number): void {
+    this.pos.set(x, this.parkY, z);
+    this.vel.set(0, 0, 0);
+    this.yaw = 0;
+    this.pitch = 0;
+    this.roll = 0;
+    this.fuel = 100;
+    this.grounded = true;
+    this.boosting = false;
+    this.groundNormal.set(0, 1, 0);
+    this.quat.copy(this.basis(0, this.groundNormal));
+    this.turretPivot.rotation.set(0, 0, 0);
+    this.barrelPivot.rotation.set(0, 0, 0);
+    this.coyote = 0;
+    this.jumpGrace = 0;
+    this.pitchLock = 0;
+    this.sync();
+  }
+
+  /**
+   * One physics step. May be called several times per frame.
+   * Returns a positive number when a hard landing just happened (impact speed).
+   */
+  simulate(dt: number, colliders: readonly Collider[], control: Control, takeJump: () => void): number {
+    this.jumpGrace = Math.max(0, this.jumpGrace - dt);
+    this.pitchLock = Math.max(0, this.pitchLock - dt);
+    if (this.grounded) this.coyote = TUNE.coyote;
+    else this.coyote = Math.max(0, this.coyote - dt);
+
+    const canJump = (this.grounded || this.coyote > 0) && this.jumpGrace <= 0;
+    if (control.jump && canJump) {
+      _euler.setFromQuaternion(this.quat, "YXZ");
+      this.pitch = _euler.x;
+      this.yaw = _euler.y;
+      this.roll = _euler.z;
+      this.vel.y = Math.max(this.vel.y, 0) + TUNE.jumpVel;
+      this.vel.addScaledVector(this.groundNormal, TUNE.jumpVel * 0.12);
+      this.grounded = false;
+      this.coyote = 0;
+      this.jumpGrace = TUNE.jumpGrace;
+      this.pitchLock = TUNE.pitchLock;
+      takeJump();
+    }
+
+    const upY = _up.set(0, 1, 0).applyQuaternion(this.quat).y;
+    if (this.grounded && this.jumpGrace <= 0) {
+      const speed = Math.hypot(this.vel.x, this.vel.z);
+      const rate = TUNE.turnRate * (1.12 - Math.min(speed, 45) / 90);
+      this.yaw += control.turn * rate * dt;
+      const target = this.basis(this.yaw, this.groundNormal);
+      if (upY > 0.92) this.quat.copy(target);
+      else this.quat.slerp(target, 1 - Math.exp((upY > 0 ? -12 : -7) * dt));
+      this.pitch = 0;
+      this.roll = 0;
+    } else {
+      this.yaw += control.turn * TUNE.airYaw * dt;
+      const pitchInput = this.pitchLock > 0 ? 0 : control.pitch;
+      this.pitch = clamp(this.pitch + pitchInput * TUNE.airPitch * dt, -1.15, 1.2);
+      this.roll = wrapAngle(this.roll + control.roll * TUNE.airRoll * dt);
+      _euler.set(this.pitch, this.yaw, this.roll, "YXZ");
+      this.quat.setFromEuler(_euler);
+    }
+
+    if (control.boost && this.fuel > 0) {
+      this.boosting = true;
+      this.fuel = Math.max(0, this.fuel - TUNE.boostDrain * dt);
+      this.boostDelay = TUNE.boostRegenDelay;
+    } else {
+      this.boosting = false;
+      this.boostDelay = Math.max(0, this.boostDelay - dt);
+      if (this.boostDelay <= 0) {
+        const regen = this.grounded ? TUNE.boostRegen : TUNE.boostRegenAir;
+        this.fuel = Math.min(100, this.fuel + regen * dt);
+      }
+    }
+
+    _fwd.set(0, 0, 1).applyQuaternion(this.quat);
+    if (this.grounded && this.jumpGrace <= 0) {
+      const g = TUNE.gravity;
+      const ny = this.groundNormal.y;
+      const gDot = -g * ny;
+      this.vel.x += -this.groundNormal.x * gDot * dt;
+      this.vel.y += (-g - this.groundNormal.y * gDot) * dt;
+      this.vel.z += -this.groundNormal.z * gDot * dt;
+    } else {
+      const scale = this.boosting ? TUNE.boostGravityScale : 1;
+      this.vel.y -= TUNE.gravity * scale * dt;
+    }
+
+    if (this.boosting) this.vel.addScaledVector(_fwd, TUNE.boostAccel * dt);
+
+    _flat.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    const horizForward = this.vel.x * _flat.x + this.vel.z * _flat.z;
+    if (this.grounded && control.throttle > 0) {
+      this.vel.addScaledVector(_flat, TUNE.groundAccel * dt);
+    } else if (this.grounded && control.throttle < 0 && horizForward > 0.4) {
+      this.vel.addScaledVector(_flat, -TUNE.brake * dt);
+    } else if (this.grounded && control.throttle < 0) {
+      this.vel.addScaledVector(_flat, -TUNE.reverseAccel * dt);
+    }
+
+    if (!this.grounded) {
+      this.vel.multiplyScalar(Math.exp(-TUNE.airDrag * dt));
+    } else if (!control.throttle && !this.boosting) {
+      const drag = Math.exp(-TUNE.coastDrag * dt);
+      const fs = this.vel.x * _flat.x + this.vel.z * _flat.z;
+      this.vel.x -= _flat.x * fs * (1 - drag);
+      this.vel.z -= _flat.z * fs * (1 - drag);
+    }
+
+    const grip = Math.abs(control.turn) > 0.2 ? TUNE.driftGrip : TUNE.grip;
+    const bleed = 1 - Math.exp(-grip * dt);
+    const fsH = this.vel.x * _flat.x + this.vel.z * _flat.z;
+    this.vel.x -= (this.vel.x - _flat.x * fsH) * bleed;
+    this.vel.z -= (this.vel.z - _flat.z * fsH) * bleed;
+
+    if (this.grounded) {
+      const cap = this.boosting ? TUNE.boostMax : TUNE.groundMax;
+      const fs = this.vel.x * _fwd.x + this.vel.y * _fwd.y + this.vel.z * _fwd.z;
+      if (fs > cap) this.vel.addScaledVector(_fwd, cap - fs);
+      if (fs < -TUNE.reverseMax) this.vel.addScaledVector(_fwd, -TUNE.reverseMax - fs);
+    } else {
+      const sp = this.vel.length();
+      if (sp > TUNE.airMax) this.vel.multiplyScalar(TUNE.airMax / sp);
+    }
+
+    const wasGrounded = this.grounded;
+    const approachY = this.vel.y;
+    const speed = this.vel.length();
+    const slices = clamp(Math.ceil((speed * dt) / 0.45), 1, 4);
+    const h = dt / slices;
+    for (let i = 0; i < slices; i++) {
+      this.pos.addScaledVector(this.vel, h);
+      this.resolve(colliders);
+    }
+
+    let impact = 0;
+    if (!wasGrounded && this.grounded && approachY < -7) impact = -approachY;
+    this.sync();
+    return impact;
+  }
+
+  aim(dt: number, point: Vector3): void {
+    this.object.updateMatrixWorld(true);
+    _target.copy(point);
+    this.object.worldToLocal(_target);
+    const lx = _target.x - this.turretPivot.position.x;
+    const ly = _target.y - this.turretPivot.position.y;
+    const lz = _target.z - this.turretPivot.position.z;
+    const yaw = Math.atan2(lx, lz);
+    const pitch = Math.atan2(ly, Math.max(Math.hypot(lx, lz), 0.001));
+    this.turretPivot.rotation.y = moveAngle(this.turretPivot.rotation.y, yaw, TUNE.turretYaw * dt);
+    const clamped = clamp(pitch, TUNE.minPitch, TUNE.maxPitch);
+    this.barrelPivot.rotation.x = moveAngle(this.barrelPivot.rotation.x, -clamped, TUNE.turretPitch * dt);
+  }
+
+  present(dt: number, control: Control): void {
+    const lean = this.grounded ? control.turn * 0.07 : 0;
+    const nod = this.grounded ? -control.throttle * 0.04 : 0;
+    this.hullPivot.rotation.z = damp(this.hullPivot.rotation.z, lean, 8, dt);
+    this.hullPivot.rotation.x = damp(this.hullPivot.rotation.x, nod, 8, dt);
+    const on = this.boosting;
+    for (let i = 0; i < this.flames.length; i++) {
+      const flame = this.flames[i]!;
+      flame.visible = on;
+      if (!on) continue;
+      const s = 0.75 + Math.random() * 0.55;
+      flame.scale.set(s, 0.7 + Math.random() * 0.8 + i * 0.15, s);
+    }
+    this.flash = Math.max(0, this.flash - dt * 9);
+    const mat = this.flashMesh.material as MeshBasicMaterial;
+    mat.opacity = this.flash;
+    this.flashMesh.scale.setScalar(0.4 + this.flash * 2.2);
+  }
+
+  muzzle(outPos: Vector3, outDir: Vector3): void {
+    this.tip.getWorldPosition(outPos);
+    this.barrelPivot.getWorldPosition(_w0);
+    outDir.copy(outPos).sub(_w0);
+    if (outDir.lengthSq() < 1e-6) outDir.set(0, 0, 1);
+    else outDir.normalize();
+  }
+
+  flashMuzzle(): void {
+    this.flash = 1;
+  }
+
+  poke(ix: number, iy: number, iz: number): void {
+    this.vel.x += ix;
+    this.vel.y += iy;
+    this.vel.z += iz;
+    this.grounded = false;
+    this.jumpGrace = 0.22;
+  }
+
+  private resolve(colliders: readonly Collider[]): void {
+    this.grounded = false;
+    let bestNy = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      this.sphereWorld(_w0, 0);
+      this.sphereWorld(_w1, 1);
+      for (const center of [_w0, _w1]) {
+        const floor = this.radius - center.y;
+        if (floor > 0) {
+          this.pos.y += floor;
+          center.y += floor;
+          if (this.jumpGrace <= 0 && this.vel.y < 0) {
+            this.vel.y = 0;
+            this.grounded = true;
+            if (bestNy < 1) {
+              bestNy = 1;
+              this.groundNormal.set(0, 1, 0);
+            }
+          }
+        }
+        for (let i = 0; i < colliders.length; i++) {
+          const box = colliders[i]!;
+          const hit = sphereOBB(center.x, center.y, center.z, this.radius, box);
+          if (!hit) continue;
+          const depth = Math.min(hit.depth, 0.45);
+          this.pos.x += hit.nx * depth;
+          this.pos.y += hit.ny * depth;
+          this.pos.z += hit.nz * depth;
+          center.x += hit.nx * depth;
+          center.y += hit.ny * depth;
+          center.z += hit.nz * depth;
+          const vn = this.vel.x * hit.nx + this.vel.y * hit.ny + this.vel.z * hit.nz;
+          const floorHit = hit.ny > TUNE.floorNormal;
+          if (vn < 0) {
+            const e = floorHit ? 0 : Math.min(box.restitution, TUNE.wallBounce);
+            const bounce = (1 + e) * vn;
+            this.vel.x -= bounce * hit.nx;
+            this.vel.y -= bounce * hit.ny;
+            this.vel.z -= bounce * hit.nz;
+            if (!floorHit && vn < -9) this.vel.y += Math.min(6.5, -vn * TUNE.wallPop);
+          }
+          if (floorHit && this.jumpGrace <= 0) {
+            this.grounded = true;
+            if (hit.ny >= bestNy) {
+              bestNy = hit.ny;
+              this.groundNormal.set(hit.nx, hit.ny, hit.nz);
+            }
+          }
+        }
+      }
+    }
+
+    if (this.jumpGrace <= 0 && this.vel.y <= 3) {
+      this.sphereWorld(_w0, 0);
+      const gap = _w0.y - this.radius;
+      if (gap > 0 && gap < 0.28 && this.groundNormal.y > 0.5) {
+        let support = gap;
+        if (Math.abs(this.groundNormal.y - 1) > 0.02) {
+          support = gap * this.groundNormal.y;
+        }
+        if (support < 0.28) {
+          this.pos.y -= gap;
+          this.vel.y = Math.min(this.vel.y, 0);
+          this.grounded = true;
+        }
+      }
+    }
+  }
+
+  private sphereWorld(out: Vector3, index: number): void {
+    const local = this.sphereLocal[index]!;
+    out.copy(local).applyQuaternion(this.quat).add(this.pos);
+  }
+
+  private basis(yaw: number, up: Vector3): Quaternion {
+    _flat.set(Math.sin(yaw), 0, Math.cos(yaw));
+    _flat.addScaledVector(up, -_flat.dot(up));
+    if (_flat.lengthSq() < 1e-8) _flat.set(0, 0, 1);
+    else _flat.normalize();
+    _right.crossVectors(up, _flat).normalize();
+    _fwd.crossVectors(_right, up).normalize();
+    _basis.makeBasis(_right, up, _fwd);
+    return _basisQ.setFromRotationMatrix(_basis);
+  }
+
+  private sync(): void {
+    this.object.position.copy(this.pos);
+    this.object.quaternion.copy(this.quat);
+  }
+}
+
+function thinness(size: Vector3): number {
+  const a = [size.x, size.y, size.z].sort((x, y) => x - y);
+  return a[2]! / Math.max(a[0]!, 1e-6);
+}
+
+function dominantAxis(size: Vector3): "x" | "y" | "z" {
+  if (size.x >= size.y && size.x >= size.z) return "x";
+  if (size.y >= size.z) return "y";
+  return "z";
+}
+
+function averageY(parts: Part[]): number {
+  if (parts.length === 0) return 0;
+  return parts.reduce((sum, p) => sum + p.center.y, 0) / parts.length;
+}
+
+function vertCount(mesh: Mesh): number {
+  const pos = mesh.geometry.getAttribute("position");
+  return pos ? pos.count : 0;
+}
+
+function cleanName(name: string): string {
+  const cut = name.split("\0")[0] ?? name;
+  return cut.trim() || "part";
+}
+
+function styleMesh(mesh: Mesh, kind: "hull" | "turret" | "barrel" | "wheel"): void {
+  const look = {
+    hull: { color: 0x6e7648, roughness: 0.62, metalness: 0.28 },
+    turret: { color: 0x556038, roughness: 0.55, metalness: 0.34 },
+    barrel: { color: 0x2a2c28, roughness: 0.38, metalness: 0.58 },
+    wheel: { color: 0x1e201c, roughness: 0.78, metalness: 0.18 },
+  }[kind];
+  mesh.material = new MeshStandardMaterial({ ...look, side: DoubleSide });
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+}
+
+function makeFlame(color: number, radius: number, length: number, opacity: number): Mesh {
+  const mesh = new Mesh(
+    new ConeGeometry(radius, length, 10),
+    new MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      blending: AdditiveBlending,
+    }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.z = -length * 0.45;
+  mesh.visible = false;
+  mesh.castShadow = false;
+  return mesh;
+}

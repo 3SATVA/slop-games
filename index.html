@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bolt Hull</title>
+  </head>
+  <body>
+    <canvas id="view" aria-label="Bolt Hull proving ground"></canvas>
+    <div id="vignette"></div>
+
+    <div id="hud" hidden>
+      <div id="brand">
+        <span>Bolt Hull</span>
+        <small>Proving ground</small>
+      </div>
+
+      <div id="kills">
+        <span>Kills</span>
+        <strong id="kill-count">0</strong>
+      </div>
+
+      <div id="reticle-wrap" aria-hidden="true">
+        <svg id="reticle" viewBox="0 0 86 86">
+          <circle class="ring-bg" cx="43" cy="43" r="22" />
+          <circle id="reload-arc" cx="43" cy="43" r="22" />
+        </svg>
+        <div class="ticks">
+          <i class="n"></i>
+          <i class="e"></i>
+          <i class="s"></i>
+          <i class="w"></i>
+          <b></b>
+        </div>
+      </div>
+      <div id="gun-mark" hidden></div>
+      <div id="hit-mark"></div>
+      <div id="toast" role="status"></div>
+
+      <div id="readout">
+        <div id="speed-block">
+          <div class="speed-row">
+            <span id="speed-value">0</span>
+            <span id="speed-unit">km/h</span>
+          </div>
+          <div id="speed-state">Drive</div>
+        </div>
+        <div id="boost-block">
+          <div class="meter-label">Boost</div>
+          <div class="meter-track" aria-hidden="true"><div id="boost-fill"></div></div>
+        </div>
+      </div>
+
+      <p id="hint">
+        <kbd>W</kbd><kbd>S</kbd> throttle
+        <kbd>A</kbd><kbd>D</kbd> turn
+        <kbd>Mouse</kbd> aim
+        <kbd>Click</kbd> fire
+        <kbd>Space</kbd> jump
+        <kbd>Shift</kbd> boost
+        <kbd>Q</kbd><kbd>E</kbd> roll
+        <kbd>C</kbd> camera
+        <kbd>R</kbd> reset
+      </p>
+    </div>
+
+    <div id="overlay">
+      <div class="card">
+        <p class="eyebrow" id="eyebrow">Proving ground 01</p>
+        <h1 id="title">Bolt Hull</h1>
+        <p class="lede" id="lede">
+          A test range for a tank that drives like a rocket car. The hull is on the keyboard. The gun is on the mouse.
+        </p>
+        <ul class="controls" id="control-list">
+          <li><span><kbd>W</kbd><kbd>S</kbd></span> Throttle. In the air, pitch the nose.</li>
+          <li><span><kbd>A</kbd><kbd>D</kbd></span> Turn the hull. It keeps its momentum.</li>
+          <li><span><kbd>Mouse</kbd></span> Orbit the camera. Turret tracks the crosshair.</li>
+          <li><span><kbd>Click</kbd></span> Fire a shell. It travels, then it splashes.</li>
+          <li><span><kbd>Space</kbd> <kbd>Shift</kbd></span> Jump, then boost to fly.</li>
+        </ul>
+        <button id="start" type="button" disabled>Loading tank…</button>
+        <p class="fine" id="status">Reading the hull.</p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
