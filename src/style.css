@@ -16,9 +16,17 @@ html, body {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
   touch-action: none;
   overscroll-behavior: none;
 }
+
+html, body, #view, #hud, #hud *, #touch-ui, #touch-ui *, #overlay, #overlay *, #rotate-lock, #rotate-lock *, button, canvas {
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+input, textarea, select { font-size: 16px; }
 
 #view {
   position: fixed;
@@ -479,18 +487,10 @@ body:not(.playing) #touch-ui { display: none !important; }
   -webkit-tap-highlight-color: transparent;
 }
 
-#btn-fire, #btn-jump, #btn-boost {
+#btn-jump, #btn-boost {
   width: 76px;
   height: 76px;
   border-radius: 50%;
-}
-
-#btn-fire {
-  width: 88px;
-  height: 88px;
-  background: rgba(226, 165, 42, 0.9);
-  color: #1c160c;
-  border-color: transparent;
 }
 
 #roll-row { display: none; gap: 8px; }
@@ -572,7 +572,6 @@ body.touch.need-landscape #rotate-lock { display: flex; }
   #speed-value { font-size: 40px; }
   #readout { bottom: 48px; }
   #brand { top: 10px; }
-  #btn-fire { width: 72px; height: 72px; }
   #btn-jump, #btn-boost { width: 64px; height: 64px; }
   #touch-actions { gap: 8px; }
 }
@@ -580,6 +579,5 @@ body.touch.need-landscape #rotate-lock { display: flex; }
 @media (orientation: portrait) {
   body.touch #pad-left { width: 46%; }
   body.touch #pad-right { left: 46%; }
-  #btn-fire { width: 72px; height: 72px; }
   #btn-jump, #btn-boost { width: 64px; height: 64px; }
 }

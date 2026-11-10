@@ -35,7 +35,7 @@ npm run build
 
 Click **Enter arena** to start. The cursor stays free. Esc pauses.
 
-On a phone, the left thumb is a stick and the right side aims. Hold Fire to shoot. Jump, Boost, and airborne roll buttons sit on the right; Reset and Pause are in the corner. Landscape is required: portrait pauses under a full-screen rotate prompt and play resumes when the phone is sideways.
+On a phone, the left thumb is a stick. Tap or hold the right side to aim and fire at that spot; a drag moves the reticle and a held finger keeps shooting on the reload timer. Jump, Boost, and airborne roll buttons sit on the right; Reset and Pause are in the corner. Landscape is required: portrait pauses under a full-screen rotate prompt and play resumes when the phone is sideways.
 
 ## Arena
 

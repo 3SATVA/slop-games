@@ -17,7 +17,7 @@ export type Control = {
 const STICK_RADIUS = 68;
 const STICK_DEAD = 0.18;
 
-type Zone = "stick" | "aim" | "fire" | "jump" | "boost" | "roll-l" | "roll-r" | "reset" | "pause";
+type Zone = "stick" | "aim" | "jump" | "boost" | "roll-l" | "roll-r" | "reset" | "pause";
 
 /** Primary pointer is a finger, or the device has no hover and reports touch points. */
 export function prefersTouch(): boolean {
@@ -45,6 +45,7 @@ export class Input {
   private pointers = new Map<number, Zone>();
   private stickPointer = -1;
   private aimPointer = -1;
+  private lastTapEnd = 0;
   private stickOriginX = 0;
   private stickOriginY = 0;
   private onTouchLayout: (() => void) | null = null;
@@ -107,10 +108,17 @@ export class Input {
       root.addEventListener("contextmenu", (e) => e.preventDefault());
     }
 
-    document.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
     const blockGesture = (e: Event) => e.preventDefault();
-    document.addEventListener("gesturestart", blockGesture, { passive: false });
-    document.addEventListener("gesturechange", blockGesture, { passive: false });
+    document.addEventListener("touchstart", blockGesture, { capture: true, passive: false });
+    document.addEventListener("touchmove", blockGesture, { capture: true, passive: false });
+    document.addEventListener("touchend", (e) => this.blockDoubleTap(e), { capture: true, passive: false });
+    document.addEventListener("gesturestart", blockGesture, { capture: true, passive: false });
+    document.addEventListener("gesturechange", blockGesture, { capture: true, passive: false });
+    document.addEventListener("gestureend", blockGesture, { capture: true, passive: false });
+    document.addEventListener("dblclick", blockGesture, { capture: true });
+    document.addEventListener("wheel", (e) => {
+      if (e.ctrlKey) e.preventDefault();
+    }, { capture: true, passive: false });
 
     window.addEventListener("pointerdown", (e) => {
       if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
@@ -200,7 +208,6 @@ export class Input {
       this.aimPointer = e.pointerId;
       this.pointerX = e.clientX;
       this.pointerY = e.clientY;
-    } else if (zone === "fire") {
       this.touchFire = true;
       this.fireQueued = true;
     } else if (zone === "jump") {
@@ -256,11 +263,17 @@ export class Input {
       if (this.stickEl) this.stickEl.hidden = true;
     } else if (zone === "aim") {
       this.aimPointer = -1;
-    } else if (zone === "fire") {
-      this.touchFire = this.zoneHeld("fire");
+      this.touchFire = false;
     } else if (zone === "boost") {
       this.touchBoost = this.zoneHeld("boost");
     }
+  }
+
+  /** A second tap inside 300ms is the iOS double-tap zoom gesture. */
+  private blockDoubleTap(e: TouchEvent): void {
+    const now = performance.now();
+    if (now - this.lastTapEnd < 300) e.preventDefault();
+    this.lastTapEnd = now;
   }
 
   private zoneHeld(zone: Zone): boolean {
@@ -304,7 +317,7 @@ function zoneOf(target: EventTarget | null): Zone | null {
   if (!(target instanceof Element)) return null;
   const zone = target.closest("[data-zone]")?.getAttribute("data-zone");
   if (
-    zone === "stick" || zone === "aim" || zone === "fire" || zone === "jump" ||
+    zone === "stick" || zone === "aim" || zone === "jump" ||
     zone === "boost" || zone === "roll-l" || zone === "roll-r" || zone === "reset" || zone === "pause"
   ) {
     return zone;

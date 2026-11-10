@@ -149,7 +149,12 @@ export class Game {
 
     this.input.attach(canvas, () => this.onTouchLayout());
     this.syncPortrait();
-    document.getElementById("rotate-lock")?.addEventListener("click", () => this.armLandscape());
+    const rotateLock = document.getElementById("rotate-lock");
+    rotateLock?.addEventListener("click", () => this.armLandscape());
+    rotateLock?.addEventListener("pointerup", (e) => {
+      if (e.pointerType === "mouse") return;
+      this.armLandscape();
+    });
     this.hud.showLoading();
     this.hud.onStart(() => this.begin());
 
@@ -310,7 +315,12 @@ export class Game {
     this.applyBooms(booms, tank);
     this.audio.setBoost(tank.boosting, tank.fuel);
 
-    if (!this.reduceMotion) {
+    if (this.touchQuality) {
+      if (this.camera.fov !== 68) {
+        this.camera.fov = 68;
+        this.camera.updateProjectionMatrix();
+      }
+    } else if (!this.reduceMotion) {
       const speed = tank.vel.length();
       const fov = 68 + Math.min(speed, 42) * 0.28 + (tank.boosting ? 3.5 : 0);
       this.camera.fov = damp(this.camera.fov, fov, 4, dt);

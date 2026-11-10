@@ -39,6 +39,10 @@ export class Hud {
 
   onStart(handler: () => void): void {
     this.button.addEventListener("click", handler);
+    this.button.addEventListener("pointerup", (e) => {
+      if (e.pointerType === "mouse") return;
+      handler();
+    });
   }
 
   showLoading(): void {
@@ -76,7 +80,7 @@ export class Hud {
     this.button.disabled = false;
     this.button.textContent = "Resume";
     this.status.textContent = this.touch()
-      ? "Tap resume. Drag the right side to aim."
+      ? "Tap resume. Tap the right side to aim and fire."
       : "Click resume. The cursor aims the gun.";
   }
 
@@ -101,7 +105,7 @@ export class Hud {
 
   noteTouch(): void {
     if (this.screen === "menu") this.button.textContent = "Tap to start";
-    if (this.screen === "paused") this.status.textContent = "Tap resume. Drag the right side to aim.";
+    if (this.screen === "paused") this.status.textContent = "Tap resume. Tap the right side to aim and fire.";
   }
 
   setAirborne(airborne: boolean): void {
