@@ -8,8 +8,6 @@ export type Collider = {
   az: Vector3;
   restitution: number;
   tag: string;
-  /** Upward face normal for ramps. Edge hits should ride this instead of the end cap. */
-  slope: Vector3 | null;
 };
 
 export type Contact = {
@@ -38,7 +36,6 @@ export function makeCollider(): Collider {
     az: new Vector3(0, 0, 1),
     restitution: 0.2,
     tag: "world",
-    slope: null,
   };
 }
 
@@ -60,7 +57,6 @@ export function setAABB(
   out.az.set(0, 0, 1);
   out.restitution = restitution;
   out.tag = tag;
-  out.slope = null;
 }
 
 export function setBox(
@@ -78,7 +74,6 @@ export function setBox(
   out.az.set(0, 0, 1).applyQuaternion(rotation);
   out.restitution = restitution;
   out.tag = tag;
-  out.slope = null;
 }
 
 export function setYawBox(
@@ -101,7 +96,6 @@ export function setYawBox(
   out.az.set(0, 0, 1).applyQuaternion(_q);
   out.restitution = restitution;
   out.tag = tag;
-  out.slope = null;
 }
 
 const _up = new Vector3(0, 1, 0);
@@ -174,6 +168,72 @@ export function sphereOBB(
     nz: lxn * box.ax.z + lyn * box.ay.z + lzn * box.az.z,
     depth: radius + pen,
   };
+}
+
+/**
+ * Sphere vs oriented box, reported against the box face the sphere is actually on.
+ * Edge and corner hits prefer an upward face when that face is also in range, so a
+ * ramp lip stays a slope instead of a diagonal spike.
+ */
+export function boxContact(
+  px: number,
+  py: number,
+  pz: number,
+  radius: number,
+  box: Collider,
+): Contact | null {
+  const dx = px - box.c.x;
+  const dy = py - box.c.y;
+  const dz = pz - box.c.z;
+  const local = [
+    dx * box.ax.x + dy * box.ax.y + dz * box.ax.z,
+    dx * box.ay.x + dy * box.ay.y + dz * box.ay.z,
+    dx * box.az.x + dy * box.az.y + dz * box.az.z,
+  ];
+  const half = [box.h.x, box.h.y, box.h.z];
+  const axes = [box.ax, box.ay, box.az];
+
+  let found = false;
+  let bestPen = Infinity;
+  let bestNx = 0;
+  let bestNy = 0;
+  let bestNz = 0;
+
+  for (let i = 0; i < 3; i++) {
+    const coord = local[i]!;
+    const h = half[i]!;
+    const dist = Math.abs(coord) - h;
+    if (dist > radius) continue;
+    let onFace = true;
+    for (let j = 0; j < 3; j++) {
+      if (j === i) continue;
+      if (Math.abs(local[j]!) > half[j]! + radius) {
+        onFace = false;
+        break;
+      }
+    }
+    if (!onFace) continue;
+    const pen = radius - dist;
+    if (pen <= 0) continue;
+    const sign = coord >= 0 ? 1 : -1;
+    const axis = axes[i]!;
+    const nx = axis.x * sign;
+    const ny = axis.y * sign;
+    const nz = axis.z * sign;
+    const clearer = pen < bestPen - 0.08;
+    const upward = ny > 0.55 && bestNy < 0.55 && pen < bestPen + 0.12;
+    const sameFace = Math.abs(pen - bestPen) <= 0.08 && ny > bestNy;
+    if (!found || clearer || upward || sameFace) {
+      found = true;
+      bestPen = pen;
+      bestNx = nx;
+      bestNy = ny;
+      bestNz = nz;
+    }
+  }
+
+  if (!found) return null;
+  return { nx: bestNx, ny: bestNy, nz: bestNz, depth: bestPen };
 }
 
 /** Ray vs oriented boxes. `dir` must be normalized. Returns the nearest hit with t > 0. */

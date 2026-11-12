@@ -15,7 +15,7 @@ import {
   AdditiveBlending,
 } from "three";
 import type { Collider } from "./collision.ts";
-import { sphereOBB } from "./collision.ts";
+import { boxContact, raycastColliders } from "./collision.ts";
 import type { Control } from "./input.ts";
 import { TUNE } from "./tune.ts";
 import { clamp, damp, moveAngle, wrapAngle } from "./util.ts";
@@ -30,7 +30,9 @@ const _w1 = new Vector3();
 const _basis = new Matrix4();
 const _basisQ = new Quaternion();
 const _euler = new Euler();
-const _nudgeQ = new Quaternion();
+const _accum = new Vector3();
+const _instant = new Vector3();
+const _hitN = new Vector3();
 const _box = new Box3();
 const _size = new Vector3();
 const _center = new Vector3();
@@ -79,8 +81,11 @@ export class Tank {
   private groundPressTime = -999;
   private jumpHeld = false;
   private chainUsed = false;
-  /** How much into-slope speed may be shed this step, so mounting a ramp doesn't kick. */
-  private slopeCatch = 0;
+  /** Smoothed support normal. Hull, gravity and the camera follow this, not a one-frame hit. */
+  private readonly support = new Vector3(0, 1, 0);
+  private supportWarm = true;
+  /** Box currently carrying the tank, so the chase camera can ignore it. */
+  supportBody: Collider | null = null;
   /** Consecutive bunny hops. 0 once the landing window closes. */
   hopChain = 0;
   private partNames: string[] = [];
@@ -256,6 +261,9 @@ export class Tank {
     this.grounded = true;
     this.boosting = false;
     this.groundNormal.set(0, 1, 0);
+    this.support.set(0, 1, 0);
+    this.supportWarm = true;
+    this.supportBody = null;
     this.quat.copy(this.basis(0, this.groundNormal));
     this.turretPivot.rotation.set(0, 0, 0);
     this.barrelPivot.rotation.set(0, 0, 0);
@@ -279,7 +287,6 @@ export class Tank {
    */
   simulate(dt: number, colliders: readonly Collider[], control: Control, takeJump: () => void): number {
     this.simTime += dt;
-    this.slopeCatch = 48 * dt;
     this.noteJumpEdge(control);
     this.jumpGrace = Math.max(0, this.jumpGrace - dt);
     this.pitchLock = Math.max(0, this.pitchLock - dt);
@@ -334,15 +341,15 @@ export class Tank {
 
     _fwd.set(0, 0, 1).applyQuaternion(this.quat);
     _up.set(0, 1, 0).applyQuaternion(this.quat);
-    const settled = _up.dot(this.groundNormal) > 0.97;
-    if (this.grounded && this.jumpGrace <= 0 && settled) {
+    const settled = _up.dot(this.groundNormal) > 0.98;
+    if (this.grounded && this.jumpGrace <= 0) {
       const g = TUNE.gravity;
       const ny = this.groundNormal.y;
       const gDot = -g * ny;
       this.vel.x += -this.groundNormal.x * gDot * dt;
       this.vel.y += (-g - this.groundNormal.y * gDot) * dt;
       this.vel.z += -this.groundNormal.z * gDot * dt;
-    } else if (!(this.grounded && this.jumpGrace <= 0)) {
+    } else {
       const scale = this.boosting ? TUNE.boostGravityScale : 1;
       this.vel.y -= TUNE.gravity * scale * dt;
     }
@@ -411,7 +418,7 @@ export class Tank {
     const h = dt / slices;
     for (let i = 0; i < slices; i++) {
       this.pos.addScaledVector(this.vel, h);
-      this.resolve(colliders);
+      this.resolve(colliders, h);
     }
 
     const becameGrounded = !wasGrounded && this.grounded;
@@ -428,7 +435,7 @@ export class Tank {
       this.beginJump(takeJump, false);
     } else if (this.grounded && this.jumpGrace <= 0) {
       this.slerpUpright(dt);
-      this.resolve(colliders, true);
+      this.resolve(colliders, dt, true);
     }
 
     let impact = 0;
@@ -539,37 +546,6 @@ export class Tank {
     takeJump();
   }
 
-  /** Pitch the hull toward a slope around the downhill contact, without lifting the whole body. */
-  private pitchOnto(normal: Vector3, amount: number): void {
-    _nudgeQ.copy(this.basis(this.yaw, normal));
-    const pivot = this.supportPivot(normal);
-    this.cornerWorld(_w0, pivot);
-    this.quat.slerp(_nudgeQ, amount);
-    this.cornerWorld(_w1, pivot);
-    this.pos.add(_w0.sub(_w1));
-    _euler.setFromQuaternion(this.quat, "YXZ");
-    this.pitch = _euler.x;
-    this.yaw = _euler.y;
-    this.roll = _euler.z;
-  }
-
-  /** Corner the hull should rotate around: lowest on flat ground, rearmost on a slope. */
-  private supportPivot(normal: Vector3 | null): Vector3 {
-    let pivot = this.contactLocal[0]!;
-    let best = -Infinity;
-    for (const local of this.contactLocal) {
-      this.cornerWorld(_w1, local);
-      const score = normal && normal.y < 0.92
-        ? _w1.x * normal.x + _w1.z * normal.z - _w1.y * 0.25
-        : -_w1.y;
-      if (score > best) {
-        best = score;
-        pivot = local;
-      }
-    }
-    return pivot;
-  }
-
   /** Ease onto the tracks over about 0.4s, pivoting on the contact so the hull does not fall. */
   private slerpUpright(dt: number): void {
     const target = this.basis(this.yaw, this.groundNormal);
@@ -583,7 +559,15 @@ export class Tank {
       this.roll = _euler.z;
       return;
     }
-    const pivot = this.supportPivot(this.groundNormal.y < 0.92 ? this.groundNormal : null);
+    let pivot = this.contactLocal[0]!;
+    let minY = Infinity;
+    for (const local of this.contactLocal) {
+      this.cornerWorld(_w1, local);
+      if (_w1.y < minY) {
+        minY = _w1.y;
+        pivot = local;
+      }
+    }
     this.cornerWorld(_w0, pivot);
     this.quat.slerp(target, 1 - Math.exp(-6 * dt));
     this.cornerWorld(_w1, pivot);
@@ -621,15 +605,20 @@ export class Tank {
   }
 
   /**
-   * Hull corners against the ground plane and world boxes.
-   * One deepest contact per pass, pushed out positionally.
-   * Floor hits do not bounce. Tilted wall hits barely bounce.
+   * Hull corners against the ground plane and solid boxes.
+   * Each hit uses the box face under that corner. Support normals are smoothed
+   * so the hull eases onto a ramp instead of snapping.
    */
-  private resolve(colliders: readonly Collider[], positionOnly = false): void {
+  private resolve(colliders: readonly Collider[], dt: number, positionOnly = false): void {
     const wasGrounded = this.grounded;
-    if (!positionOnly) this.grounded = false;
-    let bestNy = 0;
+    if (!positionOnly) {
+      this.grounded = false;
+      this.supportBody = null;
+    }
     const skin = 0.04;
+    _accum.set(0, 0, 0);
+    let weight = 0;
+
     for (let pass = 0; pass < 4; pass++) {
       let bestD = 0;
       let bx = 0;
@@ -637,139 +626,118 @@ export class Tank {
       let bz = 0;
       let restitution = 0;
       let found = false;
-
-      const minY = this.lowestPointY();
-      let floorD = minY < 0 ? -minY : 0;
-      let boxD = 0;
-      let sx = 0;
-      let sy = 0;
-      let sz = 0;
-      let boxRest = 0;
-      let boxIsRamp = false;
-      let planeD = 0;
+      let fromBox: Collider | null = null;
 
       for (const local of this.contactLocal) {
         this.cornerWorld(_w1, local);
+        let boxD = 0;
+        let sx = 0;
+        let sy = 0;
+        let sz = 0;
+        let boxRest = 0;
+        let box: Collider | null = null;
         for (let i = 0; i < colliders.length; i++) {
-          const box = colliders[i]!;
-          const hit = sphereOBB(_w1.x, _w1.y, _w1.z, skin, box);
-          if (!hit) continue;
-          let nx = hit.nx;
-          let ny = hit.ny;
-          let nz = hit.nz;
-          let rampFace = false;
-          if (box.slope && box.tag === "ramp") {
-            const downhill = box.slope.x * hit.nx + box.slope.z * hit.nz;
-            if (hit.ny < box.slope.y - 0.05 && downhill > 0) {
-              nx = box.slope.x;
-              ny = box.slope.y;
-              nz = box.slope.z;
-              rampFace = true;
-            } else if (downhill < 0 && hit.ny < 0.5) {
-              const vn = this.vel.x * hit.nx + this.vel.y * hit.ny + this.vel.z * hit.nz;
-              if (vn > -1.5) continue;
-            }
-          }
-          if (hit.depth <= boxD) continue;
+          const candidate = colliders[i]!;
+          const hit = boxContact(_w1.x, _w1.y, _w1.z, skin, candidate);
+          if (!hit || hit.depth <= boxD) continue;
           boxD = hit.depth;
-          sx = nx;
-          sy = ny;
-          sz = nz;
-          boxRest = Math.min(box.restitution, TUNE.wallBounce);
-          boxIsRamp = rampFace || box.tag === "ramp";
-          if (box.slope) planeD = box.c.dot(box.slope) + box.h.y;
+          sx = hit.nx;
+          sy = hit.ny;
+          sz = hit.nz;
+          boxRest = Math.min(candidate.restitution, TUNE.wallBounce);
+          box = candidate;
+        }
+        const floorPen = skin - _w1.y;
+        const boxSupports = boxD > 0 && sy > 0.45;
+        if (floorPen > bestD && !(boxSupports && floorPen < 0.25)) {
+          bestD = floorPen;
+          bx = 0;
+          by = 1;
+          bz = 0;
+          restitution = 0;
+          found = true;
+          fromBox = null;
+        }
+        if (boxD > bestD) {
+          bestD = boxD;
+          bx = sx;
+          by = sy;
+          bz = sz;
+          restitution = boxRest;
+          found = true;
+          fromBox = box;
         }
       }
 
-      const rampSupport = boxIsRamp && sy > 0.45;
-      if (rampSupport) {
-        let minGap = Infinity;
-        const slope = _target.set(sx, sy, sz);
-        for (const local of this.contactLocal) {
-          this.cornerWorld(_w1, local);
-          const gap = _w1.dot(slope) - planeD;
-          if (gap < minGap) minGap = gap;
-        }
-        const rear = this.supportPivot(slope);
-        this.cornerWorld(_w0, rear);
-        const rearGap = _w0.dot(slope) - planeD;
-        const rearOnFloor = rearGap > 0.04 && _w0.y < 0.25;
-        _up.set(0, 1, 0).applyQuaternion(this.quat);
-        if (pass === 0 && _up.dot(slope) < 0.995) this.pitchOnto(slope, 0.16);
-        if (rearOnFloor && this.lowestPointY() < 0) this.pos.y -= this.lowestPointY();
-        if (!rearOnFloor) {
-          if (minGap < 0) this.pos.addScaledVector(slope, Math.min(-minGap, 0.16));
-          else if (minGap < 0.16 && wasGrounded && this.jumpGrace <= 0 && this.vel.dot(slope) < 1.5) {
-            this.pos.addScaledVector(slope, -minGap);
-          }
-        }
-        if (this.jumpGrace <= 0) {
+      if (!found) {
+        const minY = this.lowestPointY();
+        if (
+          !this.grounded &&
+          minY <= 0.03 &&
+          minY >= 0 &&
+          this.jumpGrace <= 0 &&
+          this.vel.y <= 2
+        ) {
           this.grounded = true;
-          this.groundNormal.copy(slope);
-          if (!positionOnly && !rearOnFloor) {
-            const vn = this.vel.dot(slope);
-            const aligned = _up.dot(slope) > 0.98;
-            if (vn < 0 && this.vel.y < -4) this.vel.addScaledVector(slope, -vn);
-            else if (vn < 0 && aligned && this.slopeCatch > 0) {
-              const take = Math.min(-vn, this.slopeCatch);
-              this.vel.addScaledVector(slope, take);
-              this.slopeCatch -= take;
-            }
-          }
+          _accum.set(0, 1, 0);
+          weight = Math.max(weight, 0.02);
+          if (!positionOnly && this.vel.y < 0) this.vel.y = 0;
         }
-        continue;
-      }
-      if (floorD > boxD) {
-        bestD = floorD;
-        bx = 0;
-        by = 1;
-        bz = 0;
-        restitution = 0;
-        found = true;
-      } else if (boxD > 0) {
-        bestD = boxD;
-        bx = sx;
-        by = sy;
-        bz = sz;
-        restitution = boxIsRamp ? 0 : boxRest;
-        found = true;
-      } else if (minY <= 0.03 && this.jumpGrace <= 0 && this.vel.y <= 2 && !rampSupport) {
-        this.grounded = true;
-        if (bestNy < 1) {
-          bestNy = 1;
-          this.groundNormal.set(0, 1, 0);
-        }
-        if (!positionOnly && this.vel.y < 0) this.vel.y = 0;
+        break;
       }
 
-      if (!found || bestD < 1e-4) break;
-      const push = Math.min(bestD, 0.18);
+      if (bestD < 1e-4) break;
+      const push = Math.min(bestD, 0.14);
       this.pos.x += bx * push;
       this.pos.y += by * push;
       this.pos.z += bz * push;
 
       const floorHit = by > TUNE.floorNormal;
-      if (!positionOnly && this.jumpGrace <= 0) {
+      if (floorHit && this.jumpGrace <= 0) {
+        _hitN.set(bx, by, bz);
+        _accum.addScaledVector(_hitN, Math.max(bestD, 0.02));
+        weight += Math.max(bestD, 0.02);
+        this.grounded = true;
+        if (fromBox && by >= 0.45) this.supportBody = fromBox;
+      } else if (!positionOnly && this.jumpGrace <= 0) {
         const vn = this.vel.x * bx + this.vel.y * by + this.vel.z * bz;
         if (vn < 0) {
           const upY = _up.set(0, 1, 0).applyQuaternion(this.quat).y;
-          const e = floorHit ? 0 : upY > 0.82 ? restitution : Math.min(restitution, 0.08);
+          const e = upY > 0.82 ? restitution : Math.min(restitution, 0.08);
           const corr = (1 + e) * vn;
           this.vel.x -= corr * bx;
           this.vel.y -= corr * by;
           this.vel.z -= corr * bz;
-          if (!floorHit && !boxIsRamp && upY > 0.82 && vn < -9) {
+          if (by < 0.2 && upY > 0.82 && vn < -9) {
             this.vel.y += Math.min(6.5, -vn * TUNE.wallPop);
           }
         }
       }
-      if (floorHit && this.jumpGrace <= 0) {
-        this.grounded = true;
-        if (by >= bestNy) {
-          bestNy = by;
-          this.groundNormal.set(bx, by, bz);
-        }
+    }
+
+    if (weight > 0 && this.jumpGrace <= 0 && !positionOnly) {
+      _instant.copy(_accum).multiplyScalar(1 / weight);
+      if (_instant.lengthSq() > 1e-8) _instant.normalize();
+      else _instant.set(0, 1, 0);
+      if (!this.supportWarm) {
+        _up.set(0, 1, 0).applyQuaternion(this.quat);
+        if (_up.y > 0.35) this.support.copy(_up).normalize();
+        else this.support.set(0, 1, 0);
       }
+      if (!wasGrounded && this.vel.y < -6) this.support.copy(_instant);
+      else this.support.lerp(_instant, 1 - Math.exp(-12 * dt)).normalize();
+      this.supportWarm = true;
+      this.groundNormal.copy(this.support);
+      const vn = this.vel.dot(_instant);
+      if (vn < 0) {
+        const full = _instant.y > 0.992 || this.vel.y < -6;
+        const bleed = full ? 1 : 1 - Math.exp(-10 * dt);
+        this.vel.addScaledVector(_instant, -vn * bleed);
+      }
+    } else if (!positionOnly && this.jumpGrace <= 0 && wasGrounded) {
+      this.stickToSupport(colliders);
+    } else if (!positionOnly && !this.grounded) {
+      this.supportWarm = false;
     }
 
     if (!positionOnly && wasGrounded && this.jumpGrace <= 0 && this.vel.y <= 1.5 && this.groundNormal.y > 0.985) {
@@ -780,9 +748,40 @@ export class Tank {
           this.pos.y -= gap;
           this.vel.y = Math.min(this.vel.y, 0);
           this.grounded = true;
+          this.supportWarm = true;
         }
       }
     }
+  }
+
+  /** Keep a grounded hull seated when the next substep opens a small gap. */
+  private stickToSupport(colliders: readonly Collider[]): void {
+    const n = this.groundNormal;
+    if (n.y < 0.45 || this.vel.dot(n) > 0.8) {
+      this.supportWarm = false;
+      return;
+    }
+    let bottom = this.contactLocal[0]!;
+    for (const local of this.contactLocal) {
+      if (local.y < bottom.y) bottom = local;
+    }
+    this.cornerWorld(_w1, bottom);
+    const hit = raycastColliders(_w1.x, _w1.y, _w1.z, -n.x, -n.y, -n.z, 0.1, colliders);
+    if (hit && hit.ny > 0.45 && hit.t > 0.004 && hit.t < 0.1) {
+      this.pos.addScaledVector(n, -hit.t);
+      this.grounded = true;
+      this.supportBody = hit.collider;
+      const vn = this.vel.dot(this.groundNormal);
+      if (vn < 0) this.vel.addScaledVector(this.groundNormal, -vn);
+      return;
+    }
+    if (n.y > 0.92 && _w1.y > 0 && _w1.y < 0.1) {
+      this.pos.y -= _w1.y;
+      this.vel.y = Math.min(this.vel.y, 0);
+      this.grounded = true;
+      return;
+    }
+    this.supportWarm = false;
   }
 
   private basis(yaw: number, up: Vector3): Quaternion {

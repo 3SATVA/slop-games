@@ -444,7 +444,8 @@ export class Game {
     if (len > 0.01) {
       offset.multiplyScalar(1 / len);
       const hit = raycastColliders(_look.x, _look.y, _look.z, offset.x, offset.y, offset.z, len, this.colliders);
-      if (hit && hit.t > 0.5) {
+      const rampFace = hit !== null && (hit.ny > 0.42 || hit.collider === tank.supportBody);
+      if (hit && hit.t > 0.5 && !rampFace) {
         _desired.copy(_look).addScaledVector(offset, Math.max(0.7, hit.t - 0.4));
       }
     }
