@@ -360,7 +360,7 @@ export class Tank {
     if (!this.grounded) {
       if (this.hopChain > 0) {
         this.vel.y *= Math.exp(-TUNE.airDrag * dt);
-        const cap = TUNE.groundMax * (1 + this.hopChain / 8);
+        const cap = TUNE.groundMax * 5;
         const horiz = Math.hypot(this.vel.x, this.vel.z);
         if (horiz > cap) {
           const scale = cap / horiz;
@@ -397,7 +397,7 @@ export class Tank {
     const wasGrounded = this.grounded;
     const approachY = this.vel.y;
     const speed = this.vel.length();
-    const slices = clamp(Math.ceil((speed * dt) / 0.28), 1, 8);
+    const slices = clamp(Math.ceil((speed * dt) / 0.22), 1, 32);
     const h = dt / slices;
     for (let i = 0; i < slices; i++) {
       this.pos.addScaledVector(this.vel, h);
@@ -516,9 +516,9 @@ export class Tank {
     if (chained && !this.chainUsed) {
       this.chainUsed = true;
       this.hopChain = Math.min(8, this.hopChain + 1);
-      this.vel.x *= 1.09;
-      this.vel.z *= 1.09;
-      const cap = TUNE.groundMax * (1 + this.hopChain / 8);
+      this.vel.x *= 1.3;
+      this.vel.z *= 1.3;
+      const cap = TUNE.groundMax * 5;
       const horiz = Math.hypot(this.vel.x, this.vel.z);
       if (horiz > cap) {
         const scale = cap / horiz;

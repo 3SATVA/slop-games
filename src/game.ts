@@ -41,7 +41,12 @@ function portraitOrientation(): boolean {
 const _shot = { x: 0, y: 0, z: 1 };
 
 /** Unit launch direction so a shell under gravity passes through the aim point. */
-function shellDirection(muzzle: Vector3, aim: Vector3, fallback: Vector3): { x: number; y: number; z: number } {
+function shellDirection(
+  muzzle: Vector3,
+  aim: Vector3,
+  fallback: Vector3,
+  tankVel: Vector3,
+): { x: number; y: number; z: number } {
   const dx = aim.x - muzzle.x;
   const dy = aim.y - muzzle.y;
   const dz = aim.z - muzzle.z;
@@ -74,10 +79,20 @@ function shellDirection(muzzle: Vector3, aim: Vector3, fallback: Vector3): { x: 
     _shot.z = dz / dist;
     return _shot;
   }
-  const t = Math.sqrt(u);
-  const vx = dx / t;
-  const vy = dy / t + 0.5 * g * t;
-  const vz = dz / t;
+  let t = Math.sqrt(u);
+  const ix = tankVel.x * TUNE.shellInherit;
+  const iy = tankVel.y * TUNE.shellInherit;
+  const iz = tankVel.z * TUNE.shellInherit;
+  for (let n = 0; n < 4; n++) {
+    const wx = dx / t;
+    const wy = dy / t + 0.5 * g * t;
+    const wz = dz / t;
+    const sp = Math.hypot(wx - ix, wy - iy, wz - iz) || s;
+    t *= sp / s;
+  }
+  const vx = dx / t - ix;
+  const vy = dy / t + 0.5 * g * t - iy;
+  const vz = dz / t - iz;
   const sp = Math.hypot(vx, vy, vz) || 1;
   _shot.x = vx / sp;
   _shot.y = vy / sp;
@@ -338,7 +353,7 @@ export class Game {
 
     if (control.fire && this.suppressFire <= 0) {
       tank.muzzle(_muzzle, _barrel);
-      const shotDir = shellDirection(_muzzle, _aim, _barrel);
+      const shotDir = shellDirection(_muzzle, _aim, _barrel, tank.vel);
       const shot = combat.fire(
         _muzzle.x, _muzzle.y, _muzzle.z,
         shotDir.x, shotDir.y, shotDir.z,
@@ -408,7 +423,9 @@ export class Game {
     if (!tank) return;
     const yaw = tank.yaw;
     const pitch = TUNE.camPitch;
-    const dist = TUNE.camDist + Math.min(tank.vel.length(), 40) * 0.035;
+    const speed = Math.hypot(tank.vel.x, tank.vel.z);
+    const extra = Math.max(0, speed - TUNE.groundMax);
+    const dist = TUNE.camDist + Math.min(speed, TUNE.groundMax) * 0.035 + extra * 0.025;
     const cp = Math.cos(pitch);
     _desired.set(
       tank.pos.x - Math.sin(yaw) * cp * dist,
@@ -431,7 +448,8 @@ export class Game {
       }
     }
     _desired.y = Math.max(tank.pos.y + 0.35, Math.max(0.55, _desired.y));
-    const k = dt >= 1 ? 1 : 1 - Math.exp(-9 * dt);
+    const follow = 9 + Math.min(extra, 160) / 28;
+    const k = dt >= 1 ? 1 : 1 - Math.exp(-follow * dt);
     this.camPos.lerp(_desired, k);
     this.lookAt.lerp(_look, k);
     this.camera.position.copy(this.camPos);
