@@ -373,7 +373,7 @@ export class Game {
     this.followSun(tank);
     this.hud.setAirborne(!tank.grounded);
     this.hud.setHop(tank.hopChain, !this.touchQuality);
-    const kmh = Math.round(tank.vel.length() * 3.6);
+    const kmh = Math.round(Math.hypot(tank.vel.x, tank.vel.z) * 3.6);
     const label = tank.boosting ? "Boost" : tank.grounded ? "Drive" : "Air";
     this.hud.update(dt, kmh, label, tank.fuel, combat.reloadReady, this.kills);
     this.projectGun(tank);

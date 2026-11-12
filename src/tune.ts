@@ -26,8 +26,8 @@ export const TUNE = {
 
   jumpVel: 16,
   jumpGrace: 0.16,
-  coyote: 0.12,
-  jumpBuffer: 0.16,
+  coyote: 0.07,
+  jumpBuffer: 0.12,
 
   boostDrain: 62,
   boostRegen: 14,

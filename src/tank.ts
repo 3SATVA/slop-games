@@ -71,9 +71,14 @@ export class Tank {
   private jumpGrace = 0;
   private pitchLock = 0;
   private boostDelay = 0;
-  private sinceLanded = 999;
-  private landWindow = false;
-  /** Consecutive bunny hops. 0 after the landing window closes. */
+  private simTime = 0;
+  private tookOffTime = -999;
+  private landedTime = -999;
+  private airPressTime = -999;
+  private groundPressTime = -999;
+  private jumpHeld = false;
+  private chainUsed = false;
+  /** Consecutive bunny hops. 0 once the landing window closes. */
   hopChain = 0;
   private partNames: string[] = [];
 
@@ -254,8 +259,13 @@ export class Tank {
     this.coyote = 0;
     this.jumpGrace = 0;
     this.pitchLock = 0;
-    this.sinceLanded = 999;
-    this.landWindow = false;
+    this.simTime = 0;
+    this.tookOffTime = -999;
+    this.landedTime = -999;
+    this.airPressTime = -999;
+    this.groundPressTime = -999;
+    this.jumpHeld = false;
+    this.chainUsed = false;
     this.hopChain = 0;
     this.sync();
   }
@@ -265,13 +275,20 @@ export class Tank {
    * Returns a positive number when a hard landing just happened (impact speed).
    */
   simulate(dt: number, colliders: readonly Collider[], control: Control, takeJump: () => void): number {
+    this.simTime += dt;
+    this.noteJumpEdge(control);
     this.jumpGrace = Math.max(0, this.jumpGrace - dt);
     this.pitchLock = Math.max(0, this.pitchLock - dt);
     if (this.grounded) this.coyote = TUNE.coyote;
     else this.coyote = Math.max(0, this.coyote - dt);
 
-    const canJump = (this.grounded || this.coyote > 0) && this.jumpGrace <= 0;
-    if (control.jump && canJump) this.beginJump(takeJump);
+    if (control.jump && this.jumpGrace <= 0 && !this.grounded && this.coyote > 0) {
+      const chain = this.chainReady(control) || (this.simTime - this.landedTime <= TUNE.coyote && !this.chainUsed && this.airPressTime >= this.tookOffTime);
+      if (!chain) this.hopChain = 0;
+      this.beginJump(takeJump, chain);
+    } else if (control.jump && this.jumpGrace <= 0 && this.grounded && this.chainReady(control)) {
+      this.beginJump(takeJump, true);
+    }
 
     const upY = _up.set(0, 1, 0).applyQuaternion(this.quat).y;
     const recovering = this.grounded && this.jumpGrace <= 0 && upY <= 0.985;
@@ -339,20 +356,30 @@ export class Tank {
       this.vel.addScaledVector(_flat, TUNE.reverseAccel * control.throttle * dt);
     }
 
-    const preserveLanding = this.landWindow && this.sinceLanded <= 0.25;
-    const chaining = this.hopChain > 0;
+    const takingOff = this.jumpGrace > 0;
     if (!this.grounded) {
-      if (chaining) this.vel.y *= Math.exp(-TUNE.airDrag * dt);
-      else this.vel.multiplyScalar(Math.exp(-TUNE.airDrag * dt));
-    } else if (!preserveLanding && !control.throttle && !this.boosting) {
+      if (this.hopChain > 0) {
+        this.vel.y *= Math.exp(-TUNE.airDrag * dt);
+        const cap = TUNE.groundMax * (1 + this.hopChain / 8);
+        const horiz = Math.hypot(this.vel.x, this.vel.z);
+        if (horiz > cap) {
+          const scale = cap / horiz;
+          this.vel.x *= scale;
+          this.vel.z *= scale;
+        }
+      } else {
+        this.vel.multiplyScalar(Math.exp(-TUNE.airDrag * dt));
+        const sp = this.vel.length();
+        if (sp > TUNE.airMax) this.vel.multiplyScalar(TUNE.airMax / sp);
+      }
+    } else if (!takingOff && !control.throttle && !this.boosting) {
       const drag = Math.exp(-TUNE.coastDrag * dt);
       const fs = this.vel.x * _flat.x + this.vel.z * _flat.z;
       this.vel.x -= _flat.x * fs * (1 - drag);
       this.vel.z -= _flat.z * fs * (1 - drag);
     }
 
-    const hopWindow = preserveLanding;
-    if (!hopWindow && !(chaining && !this.grounded)) {
+    if (!takingOff) {
       const grip = Math.abs(control.turn) > 0.2 ? TUNE.driftGrip : TUNE.grip;
       const bleed = 1 - Math.exp(-grip * dt);
       const fsH = this.vel.x * _flat.x + this.vel.z * _flat.z;
@@ -360,14 +387,11 @@ export class Tank {
       this.vel.z -= (this.vel.z - _flat.z * fsH) * bleed;
     }
 
-    if (this.grounded && !hopWindow) {
+    if (this.grounded && !takingOff) {
       const cap = this.boosting ? TUNE.boostMax : TUNE.groundMax;
       const fs = this.vel.x * _fwd.x + this.vel.y * _fwd.y + this.vel.z * _fwd.z;
       if (fs > cap) this.vel.addScaledVector(_fwd, cap - fs);
       if (fs < -TUNE.reverseMax) this.vel.addScaledVector(_fwd, -TUNE.reverseMax - fs);
-    } else {
-      const sp = this.vel.length();
-      if (sp > TUNE.airMax) this.vel.multiplyScalar(TUNE.airMax / sp);
     }
 
     const wasGrounded = this.grounded;
@@ -382,16 +406,16 @@ export class Tank {
 
     const becameGrounded = !wasGrounded && this.grounded;
     if (becameGrounded) {
-      this.sinceLanded = 0;
-      this.landWindow = true;
+      this.landedTime = this.simTime;
+      this.chainUsed = false;
     }
-    if (this.grounded) this.sinceLanded += dt;
-    if (this.grounded && this.sinceLanded > 0.25) {
+    if (wasGrounded && !this.grounded) this.tookOffTime = this.simTime;
+    if (this.grounded && this.simTime - this.landedTime > TUNE.coyote) this.hopChain = 0;
+    if (this.grounded && this.jumpGrace <= 0 && this.chainReady(control)) {
+      this.beginJump(takeJump, true);
+    } else if (this.grounded && control.jump && this.jumpGrace <= 0 && this.simTime - this.landedTime > TUNE.coyote) {
       this.hopChain = 0;
-      this.landWindow = false;
-    }
-    if (this.grounded && control.jump && this.jumpGrace <= 0) {
-      this.beginJump(takeJump);
+      this.beginJump(takeJump, false);
     } else if (this.grounded && this.jumpGrace <= 0) {
       this.slerpUpright(dt);
       this.resolve(colliders, true);
@@ -457,21 +481,40 @@ export class Tank {
     this.jumpGrace = 0.22;
   }
 
-  private beginJump(takeJump: () => void): void {
+  private noteJumpEdge(control: Control): void {
+    if (control.jump && !this.jumpHeld) {
+      this.jumpHeld = true;
+      if (this.grounded) this.groundPressTime = this.simTime;
+      else this.airPressTime = this.simTime;
+    } else if (!control.jump) {
+      this.jumpHeld = false;
+    }
+  }
+
+  /** True only for a jump that was armed in the air just before touchdown, or a few frames after. */
+  private chainReady(control: Control): boolean {
+    if (!control.jump || this.chainUsed || !this.grounded) return false;
+    const sinceLand = this.simTime - this.landedTime;
+    if (sinceLand > TUNE.coyote) return false;
+    const buffered = this.airPressTime >= this.tookOffTime && this.simTime - this.airPressTime <= TUNE.jumpBuffer;
+    const coyote = this.groundPressTime >= this.landedTime && this.groundPressTime - this.landedTime <= TUNE.coyote;
+    return buffered || coyote;
+  }
+
+  private beginJump(takeJump: () => void, chained: boolean): void {
     _euler.setFromQuaternion(this.quat, "YXZ");
     this.pitch = _euler.x;
     this.yaw = _euler.y;
     this.roll = _euler.z;
-    const chained = this.landWindow && this.sinceLanded <= 0.25;
     this.vel.y = Math.max(this.vel.y, 0) + TUNE.jumpVel;
     this.vel.addScaledVector(this.groundNormal, TUNE.jumpVel * 0.12);
     this.grounded = false;
     this.coyote = 0;
     this.jumpGrace = TUNE.jumpGrace;
     this.pitchLock = TUNE.pitchLock;
-    this.landWindow = false;
-    this.sinceLanded = 999;
-    if (chained) {
+    this.tookOffTime = this.simTime;
+    if (chained && !this.chainUsed) {
+      this.chainUsed = true;
       this.hopChain = Math.min(8, this.hopChain + 1);
       this.vel.x *= 1.09;
       this.vel.z *= 1.09;
