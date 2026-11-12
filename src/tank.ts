@@ -66,11 +66,15 @@ export class Tank {
   private flames: Mesh[] = [];
   private flashMesh: Mesh;
   private flash = 0;
-  private sphereLocal = [new Vector3(), new Vector3()];
+  private contactLocal: Vector3[] = [];
   private coyote = 0;
   private jumpGrace = 0;
   private pitchLock = 0;
   private boostDelay = 0;
+  private sinceLanded = 999;
+  private landWindow = false;
+  /** Consecutive bunny hops. 0 after the landing window closes. */
+  hopChain = 0;
   private partNames: string[] = [];
 
   private constructor(note: string, separateGun: boolean) {
@@ -215,10 +219,7 @@ export class Tank {
     const length = _box.max.z - _box.min.z;
     tank.parkY = -_box.min.y;
     tank.radius = clamp(Math.min(height, width) * 0.4, 0.62, 1.15);
-    const zOff = clamp(length * 0.5 - tank.radius * 0.9, 0.05, length * 0.42);
-    const localY = tank.radius - tank.parkY;
-    tank.sphereLocal[0].set(0, localY, zOff);
-    tank.sphereLocal[1].set(0, localY, -zOff);
+    tank.buildContacts(width * 0.5, height * 0.5, length * 0.5);
 
     const exhaust = new Object3D();
     exhaust.position.set(0, _box.min.y + height * 0.42, _box.min.z - 0.05);
@@ -253,6 +254,9 @@ export class Tank {
     this.coyote = 0;
     this.jumpGrace = 0;
     this.pitchLock = 0;
+    this.sinceLanded = 999;
+    this.landWindow = false;
+    this.hopChain = 0;
     this.sync();
   }
 
@@ -267,40 +271,28 @@ export class Tank {
     else this.coyote = Math.max(0, this.coyote - dt);
 
     const canJump = (this.grounded || this.coyote > 0) && this.jumpGrace <= 0;
-    if (control.jump && canJump) {
-      _euler.setFromQuaternion(this.quat, "YXZ");
-      this.pitch = _euler.x;
-      this.yaw = _euler.y;
-      this.roll = _euler.z;
-      this.vel.y = Math.max(this.vel.y, 0) + TUNE.jumpVel;
-      this.vel.addScaledVector(this.groundNormal, TUNE.jumpVel * 0.12);
-      this.grounded = false;
-      this.coyote = 0;
-      this.jumpGrace = TUNE.jumpGrace;
-      this.pitchLock = TUNE.pitchLock;
-      takeJump();
-    }
+    if (control.jump && canJump) this.beginJump(takeJump);
 
     const upY = _up.set(0, 1, 0).applyQuaternion(this.quat).y;
-    if (this.grounded && this.jumpGrace <= 0) {
+    const recovering = this.grounded && this.jumpGrace <= 0 && upY <= 0.985;
+    if (this.grounded && this.jumpGrace <= 0 && !recovering) {
       const speed = Math.hypot(this.vel.x, this.vel.z);
       const rate = TUNE.turnRate * (1.12 - Math.min(speed, 45) / 90);
       this.yaw += control.turn * rate * dt;
-      const target = this.basis(this.yaw, this.groundNormal);
-      if (upY > 0.92) this.quat.copy(target);
-      else this.quat.slerp(target, 1 - Math.exp((upY > 0.2 ? -14 : -22) * dt));
-      if (upY < 0.2 && this.vel.y < 2) this.vel.y = 4.5;
+      this.quat.copy(this.basis(this.yaw, this.groundNormal));
       this.pitch = 0;
       this.roll = 0;
-    } else {
+    } else if (!this.grounded || this.jumpGrace > 0) {
       this.yaw += control.turn * TUNE.airYaw * dt;
       const pitchInput = this.pitchLock > 0 ? 0 : control.pitch;
       this.pitch = clamp(this.pitch + pitchInput * TUNE.airPitch * dt, -1.15, 1.2);
       this.roll = wrapAngle(this.roll + control.roll * TUNE.airRoll * dt);
-      if (Math.abs(control.roll) < 0.2) this.roll = damp(this.roll, 0, upY < 0.25 ? 3.4 : 0.7, dt);
-      if (Math.abs(pitchInput) < 0.2 && upY < 0.35) this.pitch = damp(this.pitch, 0, 2.6, dt);
       _euler.set(this.pitch, this.yaw, this.roll, "YXZ");
       this.quat.setFromEuler(_euler);
+    } else {
+      const speed = Math.hypot(this.vel.x, this.vel.z);
+      const rate = TUNE.turnRate * (1.12 - Math.min(speed, 45) / 90);
+      this.yaw += control.turn * rate * dt;
     }
 
     if (control.boost && this.fuel > 0) {
@@ -347,22 +339,28 @@ export class Tank {
       this.vel.addScaledVector(_flat, TUNE.reverseAccel * control.throttle * dt);
     }
 
+    const preserveLanding = this.landWindow && this.sinceLanded <= 0.25;
+    const chaining = this.hopChain > 0;
     if (!this.grounded) {
-      this.vel.multiplyScalar(Math.exp(-TUNE.airDrag * dt));
-    } else if (!control.throttle && !this.boosting) {
+      if (chaining) this.vel.y *= Math.exp(-TUNE.airDrag * dt);
+      else this.vel.multiplyScalar(Math.exp(-TUNE.airDrag * dt));
+    } else if (!preserveLanding && !control.throttle && !this.boosting) {
       const drag = Math.exp(-TUNE.coastDrag * dt);
       const fs = this.vel.x * _flat.x + this.vel.z * _flat.z;
       this.vel.x -= _flat.x * fs * (1 - drag);
       this.vel.z -= _flat.z * fs * (1 - drag);
     }
 
-    const grip = Math.abs(control.turn) > 0.2 ? TUNE.driftGrip : TUNE.grip;
-    const bleed = 1 - Math.exp(-grip * dt);
-    const fsH = this.vel.x * _flat.x + this.vel.z * _flat.z;
-    this.vel.x -= (this.vel.x - _flat.x * fsH) * bleed;
-    this.vel.z -= (this.vel.z - _flat.z * fsH) * bleed;
+    const hopWindow = preserveLanding;
+    if (!hopWindow && !(chaining && !this.grounded)) {
+      const grip = Math.abs(control.turn) > 0.2 ? TUNE.driftGrip : TUNE.grip;
+      const bleed = 1 - Math.exp(-grip * dt);
+      const fsH = this.vel.x * _flat.x + this.vel.z * _flat.z;
+      this.vel.x -= (this.vel.x - _flat.x * fsH) * bleed;
+      this.vel.z -= (this.vel.z - _flat.z * fsH) * bleed;
+    }
 
-    if (this.grounded) {
+    if (this.grounded && !hopWindow) {
       const cap = this.boosting ? TUNE.boostMax : TUNE.groundMax;
       const fs = this.vel.x * _fwd.x + this.vel.y * _fwd.y + this.vel.z * _fwd.z;
       if (fs > cap) this.vel.addScaledVector(_fwd, cap - fs);
@@ -380,6 +378,23 @@ export class Tank {
     for (let i = 0; i < slices; i++) {
       this.pos.addScaledVector(this.vel, h);
       this.resolve(colliders);
+    }
+
+    const becameGrounded = !wasGrounded && this.grounded;
+    if (becameGrounded) {
+      this.sinceLanded = 0;
+      this.landWindow = true;
+    }
+    if (this.grounded) this.sinceLanded += dt;
+    if (this.grounded && this.sinceLanded > 0.25) {
+      this.hopChain = 0;
+      this.landWindow = false;
+    }
+    if (this.grounded && control.jump && this.jumpGrace <= 0) {
+      this.beginJump(takeJump);
+    } else if (this.grounded && this.jumpGrace <= 0) {
+      this.slerpUpright(dt);
+      this.resolve(colliders, true);
     }
 
     let impact = 0;
@@ -442,78 +457,183 @@ export class Tank {
     this.jumpGrace = 0.22;
   }
 
-  private resolve(colliders: readonly Collider[]): void {
+  private beginJump(takeJump: () => void): void {
+    _euler.setFromQuaternion(this.quat, "YXZ");
+    this.pitch = _euler.x;
+    this.yaw = _euler.y;
+    this.roll = _euler.z;
+    const chained = this.landWindow && this.sinceLanded <= 0.25;
+    this.vel.y = Math.max(this.vel.y, 0) + TUNE.jumpVel;
+    this.vel.addScaledVector(this.groundNormal, TUNE.jumpVel * 0.12);
     this.grounded = false;
+    this.coyote = 0;
+    this.jumpGrace = TUNE.jumpGrace;
+    this.pitchLock = TUNE.pitchLock;
+    this.landWindow = false;
+    this.sinceLanded = 999;
+    if (chained) {
+      this.hopChain = Math.min(8, this.hopChain + 1);
+      this.vel.x *= 1.09;
+      this.vel.z *= 1.09;
+      const cap = TUNE.groundMax * (1 + this.hopChain / 8);
+      const horiz = Math.hypot(this.vel.x, this.vel.z);
+      if (horiz > cap) {
+        const scale = cap / horiz;
+        this.vel.x *= scale;
+        this.vel.z *= scale;
+      }
+    }
+    takeJump();
+  }
+
+  /** Ease onto the tracks over about 0.4s, pivoting on the contact so the hull does not fall. */
+  private slerpUpright(dt: number): void {
+    const upY = _up.set(0, 1, 0).applyQuaternion(this.quat).y;
+    const target = this.basis(this.yaw, this.groundNormal);
+    if (upY > 0.985) {
+      this.quat.copy(target);
+      this.pitch = 0;
+      this.roll = 0;
+      return;
+    }
+    let pivot = this.contactLocal[0]!;
+    let minY = Infinity;
+    for (const local of this.contactLocal) {
+      this.cornerWorld(_w1, local);
+      if (_w1.y < minY) {
+        minY = _w1.y;
+        pivot = local;
+      }
+    }
+    this.cornerWorld(_w0, pivot);
+    this.quat.slerp(target, 1 - Math.exp(-6 * dt));
+    this.cornerWorld(_w1, pivot);
+    this.pos.add(_w0.sub(_w1));
+    _euler.setFromQuaternion(this.quat, "YXZ");
+    this.pitch = _euler.x;
+    this.yaw = _euler.y;
+    this.roll = _euler.z;
+  }
+
+  private buildContacts(hx: number, hy: number, hz: number): void {
+    const x = hx * 0.96;
+    const y = hy * 0.96;
+    const z = hz * 0.96;
+    this.contactLocal = [];
+    for (const sx of [-x, x]) {
+      for (const sy of [-y, y]) {
+        for (const sz of [-z, z]) this.contactLocal.push(new Vector3(sx, sy, sz));
+      }
+    }
+    this.contactLocal.push(new Vector3(0, -y, 0), new Vector3(0, y, 0));
+  }
+
+  private cornerWorld(out: Vector3, local: Vector3): void {
+    out.copy(local).applyQuaternion(this.quat).add(this.pos);
+  }
+
+  private lowestPointY(): number {
+    let minY = Infinity;
+    for (const local of this.contactLocal) {
+      this.cornerWorld(_w1, local);
+      if (_w1.y < minY) minY = _w1.y;
+    }
+    return minY;
+  }
+
+  /**
+   * Hull corners against the ground plane and world boxes.
+   * One deepest contact per pass, pushed out positionally.
+   * Floor hits do not bounce. Tilted wall hits barely bounce.
+   */
+  private resolve(colliders: readonly Collider[], positionOnly = false): void {
+    const wasGrounded = this.grounded;
+    if (!positionOnly) this.grounded = false;
     let bestNy = 0;
-    for (let pass = 0; pass < 2; pass++) {
-      this.sphereWorld(_w0, 0);
-      this.sphereWorld(_w1, 1);
-      for (const center of [_w0, _w1]) {
-        const floor = this.radius - center.y;
-        if (floor > 0) {
-          this.pos.y += floor;
-          center.y += floor;
-          if (this.jumpGrace <= 0 && this.vel.y < 0) {
-            this.vel.y = 0;
-            this.grounded = true;
-            if (bestNy < 1) {
-              bestNy = 1;
-              this.groundNormal.set(0, 1, 0);
-            }
-          }
+    const skin = 0.04;
+    for (let pass = 0; pass < 4; pass++) {
+      let bestD = 0;
+      let bx = 0;
+      let by = 1;
+      let bz = 0;
+      let restitution = 0;
+      let found = false;
+
+      const minY = this.lowestPointY();
+      if (minY < 0) {
+        bestD = -minY;
+        bx = 0;
+        by = 1;
+        bz = 0;
+        restitution = 0;
+        found = true;
+      } else if (minY <= 0.03 && this.jumpGrace <= 0 && this.vel.y <= 2) {
+        this.grounded = true;
+        if (bestNy < 1) {
+          bestNy = 1;
+          this.groundNormal.set(0, 1, 0);
         }
+        if (!positionOnly && this.vel.y < 0) this.vel.y = 0;
+      }
+
+      for (const local of this.contactLocal) {
+        this.cornerWorld(_w1, local);
         for (let i = 0; i < colliders.length; i++) {
           const box = colliders[i]!;
-          const hit = sphereOBB(center.x, center.y, center.z, this.radius, box);
-          if (!hit) continue;
-          const depth = Math.min(hit.depth, 0.45);
-          this.pos.x += hit.nx * depth;
-          this.pos.y += hit.ny * depth;
-          this.pos.z += hit.nz * depth;
-          center.x += hit.nx * depth;
-          center.y += hit.ny * depth;
-          center.z += hit.nz * depth;
-          const vn = this.vel.x * hit.nx + this.vel.y * hit.ny + this.vel.z * hit.nz;
-          const floorHit = hit.ny > TUNE.floorNormal;
-          if (vn < 0) {
-            const e = floorHit ? 0 : Math.min(box.restitution, TUNE.wallBounce);
-            const bounce = (1 + e) * vn;
-            this.vel.x -= bounce * hit.nx;
-            this.vel.y -= bounce * hit.ny;
-            this.vel.z -= bounce * hit.nz;
-            if (!floorHit && vn < -9) this.vel.y += Math.min(6.5, -vn * TUNE.wallPop);
+          const hit = sphereOBB(_w1.x, _w1.y, _w1.z, skin, box);
+          if (!hit || hit.depth <= bestD) continue;
+          bestD = hit.depth;
+          bx = hit.nx;
+          by = hit.ny;
+          bz = hit.nz;
+          restitution = Math.min(box.restitution, TUNE.wallBounce);
+          found = true;
+        }
+      }
+
+      if (!found || bestD < 1e-4) break;
+      const push = Math.min(bestD, 0.18);
+      this.pos.x += bx * push;
+      this.pos.y += by * push;
+      this.pos.z += bz * push;
+
+      const floorHit = by > TUNE.floorNormal;
+      if (!positionOnly && this.jumpGrace <= 0) {
+        const vn = this.vel.x * bx + this.vel.y * by + this.vel.z * bz;
+        if (vn < 0) {
+          const upY = _up.set(0, 1, 0).applyQuaternion(this.quat).y;
+          const e = floorHit ? 0 : upY > 0.82 ? restitution : Math.min(restitution, 0.08);
+          const corr = (1 + e) * vn;
+          this.vel.x -= corr * bx;
+          this.vel.y -= corr * by;
+          this.vel.z -= corr * bz;
+          if (!floorHit && upY > 0.82 && vn < -9) {
+            this.vel.y += Math.min(6.5, -vn * TUNE.wallPop);
           }
-          if (floorHit && this.jumpGrace <= 0) {
-            this.grounded = true;
-            if (hit.ny >= bestNy) {
-              bestNy = hit.ny;
-              this.groundNormal.set(hit.nx, hit.ny, hit.nz);
-            }
-          }
+        }
+      }
+      if (floorHit && this.jumpGrace <= 0) {
+        this.grounded = true;
+        if (by >= bestNy) {
+          bestNy = by;
+          this.groundNormal.set(bx, by, bz);
         }
       }
     }
 
-    if (this.jumpGrace <= 0 && this.vel.y <= 3) {
-      this.sphereWorld(_w0, 0);
-      const gap = _w0.y - this.radius;
-      if (gap > 0 && gap < 0.28 && this.groundNormal.y > 0.5) {
-        let support = gap;
-        if (Math.abs(this.groundNormal.y - 1) > 0.02) {
-          support = gap * this.groundNormal.y;
-        }
-        if (support < 0.28) {
+    if (!positionOnly && wasGrounded && this.jumpGrace <= 0 && this.vel.y <= 2) {
+      const upY = _up.set(0, 1, 0).applyQuaternion(this.quat).y;
+      const glue = upY > 0.15 && this.groundNormal.y > 0.5;
+      if (glue) {
+        const gap = this.lowestPointY();
+        const limit = upY > 0.9 ? 0.45 : 0.6;
+        if (gap > 0 && gap < limit) {
           this.pos.y -= gap;
           this.vel.y = Math.min(this.vel.y, 0);
           this.grounded = true;
         }
       }
     }
-  }
-
-  private sphereWorld(out: Vector3, index: number): void {
-    const local = this.sphereLocal[index]!;
-    out.copy(local).applyQuaternion(this.quat).add(this.pos);
   }
 
   private basis(yaw: number, up: Vector3): Quaternion {

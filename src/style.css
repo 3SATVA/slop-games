@@ -205,6 +205,47 @@ body.playing #view {
 
 #toast.show { opacity: 1; }
 
+#hop {
+  position: fixed;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 28px;
+  font-weight: 750;
+  letter-spacing: 0.16em;
+  color: #f2c14d;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  opacity: 0;
+}
+
+#hop.show { opacity: 1; animation: hop-pop 0.32s ease-out; }
+#hop[hidden] { display: none !important; }
+
+@keyframes hop-pop {
+  0% { transform: translateX(-50%) scale(0.82); }
+  45% { transform: translateX(-50%) scale(1.08); }
+  100% { transform: translateX(-50%) scale(1); }
+}
+
+#speed-lines {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 46px,
+    rgba(255, 255, 255, 0.045) 46px 48px
+  );
+  mask-image: linear-gradient(90deg, #000, transparent 16%, transparent 84%, #000);
+  transition: opacity 0.15s linear;
+}
+
+#speed-lines.on { opacity: 1; }
+body.touch #speed-lines { display: none !important; }
+
 #readout {
   position: fixed;
   left: calc(22px + env(safe-area-inset-left));

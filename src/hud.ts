@@ -27,6 +27,8 @@ export class Hud {
   private hit = must<HTMLDivElement>("hit-mark");
   private vignette = must<HTMLDivElement>("vignette");
   private toastEl = must<HTMLDivElement>("toast");
+  private hopEl = must<HTMLDivElement>("hop");
+  private speedLines = must<HTMLDivElement>("speed-lines");
   private hint = must<HTMLParagraphElement>("hint");
   private hintTouch = must<HTMLParagraphElement>("hint-touch");
   private toastTimer = 0;
@@ -111,6 +113,25 @@ export class Hud {
 
   setAirborne(airborne: boolean): void {
     document.body.classList.toggle("airborne", airborne);
+  }
+
+  setHop(chain: number, speedLines: boolean): void {
+    if (chain <= 0) {
+      this.hopEl.hidden = true;
+      this.hopEl.classList.remove("show");
+      this.speedLines.classList.remove("on");
+      return;
+    }
+    const text = `HOP x${chain}`;
+    const changed = this.hopEl.textContent !== text;
+    this.hopEl.hidden = false;
+    this.hopEl.textContent = text;
+    if (changed) {
+      this.hopEl.classList.remove("show");
+      void this.hopEl.offsetWidth;
+      this.hopEl.classList.add("show");
+    }
+    this.speedLines.classList.toggle("on", speedLines);
   }
 
   update(

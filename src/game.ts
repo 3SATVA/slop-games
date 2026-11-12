@@ -135,6 +135,8 @@ export class Game {
   private reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   private touchQuality = prefersTouch();
   private orientArmed = false;
+  private hopFov = 0;
+  private lastHop = 0;
   private sun: DirectionalLight;
   private clock = 0;
 
@@ -353,6 +355,9 @@ export class Game {
     this.applyBooms(booms, tank);
     this.audio.setBoost(tank.boosting, tank.fuel);
 
+    if (tank.hopChain > this.lastHop) this.hopFov = 2.4;
+    this.lastHop = tank.hopChain;
+    this.hopFov = damp(this.hopFov, 0, 5, dt);
     if (this.touchQuality) {
       if (this.camera.fov !== 68) {
         this.camera.fov = 68;
@@ -360,13 +365,14 @@ export class Game {
       }
     } else if (!this.reduceMotion) {
       const speed = tank.vel.length();
-      const fov = 68 + Math.min(speed, 42) * 0.28 + (tank.boosting ? 3.5 : 0);
+      const fov = 68 + Math.min(speed, 42) * 0.28 + (tank.boosting ? 3.5 : 0) + this.hopFov;
       this.camera.fov = damp(this.camera.fov, fov, 4, dt);
       this.camera.updateProjectionMatrix();
     }
 
     this.followSun(tank);
     this.hud.setAirborne(!tank.grounded);
+    this.hud.setHop(tank.hopChain, !this.touchQuality);
     const kmh = Math.round(tank.vel.length() * 3.6);
     const label = tank.boosting ? "Boost" : tank.grounded ? "Drive" : "Air";
     this.hud.update(dt, kmh, label, tank.fuel, combat.reloadReady, this.kills);
