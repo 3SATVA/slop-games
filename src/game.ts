@@ -20,6 +20,7 @@ import {
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { createArena } from "./arena.ts";
+import type { RampPatch } from "./ground.ts";
 import { AudioBus } from "./audio.ts";
 import { raycastColliders, rayGroundY, raySphere, runCollisionChecks, type Collider } from "./collision.ts";
 import { Combat, type ShellTarget } from "./combat.ts";
@@ -141,6 +142,7 @@ export class Game {
   private combat: Combat | null = null;
   private colliders: Collider[] = [];
   private readonly staticColliders: Collider[] = [];
+  private ramps: RampPatch[] = [];
   private mode: "loading" | "menu" | "play" = "loading";
   private kills = 0;
   private camPos = new Vector3(16, 8, -24);
@@ -211,6 +213,7 @@ export class Game {
     const arena = createArena(this.renderer);
     this.scene.add(arena.group);
     this.staticColliders.push(...arena.colliders);
+    this.ramps = arena.ramps;
 
     this.input.attach(canvas, () => this.onTouchLayout());
     this.syncPortrait();
@@ -236,6 +239,7 @@ export class Game {
     try {
       const fbx = await new FBXLoader().loadAsync("/assets/tank.fbx");
       const tank = Tank.fromModel(fbx);
+      tank.ramps = this.ramps;
       tank.reset(TUNE.spawnX, TUNE.spawnZ);
       this.scene.add(tank.object);
       this.tank = tank;
@@ -444,8 +448,7 @@ export class Game {
     if (len > 0.01) {
       offset.multiplyScalar(1 / len);
       const hit = raycastColliders(_look.x, _look.y, _look.z, offset.x, offset.y, offset.z, len, this.colliders);
-      const rampFace = hit !== null && (hit.ny > 0.42 || hit.collider === tank.supportBody);
-      if (hit && hit.t > 0.5 && !rampFace) {
+      if (hit && hit.t > 0.5) {
         _desired.copy(_look).addScaledVector(offset, Math.max(0.7, hit.t - 0.4));
       }
     }

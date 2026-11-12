@@ -15,12 +15,14 @@ import {
 } from "three";
 import { Group, Quaternion, Vector3 } from "three";
 import { makeCollider, setBox, type Collider } from "./collision.ts";
+import { makeRampPatch, rampCenterY, type RampPatch } from "./ground.ts";
 
 export type PlatformSpot = { x: number; y: number; z: number };
 
 export type Arena = {
   group: Group;
   colliders: Collider[];
+  ramps: RampPatch[];
   platform: PlatformSpot;
 };
 
@@ -31,6 +33,7 @@ export function createArena(renderer: WebGLRenderer): Arena {
   const group = new Group();
   group.name = "arena";
   const colliders: Collider[] = [];
+  const ramps: RampPatch[] = [];
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
   const groundTex = makeGroundTexture();
@@ -76,10 +79,10 @@ export function createArena(renderer: WebGLRenderer): Arena {
   });
 
   // Two short jump lines keep their old spacing. Everything else is spread across the pad.
-  addRamp(group, colliders, rampMat, -20, -130, 0, 26, 14, 15);
-  addRamp(group, colliders, rampMat, 10, -148, 0.35, 12, 8, 20);
-  addRamp(group, colliders, rampMat, 70, 90, 0, 18, 12, 22);
-  addRamp(group, colliders, rampMat, 70, 132, 0, 20, 12, 18);
+  addRamp(group, ramps, rampMat, -20, -130, 0, 26, 14, 15);
+  addRamp(group, ramps, rampMat, 10, -148, 0.35, 12, 8, 20);
+  addRamp(group, ramps, rampMat, 70, 90, 0, 18, 12, 22);
+  addRamp(group, ramps, rampMat, 70, 132, 0, 20, 12, 18);
 
   const platformY = 2.55;
   const platform: PlatformSpot = { x: -180, y: platformY, z: 220 };
@@ -87,7 +90,7 @@ export function createArena(renderer: WebGLRenderer): Arena {
     w: 16, h: 0.7, d: 16, x: platform.x, y: platformY - 0.35, z: platform.z,
     mat: solidMat(0x4e5966, 0.8, 0.08), restitution: 0.12,
   });
-  addRamp(group, colliders, rampMat, platform.x, platform.z - 16, 0, 16, 12, 10.2);
+  addRamp(group, ramps, rampMat, platform.x, platform.z - 16, 0, 16, 12, 10.2);
 
   addBox(group, colliders, {
     w: 2.2, h: 8, d: 16, x: 120, y: 4, z: 16, yaw: 0.42,
@@ -131,7 +134,7 @@ export function createArena(renderer: WebGLRenderer): Arena {
 
   addMarkers(group);
 
-  return { group, colliders, platform };
+  return { group, colliders, ramps, platform };
 }
 
 function addPaint(group: Group): void {
@@ -203,7 +206,6 @@ type BoxOpts = {
   mat: Material;
   restitution: number;
   sit?: number;
-  ramp?: boolean;
 };
 
 function addBox(group: Group, colliders: Collider[], opts: BoxOpts): Mesh {
@@ -222,14 +224,14 @@ function addBox(group: Group, colliders: Collider[], opts: BoxOpts): Mesh {
   mesh.receiveShadow = true;
   group.add(mesh);
   const col = makeCollider();
-  setBox(col, mesh.position, half, mesh.quaternion, opts.restitution, opts.ramp ? "ramp" : "world");
+  setBox(col, mesh.position, half, mesh.quaternion, opts.restitution, "world");
   colliders.push(col);
   return mesh;
 }
 
 function addRamp(
   group: Group,
-  colliders: Collider[],
+  ramps: RampPatch[],
   mat: Material,
   x: number,
   z: number,
@@ -238,21 +240,15 @@ function addRamp(
   width: number,
   angleDeg: number,
 ): void {
-  addBox(group, colliders, {
-    w: width,
-    h: 1.05,
-    d: length,
-    x,
-    y: 0,
-    z,
-    yaw,
-    pitch: (-angleDeg * Math.PI) / 180,
-    mat,
-    restitution: 0.05,
-    // Drop the box so the top face meets the ground. The end cap stays underground.
-    sit: -1.05 * Math.cos((angleDeg * Math.PI) / 180),
-    ramp: true,
-  });
+  const mesh = new Mesh(new BoxGeometry(width, 1.05, length), mat);
+  const q = new Quaternion().setFromAxisAngle(UP, yaw);
+  q.multiply(new Quaternion().setFromAxisAngle(AXIS_X, (-angleDeg * Math.PI) / 180));
+  mesh.quaternion.copy(q);
+  mesh.position.set(x, rampCenterY(length, angleDeg), z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  group.add(mesh);
+  ramps.push(makeRampPatch(x, z, yaw, length, width, angleDeg));
 }
 
 function minCornerY(pos: Vector3, half: Vector3, q: Quaternion): number {
