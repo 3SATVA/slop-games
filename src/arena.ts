@@ -203,6 +203,7 @@ type BoxOpts = {
   mat: Material;
   restitution: number;
   sit?: number;
+  ramp?: boolean;
 };
 
 function addBox(group: Group, colliders: Collider[], opts: BoxOpts): Mesh {
@@ -221,7 +222,12 @@ function addBox(group: Group, colliders: Collider[], opts: BoxOpts): Mesh {
   mesh.receiveShadow = true;
   group.add(mesh);
   const col = makeCollider();
-  setBox(col, mesh.position, half, mesh.quaternion, opts.restitution, "world");
+  setBox(col, mesh.position, half, mesh.quaternion, opts.restitution, opts.ramp ? "ramp" : "world");
+  if (opts.ramp) {
+    const slope = new Vector3(0, 1, 0).applyQuaternion(mesh.quaternion);
+    if (slope.y < 0) slope.negate();
+    col.slope = slope;
+  }
   colliders.push(col);
   return mesh;
 }
@@ -248,7 +254,9 @@ function addRamp(
     pitch: (-angleDeg * Math.PI) / 180,
     mat,
     restitution: 0.05,
-    sit: 0.03,
+    // Bury the toe so the slope face meets the ground before the end cap.
+    sit: -0.35,
+    ramp: true,
   });
 }
 

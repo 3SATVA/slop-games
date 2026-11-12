@@ -30,6 +30,7 @@ const _w1 = new Vector3();
 const _basis = new Matrix4();
 const _basisQ = new Quaternion();
 const _euler = new Euler();
+const _nudgeQ = new Quaternion();
 const _box = new Box3();
 const _size = new Vector3();
 const _center = new Vector3();
@@ -78,6 +79,8 @@ export class Tank {
   private groundPressTime = -999;
   private jumpHeld = false;
   private chainUsed = false;
+  /** How much into-slope speed may be shed this step, so mounting a ramp doesn't kick. */
+  private slopeCatch = 0;
   /** Consecutive bunny hops. 0 once the landing window closes. */
   hopChain = 0;
   private partNames: string[] = [];
@@ -276,6 +279,7 @@ export class Tank {
    */
   simulate(dt: number, colliders: readonly Collider[], control: Control, takeJump: () => void): number {
     this.simTime += dt;
+    this.slopeCatch = 48 * dt;
     this.noteJumpEdge(control);
     this.jumpGrace = Math.max(0, this.jumpGrace - dt);
     this.pitchLock = Math.max(0, this.pitchLock - dt);
@@ -290,15 +294,18 @@ export class Tank {
       this.beginJump(takeJump, true);
     }
 
-    const upY = _up.set(0, 1, 0).applyQuaternion(this.quat).y;
-    const recovering = this.grounded && this.jumpGrace <= 0 && upY <= 0.985;
+    _up.set(0, 1, 0).applyQuaternion(this.quat);
+    const onSurface = _up.dot(this.groundNormal) > 0.995;
+    const recovering = this.grounded && this.jumpGrace <= 0 && !onSurface;
     if (this.grounded && this.jumpGrace <= 0 && !recovering) {
       const speed = Math.hypot(this.vel.x, this.vel.z);
       const rate = TUNE.turnRate * (1.12 - Math.min(speed, 45) / 90);
       this.yaw += control.turn * rate * dt;
       this.quat.copy(this.basis(this.yaw, this.groundNormal));
-      this.pitch = 0;
-      this.roll = 0;
+      _euler.setFromQuaternion(this.quat, "YXZ");
+      this.pitch = _euler.x;
+      this.yaw = _euler.y;
+      this.roll = _euler.z;
     } else if (!this.grounded || this.jumpGrace > 0) {
       this.yaw += control.turn * TUNE.airYaw * dt;
       const pitchInput = this.pitchLock > 0 ? 0 : control.pitch;
@@ -326,14 +333,16 @@ export class Tank {
     }
 
     _fwd.set(0, 0, 1).applyQuaternion(this.quat);
-    if (this.grounded && this.jumpGrace <= 0) {
+    _up.set(0, 1, 0).applyQuaternion(this.quat);
+    const settled = _up.dot(this.groundNormal) > 0.97;
+    if (this.grounded && this.jumpGrace <= 0 && settled) {
       const g = TUNE.gravity;
       const ny = this.groundNormal.y;
       const gDot = -g * ny;
       this.vel.x += -this.groundNormal.x * gDot * dt;
       this.vel.y += (-g - this.groundNormal.y * gDot) * dt;
       this.vel.z += -this.groundNormal.z * gDot * dt;
-    } else {
+    } else if (!(this.grounded && this.jumpGrace <= 0)) {
       const scale = this.boosting ? TUNE.boostGravityScale : 1;
       this.vel.y -= TUNE.gravity * scale * dt;
     }
@@ -348,12 +357,13 @@ export class Tank {
 
     _flat.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const horizForward = this.vel.x * _flat.x + this.vel.z * _flat.z;
+    const drive = this.grounded && settled ? _fwd : _flat;
     if (this.grounded && control.throttle > 0) {
-      this.vel.addScaledVector(_flat, TUNE.groundAccel * control.throttle * dt);
+      this.vel.addScaledVector(drive, TUNE.groundAccel * control.throttle * dt);
     } else if (this.grounded && control.throttle < 0 && horizForward > 0.4) {
-      this.vel.addScaledVector(_flat, TUNE.brake * control.throttle * dt);
+      this.vel.addScaledVector(drive, TUNE.brake * control.throttle * dt);
     } else if (this.grounded && control.throttle < 0) {
-      this.vel.addScaledVector(_flat, TUNE.reverseAccel * control.throttle * dt);
+      this.vel.addScaledVector(drive, TUNE.reverseAccel * control.throttle * dt);
     }
 
     const takingOff = this.jumpGrace > 0;
@@ -529,25 +539,51 @@ export class Tank {
     takeJump();
   }
 
-  /** Ease onto the tracks over about 0.4s, pivoting on the contact so the hull does not fall. */
-  private slerpUpright(dt: number): void {
-    const upY = _up.set(0, 1, 0).applyQuaternion(this.quat).y;
-    const target = this.basis(this.yaw, this.groundNormal);
-    if (upY > 0.985) {
-      this.quat.copy(target);
-      this.pitch = 0;
-      this.roll = 0;
-      return;
-    }
+  /** Pitch the hull toward a slope around the downhill contact, without lifting the whole body. */
+  private pitchOnto(normal: Vector3, amount: number): void {
+    _nudgeQ.copy(this.basis(this.yaw, normal));
+    const pivot = this.supportPivot(normal);
+    this.cornerWorld(_w0, pivot);
+    this.quat.slerp(_nudgeQ, amount);
+    this.cornerWorld(_w1, pivot);
+    this.pos.add(_w0.sub(_w1));
+    _euler.setFromQuaternion(this.quat, "YXZ");
+    this.pitch = _euler.x;
+    this.yaw = _euler.y;
+    this.roll = _euler.z;
+  }
+
+  /** Corner the hull should rotate around: lowest on flat ground, rearmost on a slope. */
+  private supportPivot(normal: Vector3 | null): Vector3 {
     let pivot = this.contactLocal[0]!;
-    let minY = Infinity;
+    let best = -Infinity;
     for (const local of this.contactLocal) {
       this.cornerWorld(_w1, local);
-      if (_w1.y < minY) {
-        minY = _w1.y;
+      const score = normal && normal.y < 0.92
+        ? _w1.x * normal.x + _w1.z * normal.z - _w1.y * 0.25
+        : -_w1.y;
+      if (score > best) {
+        best = score;
         pivot = local;
       }
     }
+    return pivot;
+  }
+
+  /** Ease onto the tracks over about 0.4s, pivoting on the contact so the hull does not fall. */
+  private slerpUpright(dt: number): void {
+    const target = this.basis(this.yaw, this.groundNormal);
+    _up.set(0, 1, 0).applyQuaternion(this.quat);
+    _w0.set(0, 1, 0).applyQuaternion(target);
+    if (_up.dot(_w0) > 0.995) {
+      this.quat.copy(target);
+      _euler.setFromQuaternion(this.quat, "YXZ");
+      this.pitch = _euler.x;
+      this.yaw = _euler.y;
+      this.roll = _euler.z;
+      return;
+    }
+    const pivot = this.supportPivot(this.groundNormal.y < 0.92 ? this.groundNormal : null);
     this.cornerWorld(_w0, pivot);
     this.quat.slerp(target, 1 - Math.exp(-6 * dt));
     this.cornerWorld(_w1, pivot);
@@ -603,35 +639,107 @@ export class Tank {
       let found = false;
 
       const minY = this.lowestPointY();
-      if (minY < 0) {
-        bestD = -minY;
-        bx = 0;
-        by = 1;
-        bz = 0;
-        restitution = 0;
-        found = true;
-      } else if (minY <= 0.03 && this.jumpGrace <= 0 && this.vel.y <= 2) {
-        this.grounded = true;
-        if (bestNy < 1) {
-          bestNy = 1;
-          this.groundNormal.set(0, 1, 0);
-        }
-        if (!positionOnly && this.vel.y < 0) this.vel.y = 0;
-      }
+      let floorD = minY < 0 ? -minY : 0;
+      let boxD = 0;
+      let sx = 0;
+      let sy = 0;
+      let sz = 0;
+      let boxRest = 0;
+      let boxIsRamp = false;
+      let planeD = 0;
 
       for (const local of this.contactLocal) {
         this.cornerWorld(_w1, local);
         for (let i = 0; i < colliders.length; i++) {
           const box = colliders[i]!;
           const hit = sphereOBB(_w1.x, _w1.y, _w1.z, skin, box);
-          if (!hit || hit.depth <= bestD) continue;
-          bestD = hit.depth;
-          bx = hit.nx;
-          by = hit.ny;
-          bz = hit.nz;
-          restitution = Math.min(box.restitution, TUNE.wallBounce);
-          found = true;
+          if (!hit) continue;
+          let nx = hit.nx;
+          let ny = hit.ny;
+          let nz = hit.nz;
+          let rampFace = false;
+          if (box.slope && box.tag === "ramp") {
+            const downhill = box.slope.x * hit.nx + box.slope.z * hit.nz;
+            if (hit.ny < box.slope.y - 0.05 && downhill > 0) {
+              nx = box.slope.x;
+              ny = box.slope.y;
+              nz = box.slope.z;
+              rampFace = true;
+            } else if (downhill < 0 && hit.ny < 0.5) {
+              const vn = this.vel.x * hit.nx + this.vel.y * hit.ny + this.vel.z * hit.nz;
+              if (vn > -1.5) continue;
+            }
+          }
+          if (hit.depth <= boxD) continue;
+          boxD = hit.depth;
+          sx = nx;
+          sy = ny;
+          sz = nz;
+          boxRest = Math.min(box.restitution, TUNE.wallBounce);
+          boxIsRamp = rampFace || box.tag === "ramp";
+          if (box.slope) planeD = box.c.dot(box.slope) + box.h.y;
         }
+      }
+
+      const rampSupport = boxIsRamp && sy > 0.45;
+      if (rampSupport) {
+        let minGap = Infinity;
+        const slope = _target.set(sx, sy, sz);
+        for (const local of this.contactLocal) {
+          this.cornerWorld(_w1, local);
+          const gap = _w1.dot(slope) - planeD;
+          if (gap < minGap) minGap = gap;
+        }
+        const rear = this.supportPivot(slope);
+        this.cornerWorld(_w0, rear);
+        const rearGap = _w0.dot(slope) - planeD;
+        const rearOnFloor = rearGap > 0.04 && _w0.y < 0.25;
+        _up.set(0, 1, 0).applyQuaternion(this.quat);
+        if (pass === 0 && _up.dot(slope) < 0.995) this.pitchOnto(slope, 0.16);
+        if (rearOnFloor && this.lowestPointY() < 0) this.pos.y -= this.lowestPointY();
+        if (!rearOnFloor) {
+          if (minGap < 0) this.pos.addScaledVector(slope, Math.min(-minGap, 0.16));
+          else if (minGap < 0.16 && wasGrounded && this.jumpGrace <= 0 && this.vel.dot(slope) < 1.5) {
+            this.pos.addScaledVector(slope, -minGap);
+          }
+        }
+        if (this.jumpGrace <= 0) {
+          this.grounded = true;
+          this.groundNormal.copy(slope);
+          if (!positionOnly && !rearOnFloor) {
+            const vn = this.vel.dot(slope);
+            const aligned = _up.dot(slope) > 0.98;
+            if (vn < 0 && this.vel.y < -4) this.vel.addScaledVector(slope, -vn);
+            else if (vn < 0 && aligned && this.slopeCatch > 0) {
+              const take = Math.min(-vn, this.slopeCatch);
+              this.vel.addScaledVector(slope, take);
+              this.slopeCatch -= take;
+            }
+          }
+        }
+        continue;
+      }
+      if (floorD > boxD) {
+        bestD = floorD;
+        bx = 0;
+        by = 1;
+        bz = 0;
+        restitution = 0;
+        found = true;
+      } else if (boxD > 0) {
+        bestD = boxD;
+        bx = sx;
+        by = sy;
+        bz = sz;
+        restitution = boxIsRamp ? 0 : boxRest;
+        found = true;
+      } else if (minY <= 0.03 && this.jumpGrace <= 0 && this.vel.y <= 2 && !rampSupport) {
+        this.grounded = true;
+        if (bestNy < 1) {
+          bestNy = 1;
+          this.groundNormal.set(0, 1, 0);
+        }
+        if (!positionOnly && this.vel.y < 0) this.vel.y = 0;
       }
 
       if (!found || bestD < 1e-4) break;
@@ -650,7 +758,7 @@ export class Tank {
           this.vel.x -= corr * bx;
           this.vel.y -= corr * by;
           this.vel.z -= corr * bz;
-          if (!floorHit && upY > 0.82 && vn < -9) {
+          if (!floorHit && !boxIsRamp && upY > 0.82 && vn < -9) {
             this.vel.y += Math.min(6.5, -vn * TUNE.wallPop);
           }
         }
@@ -664,13 +772,11 @@ export class Tank {
       }
     }
 
-    if (!positionOnly && wasGrounded && this.jumpGrace <= 0 && this.vel.y <= 2) {
+    if (!positionOnly && wasGrounded && this.jumpGrace <= 0 && this.vel.y <= 1.5 && this.groundNormal.y > 0.985) {
       const upY = _up.set(0, 1, 0).applyQuaternion(this.quat).y;
-      const glue = upY > 0.15 && this.groundNormal.y > 0.5;
-      if (glue) {
+      if (upY > 0.85) {
         const gap = this.lowestPointY();
-        const limit = upY > 0.9 ? 0.45 : 0.6;
-        if (gap > 0 && gap < limit) {
+        if (gap > 0 && gap < 0.2) {
           this.pos.y -= gap;
           this.vel.y = Math.min(this.vel.y, 0);
           this.grounded = true;

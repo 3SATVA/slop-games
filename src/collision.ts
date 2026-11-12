@@ -8,6 +8,8 @@ export type Collider = {
   az: Vector3;
   restitution: number;
   tag: string;
+  /** Upward face normal for ramps. Edge hits should ride this instead of the end cap. */
+  slope: Vector3 | null;
 };
 
 export type Contact = {
@@ -36,6 +38,7 @@ export function makeCollider(): Collider {
     az: new Vector3(0, 0, 1),
     restitution: 0.2,
     tag: "world",
+    slope: null,
   };
 }
 
@@ -57,6 +60,7 @@ export function setAABB(
   out.az.set(0, 0, 1);
   out.restitution = restitution;
   out.tag = tag;
+  out.slope = null;
 }
 
 export function setBox(
@@ -74,6 +78,7 @@ export function setBox(
   out.az.set(0, 0, 1).applyQuaternion(rotation);
   out.restitution = restitution;
   out.tag = tag;
+  out.slope = null;
 }
 
 export function setYawBox(
@@ -96,6 +101,7 @@ export function setYawBox(
   out.az.set(0, 0, 1).applyQuaternion(_q);
   out.restitution = restitution;
   out.tag = tag;
+  out.slope = null;
 }
 
 const _up = new Vector3(0, 1, 0);
