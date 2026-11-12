@@ -231,6 +231,7 @@ export class Combat {
       shell.mesh.position.copy(shell.pos);
       if (shell.vel.lengthSq() > 0.01) {
         _dir.copy(shell.vel).normalize();
+        if (_dir.dot(_up) < -0.999) _dir.set(0.001, -1, 0).normalize();
         shell.mesh.quaternion.setFromUnitVectors(_up, _dir);
       }
       shell.light.position.copy(shell.pos);
@@ -288,7 +289,10 @@ export class Combat {
     boom.core.scale.setScalar(0.3);
     boom.ring.visible = true;
     boom.ring.position.set(x, y, z).addScaledVector(_dir.set(nx, ny, nz), 0.08);
-    _dir.set(nx, ny, nz).normalize();
+    _dir.set(nx, ny, nz);
+    if (_dir.lengthSq() < 1e-8) _dir.set(0, 1, 0);
+    else _dir.normalize();
+    if (_dir.dot(_z) < -0.999) _dir.set(0, 0.999, -0.04).normalize();
     boom.ring.quaternion.setFromUnitVectors(_z, _dir);
     boom.light.visible = true;
     boom.light.position.set(x, y, z);

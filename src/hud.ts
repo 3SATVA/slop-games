@@ -25,6 +25,7 @@ export class Hud {
   private reticle = must<HTMLDivElement>("reticle-wrap");
   private gun = must<HTMLDivElement>("gun-mark");
   private hit = must<HTMLDivElement>("hit-mark");
+  private vignette = must<HTMLDivElement>("vignette");
   private toastEl = must<HTMLDivElement>("toast");
   private hint = must<HTMLParagraphElement>("hint");
   private hintTouch = must<HTMLParagraphElement>("hint-touch");
@@ -171,8 +172,10 @@ export class Hud {
 
   flashHit(): void {
     this.hit.classList.remove("on");
+    this.vignette.classList.remove("flash");
     void this.hit.offsetWidth;
     this.hit.classList.add("on");
+    this.vignette.classList.add("flash");
   }
 
   toast(text: string): void {

@@ -288,7 +288,8 @@ export class Tank {
       this.yaw += control.turn * rate * dt;
       const target = this.basis(this.yaw, this.groundNormal);
       if (upY > 0.92) this.quat.copy(target);
-      else this.quat.slerp(target, 1 - Math.exp((upY > 0 ? -12 : -7) * dt));
+      else this.quat.slerp(target, 1 - Math.exp((upY > 0.2 ? -14 : -22) * dt));
+      if (upY < 0.2 && this.vel.y < 2) this.vel.y = 4.5;
       this.pitch = 0;
       this.roll = 0;
     } else {
@@ -296,6 +297,8 @@ export class Tank {
       const pitchInput = this.pitchLock > 0 ? 0 : control.pitch;
       this.pitch = clamp(this.pitch + pitchInput * TUNE.airPitch * dt, -1.15, 1.2);
       this.roll = wrapAngle(this.roll + control.roll * TUNE.airRoll * dt);
+      if (Math.abs(control.roll) < 0.2) this.roll = damp(this.roll, 0, upY < 0.25 ? 3.4 : 0.7, dt);
+      if (Math.abs(pitchInput) < 0.2 && upY < 0.35) this.pitch = damp(this.pitch, 0, 2.6, dt);
       _euler.set(this.pitch, this.yaw, this.roll, "YXZ");
       this.quat.setFromEuler(_euler);
     }
@@ -372,7 +375,7 @@ export class Tank {
     const wasGrounded = this.grounded;
     const approachY = this.vel.y;
     const speed = this.vel.length();
-    const slices = clamp(Math.ceil((speed * dt) / 0.45), 1, 4);
+    const slices = clamp(Math.ceil((speed * dt) / 0.28), 1, 8);
     const h = dt / slices;
     for (let i = 0; i < slices; i++) {
       this.pos.addScaledVector(this.vel, h);

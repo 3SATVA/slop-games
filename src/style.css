@@ -44,13 +44,22 @@ input, textarea, select { font-size: 16px; }
   background: radial-gradient(ellipse at center, transparent 52%, rgba(8, 10, 14, 0.42) 100%);
 }
 
+#vignette.flash {
+  animation: vignette-flash 0.18s ease-out;
+}
+
+@keyframes vignette-flash {
+  0% { box-shadow: inset 0 0 80px rgba(255, 236, 196, 0.55); }
+  100% { box-shadow: inset 0 0 0 rgba(255, 236, 196, 0); }
+}
+
 #hud { pointer-events: none; }
 #hud[hidden] { display: none !important; }
 
 #brand {
   position: fixed;
-  top: 18px;
-  left: 22px;
+  top: calc(18px + env(safe-area-inset-top));
+  left: calc(22px + env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -64,8 +73,8 @@ input, textarea, select { font-size: 16px; }
 
 #kills {
   position: fixed;
-  top: 18px;
-  right: 22px;
+  top: calc(18px + env(safe-area-inset-top));
+  right: calc(22px + env(safe-area-inset-right));
   display: flex;
   align-items: baseline;
   gap: 10px;
@@ -198,8 +207,8 @@ body.playing #view {
 
 #readout {
   position: fixed;
-  left: 22px;
-  bottom: 54px;
+  left: calc(22px + env(safe-area-inset-left));
+  bottom: calc(54px + env(safe-area-inset-bottom));
   display: flex;
   gap: 18px;
   align-items: flex-end;
@@ -263,9 +272,9 @@ body.playing #view {
 
 #hint, #hint-touch {
   position: fixed;
-  left: 22px;
-  right: 22px;
-  bottom: 14px;
+  left: calc(22px + env(safe-area-inset-left));
+  right: calc(22px + env(safe-area-inset-right));
+  bottom: calc(14px + env(safe-area-inset-bottom));
   margin: 0;
   font-size: 12px;
   letter-spacing: 0.04em;
@@ -404,7 +413,7 @@ h1 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #toast, #hit-mark { transition: none; animation: none; }
+  #toast, #hit-mark, #vignette { transition: none; animation: none; }
 }
 
 body:not(.playing) #touch-ui { display: none !important; }
@@ -523,11 +532,15 @@ body.touch #kills {
   transform: translateX(-50%);
 }
 
+body.touch #readout {
+  bottom: calc(92px + env(safe-area-inset-bottom));
+}
+
 body.touch #hint-touch {
   left: 50%;
   right: auto;
   bottom: auto;
-  top: calc(52px + env(safe-area-inset-top));
+  top: calc(78px + env(safe-area-inset-top));
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100% - 28px);

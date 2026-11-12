@@ -15,7 +15,7 @@ export type Control = {
 };
 
 const STICK_RADIUS = 68;
-const STICK_DEAD = 0.18;
+const STICK_DEAD = 0.22;
 
 type Zone = "stick" | "aim" | "jump" | "boost" | "roll-l" | "roll-r" | "reset" | "pause";
 
@@ -81,9 +81,15 @@ export class Input {
       this.keys.delete(e.code);
     });
 
-    window.addEventListener("blur", () => {
+    const releaseAll = () => {
       this.keys.clear();
       this.releaseTouches();
+    };
+    window.addEventListener("blur", releaseAll);
+    window.addEventListener("pointerup", (e) => this.onPointerUp(e));
+    window.addEventListener("pointercancel", (e) => this.onPointerUp(e));
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) releaseAll();
     });
 
     window.addEventListener("mousemove", (e) => {

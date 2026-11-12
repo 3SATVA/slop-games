@@ -38,6 +38,53 @@ function portraitOrientation(): boolean {
   return window.innerHeight > window.innerWidth;
 }
 
+const _shot = { x: 0, y: 0, z: 1 };
+
+/** Unit launch direction so a shell under gravity passes through the aim point. */
+function shellDirection(muzzle: Vector3, aim: Vector3, fallback: Vector3): { x: number; y: number; z: number } {
+  const dx = aim.x - muzzle.x;
+  const dy = aim.y - muzzle.y;
+  const dz = aim.z - muzzle.z;
+  const dist = Math.hypot(dx, dy, dz);
+  if (dist < 0.45) {
+    _shot.x = fallback.x;
+    _shot.y = fallback.y;
+    _shot.z = fallback.z;
+    return _shot;
+  }
+  const s = TUNE.shellSpeed;
+  const g = TUNE.shellGravity;
+  const a = 0.25 * g * g;
+  const b = g * dy - s * s;
+  const c = dist * dist;
+  const disc = b * b - 4 * a * c;
+  if (disc < 0) {
+    _shot.x = dx / dist;
+    _shot.y = dy / dist;
+    _shot.z = dz / dist;
+    return _shot;
+  }
+  const root = Math.sqrt(disc);
+  const u1 = (-b - root) / (2 * a);
+  const u2 = (-b + root) / (2 * a);
+  const u = u1 > 0.0004 && u2 > 0.0004 ? Math.min(u1, u2) : u1 > 0.0004 ? u1 : u2;
+  if (u <= 0.0004) {
+    _shot.x = dx / dist;
+    _shot.y = dy / dist;
+    _shot.z = dz / dist;
+    return _shot;
+  }
+  const t = Math.sqrt(u);
+  const vx = dx / t;
+  const vy = dy / t + 0.5 * g * t;
+  const vz = dz / t;
+  const sp = Math.hypot(vx, vy, vz) || 1;
+  _shot.x = vx / sp;
+  _shot.y = vy / sp;
+  _shot.z = vz / sp;
+  return _shot;
+}
+
 async function lockLandscape(): Promise<void> {
   const el = document.documentElement as HTMLElement & {
     webkitRequestFullscreen?: () => Promise<void> | void;
@@ -186,8 +233,11 @@ export class Game {
 
   startLoop(): void {
     let last = performance.now();
+    document.addEventListener("visibilitychange", () => {
+      last = performance.now();
+    });
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
       this.frame(dt);
       requestAnimationFrame(frame);
@@ -286,22 +336,10 @@ export class Game {
 
     if (control.fire && this.suppressFire <= 0) {
       tank.muzzle(_muzzle, _barrel);
-      let sx = _aim.x - _muzzle.x;
-      let sy = _aim.y - _muzzle.y;
-      let sz = _aim.z - _muzzle.z;
-      const sm = Math.hypot(sx, sy, sz);
-      if (sm < 0.4) {
-        sx = _barrel.x;
-        sy = _barrel.y;
-        sz = _barrel.z;
-      } else {
-        sx /= sm;
-        sy /= sm;
-        sz /= sm;
-      }
+      const shotDir = shellDirection(_muzzle, _aim, _barrel);
       const shot = combat.fire(
         _muzzle.x, _muzzle.y, _muzzle.z,
-        sx, sy, sz,
+        shotDir.x, shotDir.y, shotDir.z,
         tank.vel.x, tank.vel.y, tank.vel.z,
       );
       if (shot) {
@@ -386,8 +424,8 @@ export class Game {
         _desired.copy(_look).addScaledVector(offset, Math.max(0.7, hit.t - 0.4));
       }
     }
-    _desired.y = Math.max(0.45, _desired.y);
-    const k = dt >= 1 ? 1 : 1 - Math.exp(-14 * dt);
+    _desired.y = Math.max(tank.pos.y + 0.35, Math.max(0.55, _desired.y));
+    const k = dt >= 1 ? 1 : 1 - Math.exp(-9 * dt);
     this.camPos.lerp(_desired, k);
     this.lookAt.lerp(_look, k);
     this.camera.position.copy(this.camPos);
@@ -487,11 +525,12 @@ export class Game {
       const py = tank.pos.y - boom.y;
       const pz = tank.pos.z - boom.z;
       const pd = Math.hypot(px, py, pz);
-      if (pd < boom.radius && pd > 0.001) {
-        const falloff = 1 - pd / boom.radius;
-        const scale = (26 * falloff) / pd;
-        tank.poke(px * scale, py * scale + 11 * falloff, pz * scale);
-        this.shake = Math.max(this.shake, 0.45 * falloff);
+      const selfRadius = 3.4;
+      if (pd < selfRadius && pd > 1.15) {
+        const falloff = 1 - pd / selfRadius;
+        const scale = (7 * falloff) / pd;
+        tank.poke(px * scale, Math.min(3.2, py * scale + 3.5 * falloff), pz * scale);
+        this.shake = Math.max(this.shake, 0.28 * falloff);
       }
       this.audio.boom(pd < boom.radius * 0.55);
       if (killed === 1) this.hud.toast("Target destroyed");
@@ -537,7 +576,7 @@ export class Game {
   }
 
   private outOfBounds(tank: Tank): boolean {
-    return tank.pos.y < -12 || Math.hypot(tank.pos.x, tank.pos.z) > 135;
+    return tank.pos.y < -2 || Math.hypot(tank.pos.x, tank.pos.z) > 104;
   }
 
   private snapShowcase(time: number): void {
