@@ -37,9 +37,10 @@ export function createArena(renderer: WebGLRenderer): Arena {
   groundTex.anisotropy = maxAniso;
   groundTex.wrapS = RepeatWrapping;
   groundTex.wrapT = RepeatWrapping;
-  groundTex.repeat.set(16, 16);
+  // 1024 / 64 = 16 m per tile, same texel density as the old 256 m pad.
+  groundTex.repeat.set(64, 64);
   const ground = new Mesh(
-    new BoxGeometry(256, 0.4, 256),
+    new BoxGeometry(1024, 0.4, 1024),
     new MeshStandardMaterial({ map: groundTex, roughness: 0.96, metalness: 0 }),
   );
   ground.position.y = -0.2;
@@ -50,7 +51,7 @@ export function createArena(renderer: WebGLRenderer): Arena {
 
   const wallMat = solidMat(0x6a7682, 0.86, 0.05);
   const bumperMat = solidMat(0x8a939c, 0.7, 0.12);
-  const S = 90;
+  const S = 360;
   const wallH = 3.15;
   const T = 2;
   addBox(group, colliders, {
@@ -74,39 +75,40 @@ export function createArena(renderer: WebGLRenderer): Arena {
     metalness: 0.08,
   });
 
-  addRamp(group, colliders, rampMat, -46, -8, 0, 26, 14, 15);
-  addRamp(group, colliders, rampMat, 10, 64, Math.PI, 18, 12, 22);
-  addRamp(group, colliders, rampMat, 64, 18, -Math.PI / 2, 20, 12, 18);
-  addRamp(group, colliders, rampMat, -16, -22, 0.35, 12, 8, 20);
+  // Two short jump lines keep their old spacing. Everything else is spread across the pad.
+  addRamp(group, colliders, rampMat, -20, -130, 0, 26, 14, 15);
+  addRamp(group, colliders, rampMat, 10, -148, 0.35, 12, 8, 20);
+  addRamp(group, colliders, rampMat, 70, 90, 0, 18, 12, 22);
+  addRamp(group, colliders, rampMat, 70, 132, 0, 20, 12, 18);
 
   const platformY = 2.55;
-  const platform: PlatformSpot = { x: -42, y: platformY, z: 50 };
+  const platform: PlatformSpot = { x: -180, y: platformY, z: 220 };
   addBox(group, colliders, {
     w: 16, h: 0.7, d: 16, x: platform.x, y: platformY - 0.35, z: platform.z,
     mat: solidMat(0x4e5966, 0.8, 0.08), restitution: 0.12,
   });
-  addRamp(group, colliders, rampMat, platform.x, 34, 0, 16, 12, 10.2);
+  addRamp(group, colliders, rampMat, platform.x, platform.z - 16, 0, 16, 12, 10.2);
 
   addBox(group, colliders, {
-    w: 2.2, h: 8, d: 16, x: 26, y: 4, z: 4, yaw: 0.42,
+    w: 2.2, h: 8, d: 16, x: 120, y: 4, z: 16, yaw: 0.42,
     mat: bumperMat, restitution: 0.82,
   });
   addBox(group, colliders, {
-    w: 14, h: 1.25, d: 1.3, x: 34, y: 0.625, z: -30,
+    w: 14, h: 1.25, d: 1.3, x: 150, y: 0.625, z: -140,
     mat: solidMat(0x7d6a52, 0.8, 0.04), restitution: 0.35,
   });
 
   const crates: Array<[number, number, number, number]> = [
-    [14, 1.6, 20, 3.2],
-    [17.2, 4.15, 22.4, 1.7],
-    [-6, 1.1, 30, 2.2],
-    [50, 2, -38, 4],
-    [46, 1.15, -32, 2.3],
-    [-64, 1.3, 16, 2.6],
-    [2, 1, 46, 2],
-    [-18, 0.8, 6, 1.6],
-    [-28, 1.4, -52, 2.8],
-    [-22, 3.5, -50, 1.4],
+    [60, 1.6, 90, 3.2],
+    [63.2, 4.15, 92.4, 1.7],
+    [-30, 1.1, 150, 2.2],
+    [220, 2, -160, 4],
+    [206, 1.15, -150, 2.3],
+    [-260, 1.3, 80, 2.6],
+    [10, 1, 200, 2],
+    [-90, 0.8, 30, 1.6],
+    [-140, 1.4, -220, 2.8],
+    [-134, 3.5, -218, 1.4],
   ];
   const crateColors = [0xc4542c, 0x3c7ea6, 0xd2a63a, 0x5f8f55, 0xb5654a, 0x3f6f86];
   crates.forEach(([x, y, z, size], i) => {
@@ -119,11 +121,11 @@ export function createArena(renderer: WebGLRenderer): Arena {
   });
 
   addBox(group, colliders, {
-    w: 1.5, h: 7, d: 1.5, x: -24, y: 3.5, z: 22,
+    w: 1.5, h: 7, d: 1.5, x: -110, y: 3.5, z: 100,
     mat: solidMat(0x5c6770, 0.6, 0.2), restitution: 0.8,
   });
   addBox(group, colliders, {
-    w: 1.7, h: 6, d: 1.7, x: 40, y: 3, z: 44,
+    w: 1.7, h: 6, d: 1.7, x: 180, y: 3, z: 190,
     mat: solidMat(0x5c6770, 0.6, 0.2), restitution: 0.8,
   });
 
@@ -152,19 +154,19 @@ function addPaint(group: Group): void {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
-  for (const radius of [8, 16]) {
+  for (const radius of [32, 64]) {
     const ring = new Mesh(new RingGeometry(radius, radius + 0.16, 72), ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.035;
     ring.receiveShadow = false;
     group.add(ring);
   }
-  const ns = new Mesh(new BoxGeometry(0.16, 0.02, 18), paint);
+  const ns = new Mesh(new BoxGeometry(0.16, 0.02, 80), paint);
   ns.position.set(0, 0.03, 0);
-  const ew = new Mesh(new BoxGeometry(18, 0.02, 0.16), paint);
+  const ew = new Mesh(new BoxGeometry(80, 0.02, 0.16), paint);
   ew.position.set(0, 0.03, 0);
-  const start = new Mesh(new BoxGeometry(8, 0.02, 0.28), paint);
-  start.position.set(0, 0.03, -32);
+  const start = new Mesh(new BoxGeometry(10, 0.02, 0.28), paint);
+  start.position.set(0, 0.03, -152);
   group.add(ns, ew, start);
 }
 
@@ -172,12 +174,12 @@ function addMarkers(group: Group): void {
   const poleMat = new MeshStandardMaterial({ color: 0x2c3238, roughness: 0.5, metalness: 0.4 });
   const capMat = new MeshBasicMaterial({ color: 0xf0b429 });
   const spots = [
-    [-20, -20],
-    [20, -20],
-    [-20, 24],
-    [22, 24],
-    [0, 62],
-    [-70, -40],
+    [-80, -80],
+    [80, -80],
+    [-80, 96],
+    [88, 96],
+    [0, 248],
+    [-280, -160],
   ];
   for (const [x, z] of spots) {
     const pole = new Mesh(new CylinderGeometry(0.08, 0.1, 5.2, 8), poleMat);

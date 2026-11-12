@@ -1,7 +1,7 @@
 /** Arcade feel knobs. Speeds are meters and seconds. */
 export const TUNE = {
   spawnX: 0,
-  spawnZ: -40,
+  spawnZ: -160,
 
   gravity: 24,
   boostGravityScale: 0.75,

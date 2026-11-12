@@ -171,7 +171,7 @@ export class Game {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.setPixelRatio(this.pixelRatio());
 
-    this.camera = new PerspectiveCamera(68, 1, 0.12, 700);
+    this.camera = new PerspectiveCamera(68, 1, 0.12, 2400);
     this.resize();
     const onView = () => {
       this.resize();
@@ -182,7 +182,7 @@ export class Game {
     screen.orientation?.addEventListener("change", () => this.syncPortrait());
 
     this.scene.background = new Color("#9eb8cc");
-    this.scene.fog = new Fog("#d5e2ea", 70, 230);
+    this.scene.fog = new Fog("#d5e2ea", 180, 1200);
 
     const hemi = new HemisphereLight(0xd5e7f5, 0x3d4036, 0.7);
     const ambient = new AmbientLight(0xffffff, 0.18);
@@ -190,12 +190,13 @@ export class Game {
     this.sun.castShadow = true;
     const shadow = this.touchQuality ? 1024 : 2048;
     this.sun.shadow.mapSize.set(shadow, shadow);
-    this.sun.shadow.camera.near = 8;
-    this.sun.shadow.camera.far = 120;
-    this.sun.shadow.camera.left = -42;
-    this.sun.shadow.camera.right = 42;
-    this.sun.shadow.camera.top = 42;
-    this.sun.shadow.camera.bottom = -42;
+    this.sun.shadow.camera.near = 4;
+    this.sun.shadow.camera.far = 110;
+    this.sun.shadow.camera.left = -48;
+    this.sun.shadow.camera.right = 48;
+    this.sun.shadow.camera.top = 48;
+    this.sun.shadow.camera.bottom = -48;
+    this.sun.shadow.camera.updateProjectionMatrix();
     this.sun.shadow.bias = -0.00025;
     this.sun.shadow.normalBias = 0.04;
     const rim = new DirectionalLight(0xbfd4e8, 0.55);
@@ -600,7 +601,7 @@ export class Game {
   }
 
   private outOfBounds(tank: Tank): boolean {
-    return tank.pos.y < -2 || Math.hypot(tank.pos.x, tank.pos.z) > 104;
+    return tank.pos.y < -2 || Math.hypot(tank.pos.x, tank.pos.z) > 416;
   }
 
   private snapShowcase(time: number): void {
@@ -657,7 +658,7 @@ export class Game {
   }
 
   private addSky(): void {
-    const geo = new SphereGeometry(520, 28, 16);
+    const geo = new SphereGeometry(1800, 28, 16);
     const mat = new ShaderMaterial({
       side: BackSide,
       depthWrite: false,

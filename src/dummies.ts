@@ -207,10 +207,10 @@ export class Dummy {
 export function createDummies(platform: PlatformSpot): Dummy[] {
   const list: Dummy[] = [];
   const posts: Array<[number, number, number, number]> = [
-    [0, 0, 16, Math.PI],
-    [-26, 0, 12, Math.PI * 0.85],
-    [30, 0, 34, Math.PI],
-    [16, 0, -16, 0],
+    [0, 0, 70, Math.PI],
+    [-110, 0, 40, Math.PI * 0.85],
+    [140, 0, 160, Math.PI],
+    [70, 0, -80, 0],
     [platform.x, platform.y, platform.z, Math.PI],
   ];
   posts.forEach(([x, y, z, yaw], i) => {
@@ -218,15 +218,15 @@ export function createDummies(platform: PlatformSpot): Dummy[] {
   });
 
   list.push(
-    makeMover(list.length, 20, -8, [
-      [20, -8],
-      [20, 32],
+    makeMover(list.length, 130, -60, [
+      [130, -60],
+      [130, 260],
     ], 2.6, 0xd4652f),
   );
   list.push(
-    makeMover(list.length, -8, 56, [
-      [-12, 56],
-      [28, 56],
+    makeMover(list.length, -180, 150, [
+      [-180, 150],
+      [200, 150],
     ], 2.2, 0xc9842a),
   );
   return list;

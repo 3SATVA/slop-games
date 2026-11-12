@@ -39,4 +39,4 @@ On a phone, the left thumb is a stick. Tap or hold the right side to aim and fir
 
 ## Arena
 
-Flat test pad, grid ground, launch ramps, bounce walls, crates, and target dummies. Static posts and two slow patrol tanks take splash damage, die, and respawn after a few seconds.
+The walled pad is 720 by 720 meters, on a 1024 meter ground plane. Launch ramps, bounce walls, crates, and target dummies are spread across it. Static posts and two slow patrol tanks take splash damage, die, and respawn after a few seconds.
