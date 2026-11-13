@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from "three";
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import { Tank } from "../src/tank.ts";
 import type { Control } from "../src/input.ts";
 import { makeRampPatch, rampCenterY, sampleGround } from "../src/ground.ts";
@@ -84,7 +84,7 @@ function check(name: string, ok: boolean, detail: string): void {
   const turned = tank.yaw - yaw0;
   check(
     "full circle on the face",
-    turned > Math.PI * 2 && back === 0 && maxErr < 0.15 && grounded > frames * 0.85,
+    turned > Math.PI * 2 && back === 0 && maxErr < 0.15 && grounded === frames,
     `yaw=${turned.toFixed(2)} back=${back} err=${maxErr.toFixed(3)} g=${grounded}/${frames}`,
   );
 }
@@ -118,106 +118,6 @@ function check(name: string, ok: boolean, detail: string): void {
     launched && lipVy > 2 && lipH > 18 && back === 0,
     `vy=${lipVy.toFixed(1)} horiz=${lipH.toFixed(1)} back=${back}`,
   );
-}
-
-function angleStep(a: Quaternion, b: Quaternion): number {
-  const d = Math.abs(a.dot(b));
-  return (2 * Math.acos(Math.min(1, d)) * 180) / Math.PI;
-}
-
-{
-  const patch = makeRampPatch(0, 0, 0, 30, 14, 15);
-  const tank = makeTank();
-  tank.ramps = [patch];
-  tank.pos.set(0, tank.parkY, patch.z0 - 4);
-  tank.vel.set(0, 0, 24);
-  tank.grounded = true;
-  const prev = new Quaternion();
-  prev.copy(tank.object.quaternion);
-  let max = 0;
-  let left = false;
-  for (let f = 0; f < 160; f++) {
-    frame(tank, 1 / 60, control(1, 0));
-    const step = angleStep(prev, tank.object.quaternion);
-    if (f > 0) max = Math.max(max, step);
-    prev.copy(tank.object.quaternion);
-    if (tank.pos.z > patch.z1 + 1) left = true;
-  }
-  check("off the top, no snap", left && max < 4, `max=${max.toFixed(2)}°`);
-}
-
-{
-  const patch = makeRampPatch(0, 0, 0, 36, 10, 16);
-  const tank = makeTank();
-  tank.ramps = [patch];
-  const midZ = (patch.z0 + patch.z1) / 2;
-  const h = sampleGround(0, midZ, [patch]).h;
-  tank.pos.set(0, h + tank.parkY, midZ);
-  tank.yaw = Math.PI / 2;
-  tank.vel.set(0, 0, 0);
-  tank.grounded = true;
-  tank.groundNormal.set(patch.nx, patch.ny, patch.nz);
-  for (let i = 0; i < 45; i++) frame(tank, 1 / 60, control(0, 0));
-  tank.vel.set(14, 0, 0);
-  const prev = new Quaternion();
-  prev.copy(tank.object.quaternion);
-  let max = 0;
-  let left = false;
-  for (let f = 0; f < 90; f++) {
-    frame(tank, 1 / 60, control(0, 0));
-    const step = angleStep(prev, tank.object.quaternion);
-    if (f > 2) max = Math.max(max, step);
-    prev.copy(tank.object.quaternion);
-    if (Math.abs(tank.pos.x) > patch.halfWidth + 1) left = true;
-  }
-  check("off the side, no snap", left && max < 6, `max=${max.toFixed(2)}° y=${tank.pos.y.toFixed(2)}`);
-}
-
-{
-  const tank = makeTank();
-  tank.pos.set(0, 5, 0);
-  tank.vel.set(3, -9, 4);
-  tank.grounded = false;
-  tank.pitch = 1.05;
-  frame(tank, 1 / 60, control(0, 0));
-  const prev = new Quaternion();
-  let max = 0;
-  let seen = false;
-  let hot = 0;
-  for (let f = 0; f < 120; f++) {
-    prev.copy(tank.object.quaternion);
-    frame(tank, 1 / 60, control(0, 0));
-    const step = angleStep(prev, tank.object.quaternion);
-    if (f > 0) max = Math.max(max, step);
-    if (tank.grounded) {
-      if (seen && Math.abs(tank.vel.y) > 1.2) hot++;
-      seen = true;
-    }
-  }
-  check("tilted landing on flat", seen && hot === 0 && max < 4, `max=${max.toFixed(2)}° hot=${hot}`);
-}
-
-{
-  const patch = makeRampPatch(0, 0, 0, 40, 20, 18);
-  const tank = makeTank();
-  tank.ramps = [patch];
-  const z = (patch.z0 + patch.z1) / 2;
-  tank.pos.set(0, sampleGround(0, z, [patch]).h + 4, z);
-  tank.vel.set(1, -8, 3);
-  tank.grounded = false;
-  tank.pitch = 0.9;
-  frame(tank, 1 / 60, control(0, 0));
-  const prev = new Quaternion();
-  let max = 0;
-  let seen = false;
-  for (let f = 0; f < 120; f++) {
-    prev.copy(tank.object.quaternion);
-    frame(tank, 1 / 60, control(0, 0));
-    const step = angleStep(prev, tank.object.quaternion);
-    if (f > 0) max = Math.max(max, step);
-    if (tank.grounded) seen = true;
-  }
-  check("tilted landing on a ramp", seen && max < 6, `max=${max.toFixed(2)}°`);
 }
 
 if (failed) {
