@@ -19,7 +19,7 @@ import { sphereOBB } from "./collision.ts";
 import { sampleGround, type RampPatch } from "./ground.ts";
 import type { Control } from "./input.ts";
 import { TUNE } from "./tune.ts";
-import { clamp, damp, moveAngle, wrapAngle } from "./util.ts";
+import { clamp, damp, moveAngle } from "./util.ts";
 
 const _fwd = new Vector3();
 const _flat = new Vector3();
@@ -294,32 +294,46 @@ export class Tank {
       this.beginJump(takeJump, true);
     }
 
-    _up.set(0, 1, 0).applyQuaternion(this.quat);
-    const landed = _up.dot(this.groundNormal) <= 0.82;
     if (this.grounded && this.jumpGrace <= 0) {
       const speed = Math.hypot(this.vel.x, this.vel.z);
       const rate = TUNE.turnRate * (1.12 - Math.min(speed, 45) / 90);
       this.yaw += control.turn * rate * dt;
-      if (!landed && this.groundNormal.y > 0.999) {
-        this.quat.copy(this.basis(this.yaw, this.groundNormal));
-        _euler.setFromQuaternion(this.quat, "YXZ");
-        this.pitch = _euler.x;
-        this.yaw = _euler.y;
-        this.roll = _euler.z;
-      } else if (!landed) {
-        _holdQ.copy(this.basis(this.yaw, this.groundNormal));
-        this.quat.slerp(_holdQ, 1 - Math.exp(-16 * dt));
-        _euler.setFromQuaternion(this.quat, "YXZ");
-        this.pitch = _euler.x;
-        this.roll = _euler.z;
+      _holdQ.copy(this.basis(this.yaw, this.groundNormal));
+      _up.set(0, 1, 0).applyQuaternion(this.quat);
+      // Already sitting on the surface: take the new heading immediately.
+      // Still tilted: ease onto it over about a third of a second.
+      if (_up.dot(this.groundNormal) > 0.999) this.quat.copy(_holdQ);
+      else this.quat.slerp(_holdQ, 1 - Math.exp(-5 * dt));
+    } else {
+      _up.set(0, 1, 0).applyQuaternion(this.quat);
+      if (_up.y > 0.999 && (Math.abs(this.pitch) > 0.05 || Math.abs(this.roll) > 0.05)) {
+        _euler.set(this.pitch, this.yaw, this.roll, "YXZ");
+        this.quat.setFromEuler(_euler);
       }
-    } else if (!this.grounded || this.jumpGrace > 0) {
-      this.yaw += control.turn * TUNE.airYaw * dt;
+      const yawDelta = control.turn * TUNE.airYaw * dt;
+      if (yawDelta !== 0) {
+        _up.set(0, 1, 0);
+        this.quat.premultiply(_holdQ.setFromAxisAngle(_up, yawDelta));
+      }
       const pitchInput = this.pitchLock > 0 ? 0 : control.pitch;
-      this.pitch = clamp(this.pitch + pitchInput * TUNE.airPitch * dt, -1.15, 1.2);
-      this.roll = wrapAngle(this.roll + control.roll * TUNE.airRoll * dt);
-      _euler.set(this.pitch, this.yaw, this.roll, "YXZ");
-      this.quat.setFromEuler(_euler);
+      if (Math.abs(pitchInput) > 0.01) {
+        _fwd.set(1, 0, 0);
+        this.quat.multiply(_holdQ.setFromAxisAngle(_fwd, pitchInput * TUNE.airPitch * dt));
+      }
+      if (Math.abs(control.roll) > 0.01) {
+        _fwd.set(0, 0, 1);
+        this.quat.multiply(_holdQ.setFromAxisAngle(_fwd, control.roll * TUNE.airRoll * dt));
+      } else if (Math.abs(pitchInput) <= 0.01) {
+        _fwd.set(0, 0, 1).applyQuaternion(this.quat);
+        const heading = Math.atan2(_fwd.x, _fwd.z);
+        _holdQ.copy(this.basis(heading, _up.set(0, 1, 0)));
+        this.quat.slerp(_holdQ, 1 - Math.exp(-0.55 * dt));
+      }
+      _fwd.set(0, 0, 1).applyQuaternion(this.quat);
+      this.yaw = Math.atan2(_fwd.x, _fwd.z);
+      _euler.setFromQuaternion(this.quat, "YXZ");
+      this.pitch = _euler.x;
+      this.roll = _euler.z;
     }
 
     if (control.boost && this.fuel > 0) {
@@ -432,9 +446,6 @@ export class Tank {
     } else if (this.grounded && control.jump && this.jumpGrace <= 0 && this.simTime - this.landedTime > TUNE.coyote) {
       this.hopChain = 0;
       this.beginJump(takeJump, false);
-    } else if (this.grounded && this.jumpGrace <= 0 && _up.set(0, 1, 0).applyQuaternion(this.quat).dot(this.groundNormal) <= 0.82) {
-      this.slerpUpright(dt);
-      this.resolve(colliders, true);
     }
 
     let impact = 0;
@@ -543,38 +554,6 @@ export class Tank {
       }
     }
     takeJump();
-  }
-
-  /** Ease onto the tracks over about 0.4s, pivoting on the contact so the hull does not fall. */
-  private slerpUpright(dt: number): void {
-    const target = this.basis(this.yaw, this.groundNormal);
-    _up.set(0, 1, 0).applyQuaternion(this.quat);
-    _w0.set(0, 1, 0).applyQuaternion(target);
-    if (_up.dot(_w0) > 0.995) {
-      this.quat.copy(target);
-      _euler.setFromQuaternion(this.quat, "YXZ");
-      this.pitch = _euler.x;
-      this.yaw = _euler.y;
-      this.roll = _euler.z;
-      return;
-    }
-    let pivot = this.contactLocal[0]!;
-    let minY = Infinity;
-    for (const local of this.contactLocal) {
-      this.cornerWorld(_w1, local);
-      if (_w1.y < minY) {
-        minY = _w1.y;
-        pivot = local;
-      }
-    }
-    this.cornerWorld(_w0, pivot);
-    this.quat.slerp(target, 1 - Math.exp(-6 * dt));
-    this.cornerWorld(_w1, pivot);
-    this.pos.add(_w0.sub(_w1));
-    _euler.setFromQuaternion(this.quat, "YXZ");
-    this.pitch = _euler.x;
-    this.yaw = _euler.y;
-    this.roll = _euler.z;
   }
 
   private buildContacts(hx: number, hy: number, hz: number): void {
@@ -707,12 +686,14 @@ export class Tank {
     if (this.jumpGrace > 0) return;
     const g = sampleGround(this.pos.x, this.pos.z, this.ramps);
     const drop = g.h - (this.pos.y - this.parkY);
-    if (drop > 1.5 || drop < -0.35) return;
-    this.pos.y += drop;
+    if (drop > 1.5 || drop < -0.04) return;
+    if (drop > 0) this.pos.y += drop;
     const vn = this.vel.x * g.nx + this.vel.y * g.ny + this.vel.z * g.nz;
-    this.vel.x -= vn * g.nx;
-    this.vel.y -= vn * g.ny;
-    this.vel.z -= vn * g.nz;
+    if (vn < 0) {
+      this.vel.x -= vn * g.nx;
+      this.vel.y -= vn * g.ny;
+      this.vel.z -= vn * g.nz;
+    }
     this.grounded = true;
     this.groundNormal.set(g.nx, g.ny, g.nz);
   }
