@@ -24,6 +24,7 @@ import type { TankMods } from "./tanks.ts";
 import { clamp, damp, moveAngle, wrapAngle } from "./util.ts";
 
 const _fwd = new Vector3();
+const _nose = new Vector3();
 const _flat = new Vector3();
 const _right = new Vector3();
 const _up = new Vector3();
@@ -350,6 +351,8 @@ export class Tank {
       if (_fwd.lengthSq() > 1e-8) _fwd.normalize();
       else _fwd.copy(_flat);
     }
+    // Boost follows the hull nose, including pitch in the air. Drive stays on the surface heading.
+    _nose.set(0, 0, 1).applyQuaternion(this.quat);
     if (this.grounded && this.jumpGrace <= 0) {
       const g = TUNE.gravity;
       const ny = this.groundNormal.y;
@@ -363,10 +366,10 @@ export class Tank {
     }
 
     if (this.boosting) {
-      const along = this.vel.x * _fwd.x + this.vel.y * _fwd.y + this.vel.z * _fwd.z;
+      const along = this.vel.x * _nose.x + this.vel.y * _nose.y + this.vel.z * _nose.z;
       if (along < this.boostTop()) {
         const add = Math.min(TUNE.boostAccel * this.mods.boost * dt, this.boostTop() - along);
-        this.vel.addScaledVector(_fwd, add);
+        this.vel.addScaledVector(_nose, add);
       }
     }
 
@@ -411,10 +414,17 @@ export class Tank {
     }
 
     if (this.grounded && !takingOff) {
-      const cap = this.boosting ? this.boostTop() : this.topSpeed();
-      const fs = this.vel.x * _fwd.x + this.vel.y * _fwd.y + this.vel.z * _fwd.z;
-      if (fs > cap) this.vel.addScaledVector(_fwd, cap - fs);
-      if (fs < -TUNE.reverseMax) this.vel.addScaledVector(_fwd, -TUNE.reverseMax - fs);
+      if (this.boosting) {
+        const cap = this.boostTop();
+        const fs = this.vel.x * _nose.x + this.vel.y * _nose.y + this.vel.z * _nose.z;
+        if (fs > cap) this.vel.addScaledVector(_nose, cap - fs);
+        if (fs < -TUNE.reverseMax) this.vel.addScaledVector(_nose, -TUNE.reverseMax - fs);
+      } else {
+        const cap = this.topSpeed();
+        const fs = this.vel.x * _fwd.x + this.vel.y * _fwd.y + this.vel.z * _fwd.z;
+        if (fs > cap) this.vel.addScaledVector(_fwd, cap - fs);
+        if (fs < -TUNE.reverseMax) this.vel.addScaledVector(_fwd, -TUNE.reverseMax - fs);
+      }
     }
 
     const wasGrounded = this.grounded;
@@ -694,7 +704,8 @@ export class Tank {
       }
     }
 
-    if (!positionOnly && wasGrounded && this.jumpGrace <= 0 && this.vel.y <= 1.5 && this.groundNormal.y > 0.999) {
+    const lifting = this.boosting && this.vel.y > 0.4;
+    if (!positionOnly && wasGrounded && this.jumpGrace <= 0 && this.vel.y <= 1.5 && this.groundNormal.y > 0.999 && !lifting) {
       const upY = _up.set(0, 1, 0).applyQuaternion(this.quat).y;
       if (upY > 0.85) {
         const gap = this.lowestPointY();
@@ -715,8 +726,15 @@ export class Tank {
     const g = sampleGround(this.pos.x, this.pos.z, this.ramps);
     const drop = g.h - (this.pos.y - this.parkY);
     if (drop > 1.5 || drop < -0.35) return;
-    this.pos.y += drop;
     const vn = this.vel.x * g.nx + this.vel.y * g.ny + this.vel.z * g.nz;
+    // The old contact solver only cancelled speed into a surface. A tilted boost
+    // has to keep its outward part or the height field flattens the flight.
+    if (this.boosting && vn > 1) {
+      if (drop < 0) this.pos.y += drop;
+      this.grounded = false;
+      return;
+    }
+    this.pos.y += drop;
     this.vel.x -= vn * g.nx;
     this.vel.y -= vn * g.ny;
     this.vel.z -= vn * g.nz;
