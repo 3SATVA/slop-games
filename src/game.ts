@@ -35,12 +35,18 @@ import { KILL_PAY, loadGarage, saveGarage, tankById, type Garage } from "./tanks
 import { TUNE } from "./tune.ts";
 import { damp } from "./util.ts";
 
+/** Landscape if the viewport says so. screen.orientation can stay stuck on portrait. */
 function portraitOrientation(): boolean {
-  const type = screen.orientation?.type;
-  if (type) return type.startsWith("portrait");
-  if (window.matchMedia("(orientation: landscape)").matches) return false;
-  if (window.matchMedia("(orientation: portrait)").matches) return true;
-  return window.innerHeight > window.innerWidth;
+  const view = window.visualViewport;
+  const w = view?.width ?? window.innerWidth;
+  const h = view?.height ?? window.innerHeight;
+  if (window.matchMedia("(orientation: landscape)").matches || w > h) return false;
+  return h > w || window.matchMedia("(orientation: portrait)").matches;
+}
+
+function syncAppHeight(): void {
+  const h = window.visualViewport?.height ?? window.innerHeight;
+  document.documentElement.style.setProperty("--app-h", `${Math.max(1, Math.round(h))}px`);
 }
 
 const _shot = { x: 0, y: 0, z: 1 };
@@ -184,14 +190,19 @@ export class Game {
     this.renderer.setPixelRatio(this.pixelRatio());
 
     this.camera = new PerspectiveCamera(68, 1, 0.12, 2400);
+    syncAppHeight();
     this.resize();
     const onView = () => {
+      syncAppHeight();
       this.resize();
       this.syncPortrait();
     };
+    syncAppHeight();
     window.addEventListener("resize", onView);
-    window.matchMedia("(orientation: portrait)").addEventListener("change", () => this.syncPortrait());
-    screen.orientation?.addEventListener("change", () => this.syncPortrait());
+    window.visualViewport?.addEventListener("resize", onView);
+    window.matchMedia("(orientation: landscape)").addEventListener("change", onView);
+    window.matchMedia("(orientation: portrait)").addEventListener("change", onView);
+    screen.orientation?.addEventListener("change", onView);
 
     this.scene.background = new Color("#9eb8cc");
     this.scene.fog = new Fog("#d5e2ea", 180, 1200);
@@ -751,8 +762,9 @@ export class Game {
   }
 
   private resize(): void {
-    const w = window.innerWidth;
-    const h = Math.max(1, window.innerHeight);
+    const view = window.visualViewport;
+    const w = Math.max(1, Math.round(view?.width ?? window.innerWidth));
+    const h = Math.max(1, Math.round(view?.height ?? window.innerHeight));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.hangarCam.aspect = w / h;

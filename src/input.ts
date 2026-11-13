@@ -19,11 +19,14 @@ const STICK_DEAD = 0.22;
 
 type Zone = "stick" | "aim" | "jump" | "boost" | "roll-l" | "roll-r" | "reset" | "pause";
 
-/** Primary pointer is a finger, or the device has no hover and reports touch points. */
+/**
+ * Phones, tablets, and desktop-site touchscreens. Primary-pointer queries miss
+ * iPads and some Androids that report a fine mouse even though a finger is there.
+ */
 export function prefersTouch(): boolean {
-  const coarse = window.matchMedia("(pointer: coarse)").matches;
-  const hoverNone = window.matchMedia("(hover: none)").matches;
-  return coarse || (hoverNone && navigator.maxTouchPoints > 0);
+  const anyCoarse = window.matchMedia("(any-pointer: coarse)").matches;
+  const ontouch = "ontouchstart" in window;
+  return navigator.maxTouchPoints > 0 || anyCoarse || ontouch;
 }
 
 export class Input {
@@ -115,7 +118,10 @@ export class Input {
     }
 
     const blockGesture = (e: Event) => e.preventDefault();
-    document.addEventListener("touchstart", blockGesture, { capture: true, passive: false });
+    document.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      if (!this.touchLayout) this.enableTouchLayout();
+    }, { capture: true, passive: false });
     document.addEventListener("touchmove", blockGesture, { capture: true, passive: false });
     document.addEventListener("touchend", (e) => this.blockDoubleTap(e), { capture: true, passive: false });
     document.addEventListener("gesturestart", blockGesture, { capture: true, passive: false });
