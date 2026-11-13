@@ -7,6 +7,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  Color,
   MeshStandardMaterial,
   Object3D,
   Quaternion,
@@ -19,6 +20,7 @@ import { sphereOBB } from "./collision.ts";
 import { sampleGround, type RampPatch } from "./ground.ts";
 import type { Control } from "./input.ts";
 import { TUNE } from "./tune.ts";
+import type { TankMods } from "./tanks.ts";
 import { clamp, damp, moveAngle, wrapAngle } from "./util.ts";
 
 const _fwd = new Vector3();
@@ -82,6 +84,10 @@ export class Tank {
   private chainUsed = false;
   /** Sloped pads. Empty means the ground is flat. */
   ramps: RampPatch[] = [];
+  mods: TankMods = { speed: 1, boost: 1, armor: 1, reload: 1, damage: 1, jump: 1 };
+  health = 100;
+  private paints: { mat: MeshStandardMaterial; color: Color }[] = [];
+  private tint = new Color();
   /** Consecutive bunny hops. 0 once the landing window closes. */
   hopChain = 0;
   private partNames: string[] = [];
@@ -238,6 +244,7 @@ export class Tank {
       makeFlame(0xff6a1f, 0.42, 1.85, 0.5),
     ];
     for (const flame of tank.flames) exhaust.add(flame);
+    tank.capturePaint();
 
     console.info("[bolt-hull] parts", tank.partNames.join(" | "));
     console.info(
@@ -357,15 +364,15 @@ export class Tank {
 
     if (this.boosting) {
       const along = this.vel.x * _fwd.x + this.vel.y * _fwd.y + this.vel.z * _fwd.z;
-      if (along < TUNE.boostMax) {
-        const add = Math.min(TUNE.boostAccel * dt, TUNE.boostMax - along);
+      if (along < this.boostTop()) {
+        const add = Math.min(TUNE.boostAccel * this.mods.boost * dt, this.boostTop() - along);
         this.vel.addScaledVector(_fwd, add);
       }
     }
 
     const horizForward = this.vel.x * _flat.x + this.vel.z * _flat.z;
     if (this.grounded && control.throttle > 0) {
-      this.vel.addScaledVector(_fwd, TUNE.groundAccel * control.throttle * dt);
+      this.vel.addScaledVector(_fwd, TUNE.groundAccel * this.mods.speed * control.throttle * dt);
     } else if (this.grounded && control.throttle < 0 && horizForward > 0.4) {
       this.vel.addScaledVector(_fwd, TUNE.brake * control.throttle * dt);
     } else if (this.grounded && control.throttle < 0) {
@@ -376,7 +383,7 @@ export class Tank {
     if (!this.grounded) {
       if (this.hopChain > 0) {
         this.vel.y *= Math.exp(-TUNE.airDrag * dt);
-        const cap = TUNE.groundMax * 5;
+        const cap = this.topSpeed() * 5;
         const horiz = Math.hypot(this.vel.x, this.vel.z);
         if (horiz > cap) {
           const scale = cap / horiz;
@@ -404,7 +411,7 @@ export class Tank {
     }
 
     if (this.grounded && !takingOff) {
-      const cap = this.boosting ? TUNE.boostMax : TUNE.groundMax;
+      const cap = this.boosting ? this.boostTop() : this.topSpeed();
       const fs = this.vel.x * _fwd.x + this.vel.y * _fwd.y + this.vel.z * _fwd.z;
       if (fs > cap) this.vel.addScaledVector(_fwd, cap - fs);
       if (fs < -TUNE.reverseMax) this.vel.addScaledVector(_fwd, -TUNE.reverseMax - fs);
@@ -522,8 +529,8 @@ export class Tank {
     this.pitch = _euler.x;
     this.yaw = _euler.y;
     this.roll = _euler.z;
-    this.vel.y = Math.max(this.vel.y, 0) + TUNE.jumpVel;
-    this.vel.addScaledVector(this.groundNormal, TUNE.jumpVel * 0.12);
+    this.vel.y = Math.max(this.vel.y, 0) + TUNE.jumpVel * this.mods.jump;
+    this.vel.addScaledVector(this.groundNormal, TUNE.jumpVel * this.mods.jump * 0.12);
     this.grounded = false;
     this.coyote = 0;
     this.jumpGrace = TUNE.jumpGrace;
@@ -534,7 +541,7 @@ export class Tank {
       this.hopChain = Math.min(8, this.hopChain + 1);
       this.vel.x *= 1.3;
       this.vel.z *= 1.3;
-      const cap = TUNE.groundMax * 5;
+      const cap = this.topSpeed() * 5;
       const horiz = Math.hypot(this.vel.x, this.vel.z);
       if (horiz > cap) {
         const scale = cap / horiz;
@@ -726,6 +733,49 @@ export class Tank {
     _fwd.crossVectors(_right, up).normalize();
     _basis.makeBasis(_right, up, _fwd);
     return _basisQ.setFromRotationMatrix(_basis);
+  }
+
+  topSpeed(): number {
+    return TUNE.groundMax * this.mods.speed;
+  }
+
+  boostTop(): number {
+    return TUNE.boostMax * this.mods.boost;
+  }
+
+  maxHealth(): number {
+    return Math.round(100 * this.mods.armor);
+  }
+
+  /** Returns true when the hull is lost. */
+  hurt(amount: number): boolean {
+    if (amount <= 0) return false;
+    this.health = Math.max(0, this.health - amount);
+    return this.health <= 0;
+  }
+
+  private capturePaint(): void {
+    this.object.traverse((obj) => {
+      const mesh = obj as Mesh;
+      if (!mesh.isMesh) return;
+      const mat = mesh.material;
+      if (mat instanceof MeshStandardMaterial) {
+        this.paints.push({ mat, color: mat.color.clone() });
+      }
+    });
+  }
+
+  /** Null restores the stock paint. Other values tint every hull material. */
+  setTint(hex: number | null): void {
+    for (const paint of this.paints) {
+      if (hex === null) paint.mat.color.copy(paint.color);
+      else paint.mat.color.copy(paint.color).lerp(this.tint.set(hex), 0.82);
+    }
+  }
+
+  /** Put the mesh back on the physics pose after the hangar turntable. */
+  pose(): void {
+    this.sync();
   }
 
   private sync(): void {

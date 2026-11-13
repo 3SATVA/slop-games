@@ -16,9 +16,15 @@
         <small>Proving ground</small>
       </div>
 
-      <div id="kills">
-        <span>Kills</span>
-        <strong id="kill-count">0</strong>
+      <div id="scoreboard">
+        <div id="kills">
+          <span>Kills</span>
+          <strong id="kill-count">0</strong>
+        </div>
+        <div id="money">
+          <span>Cash</span>
+          <strong id="money-count">0</strong>
+        </div>
       </div>
 
       <div id="reticle-wrap" aria-hidden="true">
@@ -51,6 +57,10 @@
         <div id="boost-block">
           <div class="meter-label">Boost</div>
           <div class="meter-track" aria-hidden="true"><div id="boost-fill"></div></div>
+        </div>
+        <div id="armor-block">
+          <div class="meter-label">Armor</div>
+          <div class="meter-track" aria-hidden="true"><div id="armor-fill"></div></div>
         </div>
       </div>
 
@@ -108,9 +118,28 @@
           <li><span>Right</span> Tap or hold to aim and fire at that spot. Drag moves the reticle.</li>
           <li><span>Jump</span> Hop. Boost is a short burst. Roll appears in the air.</li>
         </ul>
-        <button id="start" type="button" disabled>Loading tank…</button>
+        <div id="menu-actions">
+          <button id="start" type="button" disabled>Loading tank…</button>
+          <button id="btn-hangar" type="button" hidden>Hangar</button>
+          <button id="btn-menu" type="button" hidden>Main menu</button>
+        </div>
         <p class="fine" id="status">Reading the hull.</p>
       </div>
+    </div>
+
+    <div id="hangar" hidden>
+      <header>
+        <button id="hangar-back" type="button">Back</button>
+        <div id="hangar-cash"><span>Cash</span><strong id="hangar-money">0</strong></div>
+      </header>
+      <section id="hangar-stats" hidden>
+        <p class="eyebrow">Hangar</p>
+        <h2 id="tank-name">Bolt</h2>
+        <p id="tank-price">Owned</p>
+        <div id="stat-bars"></div>
+        <button id="tank-action" type="button">Equip</button>
+      </section>
+      <div id="tank-strip"></div>
     </div>
 
     <div id="rotate-lock" class="touch-only">

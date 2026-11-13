@@ -1,3 +1,6 @@
+import { TANKS, tankById, type Garage } from "./tanks.ts";
+import { TUNE } from "./tune.ts";
+
 const ARC = 2 * Math.PI * 22;
 
 function must<T extends Element>(id: string): T {
@@ -21,6 +24,21 @@ export class Hud {
   private boost = must<HTMLDivElement>("boost-fill");
   private boostBlock = must<HTMLDivElement>("boost-block");
   private kills = must<HTMLElement>("kill-count");
+  private money = must<HTMLElement>("money-count");
+  private armor = must<HTMLElement>("armor-fill");
+  private hangarBtn = must<HTMLButtonElement>("btn-hangar");
+  private menuBtn = must<HTMLButtonElement>("btn-menu");
+  private hangar = must<HTMLDivElement>("hangar");
+  private hangarMoney = must<HTMLElement>("hangar-money");
+  private hangarStats = must<HTMLElement>("hangar-stats");
+  private tankName = must<HTMLElement>("tank-name");
+  private tankPrice = must<HTMLElement>("tank-price");
+  private statBars = must<HTMLElement>("stat-bars");
+  private tankAction = must<HTMLButtonElement>("tank-action");
+  private strip = must<HTMLDivElement>("tank-strip");
+  private selected = "bolt";
+  private drag = false;
+  private suppressClick = false;
   private arc = must<SVGCircleElement>("reload-arc");
   private reticle = must<HTMLDivElement>("reticle-wrap");
   private gun = must<HTMLDivElement>("gun-mark");
@@ -38,6 +56,55 @@ export class Hud {
   constructor() {
     this.arc.style.strokeDasharray = `${ARC}`;
     this.arc.style.strokeDashoffset = "0";
+    this.strip.addEventListener("wheel", (e) => {
+      this.strip.scrollLeft += e.deltaY + e.deltaX;
+      e.preventDefault();
+    }, { passive: false });
+    let origin = 0;
+    let start = 0;
+    this.strip.addEventListener("pointerdown", (e) => {
+      this.drag = false;
+      origin = e.clientX;
+      start = this.strip.scrollLeft;
+      this.strip.setPointerCapture(e.pointerId);
+    });
+    this.strip.addEventListener("pointermove", (e) => {
+      if (!this.strip.hasPointerCapture(e.pointerId)) return;
+      const dx = e.clientX - origin;
+      if (Math.abs(dx) > 8) this.drag = true;
+      this.strip.scrollLeft = start - dx;
+    });
+    this.strip.addEventListener("pointerup", () => {
+      this.suppressClick = this.drag;
+      this.drag = false;
+    });
+  }
+
+  onHangar(handler: () => void): void {
+    this.hangarBtn.addEventListener("click", handler);
+  }
+
+  onMenu(handler: () => void): void {
+    this.menuBtn.addEventListener("click", handler);
+  }
+
+  onHangarBack(handler: () => void): void {
+    must<HTMLButtonElement>("hangar-back").addEventListener("click", handler);
+  }
+
+  onPickTank(handler: (id: string) => void): void {
+    this.strip.addEventListener("click", (e) => {
+      if (this.suppressClick) {
+        this.suppressClick = false;
+        return;
+      }
+      const card = (e.target as HTMLElement).closest<HTMLElement>("[data-tank]");
+      if (card?.dataset.tank) handler(card.dataset.tank);
+    });
+  }
+
+  onTankAction(handler: () => void): void {
+    this.tankAction.addEventListener("click", handler);
   }
 
   onStart(handler: () => void): void {
@@ -58,6 +125,9 @@ export class Hud {
     this.setIntro(true);
     this.button.disabled = true;
     this.button.textContent = "Loading tank…";
+    this.hangarBtn.hidden = true;
+    this.menuBtn.hidden = true;
+    this.hangar.hidden = true;
   }
 
   showMenu(note: string): void {
@@ -69,7 +139,10 @@ export class Hud {
     this.title.textContent = "Bolt Hull";
     this.setIntro(true);
     this.button.disabled = false;
-    this.button.textContent = this.touch() ? "Tap to start" : "Enter arena";
+    this.button.textContent = "Play";
+    this.hangarBtn.hidden = false;
+    this.menuBtn.hidden = true;
+    this.hangar.hidden = true;
     this.status.textContent = note;
   }
 
@@ -82,6 +155,9 @@ export class Hud {
     this.setIntro(false);
     this.button.disabled = false;
     this.button.textContent = "Resume";
+    this.hangarBtn.hidden = true;
+    this.menuBtn.hidden = false;
+    this.hangar.hidden = true;
     this.status.textContent = this.touch()
       ? "Tap resume. Tap the right side to aim and fire."
       : "Click resume. The cursor aims the gun.";
@@ -91,6 +167,7 @@ export class Hud {
     this.screen = "play";
     document.body.classList.add("playing");
     this.overlay.hidden = true;
+    this.hangar.hidden = true;
     this.hud.hidden = false;
     this.hint.classList.remove("dim");
     this.hintTouch.classList.remove("dim");
@@ -107,7 +184,7 @@ export class Hud {
   }
 
   noteTouch(): void {
-    if (this.screen === "menu") this.button.textContent = "Tap to start";
+    if (this.screen === "menu") this.button.textContent = "Play";
     if (this.screen === "paused") this.status.textContent = "Tap resume. Tap the right side to aim and fire.";
   }
 
@@ -141,6 +218,8 @@ export class Hud {
     fuel: number,
     reloadReady: number,
     kills: number,
+    money: number,
+    health: number,
   ): void {
     this.speed.textContent = String(speedKmh);
     this.state.textContent = modeLabel;
@@ -151,6 +230,8 @@ export class Hud {
     const ready = Math.max(0, Math.min(1, reloadReady));
     this.arc.style.strokeDashoffset = `${ARC * (1 - ready)}`;
     this.kills.textContent = String(kills);
+    this.money.textContent = String(money);
+    this.armor.style.transform = `scaleX(${Math.max(0, Math.min(1, health))})`;
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.toastEl.classList.remove("show");
@@ -162,6 +243,79 @@ export class Hud {
         this.hintTouch.classList.add("dim");
       }
     }
+  }
+
+  showHangar(garage: Garage, selected: string): void {
+    this.screen = "menu";
+    document.body.classList.remove("playing", "airborne");
+    this.overlay.hidden = true;
+    this.hud.hidden = true;
+    this.hangar.hidden = false;
+    this.selected = selected;
+    this.paintHangar(garage);
+  }
+
+  paintHangar(garage: Garage): void {
+    this.hangarMoney.textContent = String(garage.money);
+    const def = tankById(this.selected);
+    const owned = garage.owned.includes(def.id);
+    const equipped = garage.equipped === def.id;
+    this.hangarStats.hidden = false;
+    this.tankName.textContent = def.name;
+    this.tankPrice.textContent = owned ? "Owned" : `$${def.price}`;
+    const rate = 1 / def.mods.reload;
+    const rows: [string, number, string][] = [
+      ["Speed", def.mods.speed, `${def.mods.speed.toFixed(2)}×`],
+      ["Boost", def.mods.boost, `${def.mods.boost.toFixed(2)}×`],
+      ["Armor", def.mods.armor, `${Math.round(100 * def.mods.armor)}`],
+      ["Reload", rate, `${(TUNE.reload * def.mods.reload).toFixed(2)}s`],
+      ["Damage", def.mods.damage, `${def.mods.damage.toFixed(2)}×`],
+      ["Jump", def.mods.jump, `${def.mods.jump.toFixed(2)}×`],
+    ];
+    this.statBars.replaceChildren();
+    for (const [label, value, text] of rows) {
+      const row = document.createElement("div");
+      row.className = "stat";
+      const name = document.createElement("span");
+      name.textContent = label;
+      const bar = document.createElement("div");
+      bar.className = "bar";
+      const fill = document.createElement("i");
+      fill.style.width = `${Math.max(6, Math.min(100, (value / 1.5) * 100))}%`;
+      bar.append(fill);
+      const num = document.createElement("em");
+      num.textContent = text;
+      row.append(name, bar, num);
+      this.statBars.append(row);
+    }
+    if (!owned) {
+      this.tankAction.textContent = `Buy $${def.price}`;
+      this.tankAction.disabled = garage.money < def.price;
+    } else if (equipped) {
+      this.tankAction.textContent = "Equipped";
+      this.tankAction.disabled = true;
+    } else {
+      this.tankAction.textContent = "Equip";
+      this.tankAction.disabled = false;
+    }
+    const keep = this.strip.scrollLeft;
+    this.strip.replaceChildren();
+    for (const tank of TANKS) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "tank-card";
+      if (tank.id === this.selected) card.classList.add("on");
+      card.dataset.tank = tank.id;
+      const swatch = document.createElement("i");
+      swatch.style.background = tank.color === null ? "#6e7648" : `#${tank.color.toString(16).padStart(6, "0")}`;
+      const title = document.createElement("strong");
+      title.textContent = tank.name;
+      const meta = document.createElement("em");
+      meta.textContent = garage.equipped === tank.id ? "Equipped" : garage.owned.includes(tank.id) ? "Owned" : `$${tank.price}`;
+      card.append(swatch, title, meta);
+      this.strip.append(card);
+    }
+    this.strip.scrollLeft = keep;
   }
 
   private touch(): boolean {

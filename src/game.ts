@@ -3,10 +3,13 @@ import {
   AmbientLight,
   BackSide,
   Color,
+  CylinderGeometry,
   DirectionalLight,
   Fog,
   HemisphereLight,
+  Group,
   Mesh,
+  MeshStandardMaterial,
   PCFShadowMap,
   PerspectiveCamera,
   PMREMGenerator,
@@ -28,6 +31,7 @@ import { createDummies, type Dummy } from "./dummies.ts";
 import { Hud } from "./hud.ts";
 import { Input, prefersTouch } from "./input.ts";
 import { Tank } from "./tank.ts";
+import { KILL_PAY, loadGarage, saveGarage, tankById, type Garage } from "./tanks.ts";
 import { TUNE } from "./tune.ts";
 import { damp } from "./util.ts";
 
@@ -143,7 +147,13 @@ export class Game {
   private colliders: Collider[] = [];
   private readonly staticColliders: Collider[] = [];
   private ramps: RampPatch[] = [];
-  private mode: "loading" | "menu" | "play" = "loading";
+  private mode: "loading" | "menu" | "hangar" | "play" = "loading";
+  private garage: Garage = loadGarage();
+  private played = false;
+  private hangarScene = new Scene();
+  private hangarCam = new PerspectiveCamera(42, 1, 0.1, 50);
+  private turntable = new Group();
+  private preview = "bolt";
   private kills = 0;
   private camPos = new Vector3(16, 8, -24);
   private lookAt = new Vector3(0, 1, -10);
@@ -225,6 +235,12 @@ export class Game {
     });
     this.hud.showLoading();
     this.hud.onStart(() => this.begin());
+    this.hud.onHangar(() => this.openHangar());
+    this.hud.onMenu(() => this.toMenu());
+    this.hud.onHangarBack(() => this.closeHangar());
+    this.hud.onPickTank((id) => this.previewTank(id));
+    this.hud.onTankAction(() => this.buyOrEquip());
+    this.buildHangar();
 
     this.dummies = createDummies(arena.platform);
     for (const dummy of this.dummies) this.scene.add(dummy.group);
@@ -243,8 +259,9 @@ export class Game {
       tank.reset(TUNE.spawnX, TUNE.spawnZ);
       this.scene.add(tank.object);
       this.tank = tank;
+      this.applyLoadout();
       this.mode = "menu";
-      this.hud.showMenu(tank.modelNote);
+      this.hud.showMenu(`Equipped · ${tankById(this.garage.equipped).name}`);
       this.snapShowcase(0);
     } catch (error) {
       const message = error instanceof Error ? error.message : "The tank model failed to load.";
@@ -271,6 +288,8 @@ export class Game {
     if (!this.tank) return;
     if (document.body.classList.contains("touch")) this.armLandscape();
     this.audio.unlock();
+    this.played = true;
+    if (this.mode === "hangar") this.restoreTank();
     if (this.mode !== "play") {
       this.mode = "play";
       this.suppressFire = 0.25;
@@ -295,10 +314,16 @@ export class Game {
       return;
     }
 
+    if (this.mode === "hangar") {
+      this.turntable.rotation.y += dt * 0.35;
+      this.renderer.render(this.hangarScene, this.hangarCam);
+      return;
+    }
+
     if (this.mode !== "play") {
       this.input.takePause();
       for (const dummy of this.dummies) dummy.update(dt, tank.pos.x, tank.pos.z);
-      this.menuFrame(dt, tank);
+      if (!this.played) this.menuFrame(dt, tank);
       this.renderer.render(this.scene, this.camera);
       return;
     }
@@ -395,7 +420,7 @@ export class Game {
     this.hud.setHop(tank.hopChain, !this.touchQuality);
     const kmh = Math.round(Math.hypot(tank.vel.x, tank.vel.z) * 3.6);
     const label = tank.boosting ? "Boost" : tank.grounded ? "Drive" : "Air";
-    this.hud.update(dt, kmh, label, tank.fuel, combat.reloadReady, this.kills);
+    this.hud.update(dt, kmh, label, tank.fuel, combat.reloadReady, this.kills, this.garage.money, tank.health / tank.maxHealth());
     this.projectGun(tank);
     this.applyShake(dt);
     this.renderer.render(this.scene, this.camera);
@@ -429,8 +454,9 @@ export class Game {
     const yaw = tank.yaw;
     const pitch = TUNE.camPitch;
     const speed = Math.hypot(tank.vel.x, tank.vel.z);
-    const extra = Math.max(0, speed - TUNE.groundMax);
-    const dist = TUNE.camDist + Math.min(speed, TUNE.groundMax) * 0.035 + extra * 0.025;
+    const cap = tank.topSpeed();
+    const extra = Math.max(0, speed - cap);
+    const dist = TUNE.camDist + Math.min(speed, cap) * 0.035 + extra * 0.025;
     const cp = Math.cos(pitch);
     _desired.set(
       tank.pos.x - Math.sin(yaw) * cp * dist,
@@ -544,7 +570,7 @@ export class Game {
         if (!direct && dist > boom.radius) continue;
         const inv = dist > 0.001 ? 1 / dist : 0;
         const falloff = direct ? 1 : 1 - dist / boom.radius;
-        const damage = direct ? TUNE.directDamage : TUNE.splashDamage * falloff;
+        const damage = (direct ? TUNE.directDamage : TUNE.splashDamage * falloff) * tank.mods.damage;
         const push = (direct ? 16 : 11 * falloff) * inv;
         const dead = dummy.hit(damage, dx * push, dz * push);
         if (damage > 0) hitAny = true;
@@ -557,13 +583,23 @@ export class Game {
       const selfRadius = 3.4;
       if (pd < selfRadius && pd > 1.15) {
         const falloff = 1 - pd / selfRadius;
-        const scale = (7 * falloff) / pd;
+        const scale = (7 * falloff) / pd / Math.max(0.45, tank.mods.armor);
         tank.poke(px * scale, Math.min(3.2, py * scale + 3.5 * falloff), pz * scale);
+        if (tank.hurt(26 * falloff)) {
+          tank.health = tank.maxHealth();
+          tank.reset(TUNE.spawnX, TUNE.spawnZ);
+          this.placeChase(1);
+          this.hud.toast("Hull lost");
+        }
         this.shake = Math.max(this.shake, 0.28 * falloff);
       }
       this.audio.boom(pd < boom.radius * 0.55);
-      if (killed === 1) this.hud.toast("Target destroyed");
-      else if (killed > 1) this.hud.toast(`${killed} targets destroyed`);
+      if (killed > 0) {
+        const pay = killed * KILL_PAY;
+        this.garage.money += pay;
+        saveGarage(this.garage);
+        this.hud.toast(killed === 1 ? `Target destroyed · +${pay}` : `${killed} targets destroyed · +${pay}`);
+      }
       this.kills += killed;
       if (hitAny) this.hud.flashHit();
     }
@@ -616,11 +652,111 @@ export class Game {
     this.camera.lookAt(this.lookAt);
   }
 
+  private buildHangar(): void {
+    this.hangarScene.background = new Color("#8ea8ba");
+    const hemi = new HemisphereLight(0xe7f2fb, 0x3a342c, 0.9);
+    const key = new DirectionalLight(0xfff4e2, 2.5);
+    key.position.set(5, 9, 4);
+    const fill = new DirectionalLight(0x9eb8d4, 0.8);
+    fill.position.set(-6, 3, -4);
+    const disc = new Mesh(
+      new CylinderGeometry(3.4, 3.6, 0.34, 48),
+      new MeshStandardMaterial({ color: 0x2a3036, metalness: 0.5, roughness: 0.38 }),
+    );
+    disc.position.y = 0.17;
+    const pad = new Mesh(
+      new CylinderGeometry(2.55, 2.55, 0.08, 40),
+      new MeshStandardMaterial({ color: 0x4a4338, metalness: 0.25, roughness: 0.5 }),
+    );
+    pad.position.y = 0.36;
+    this.turntable.add(disc, pad);
+    this.hangarScene.add(hemi, key, fill, this.turntable);
+    this.hangarCam.position.set(5.6, 2.35, 6.4);
+    this.hangarCam.lookAt(0, 1.15, 0);
+  }
+
+  private menuNote(): string {
+    return `Equipped · ${tankById(this.garage.equipped).name}`;
+  }
+
+  private applyLoadout(): void {
+    const tank = this.tank;
+    const combat = this.combat;
+    if (!tank || !combat) return;
+    const def = tankById(this.garage.equipped);
+    tank.mods = { ...def.mods };
+    tank.health = tank.maxHealth();
+    tank.setTint(def.color);
+    combat.reloadScale = def.mods.reload;
+  }
+
+  private restoreTank(): void {
+    const tank = this.tank;
+    if (!tank) return;
+    this.scene.add(tank.object);
+    tank.pose();
+    this.applyLoadout();
+  }
+
+  private openHangar(): void {
+    const tank = this.tank;
+    if (!tank) return;
+    this.audio.unlock();
+    this.input.takePause();
+    this.input.read(false);
+    this.input.consumeJump();
+    this.mode = "hangar";
+    this.preview = this.garage.equipped;
+    this.turntable.rotation.y = 0;
+    this.turntable.add(tank.object);
+    tank.object.position.set(0, 0.4 + tank.parkY, 0);
+    tank.object.rotation.set(0, 0.4, 0);
+    tank.setTint(tankById(this.preview).color);
+    this.hud.showHangar(this.garage, this.preview);
+  }
+
+  private closeHangar(): void {
+    this.restoreTank();
+    this.mode = "menu";
+    this.hud.showMenu(this.menuNote());
+  }
+
+  private previewTank(id: string): void {
+    if (!this.tank) return;
+    this.preview = id;
+    this.tank.setTint(tankById(id).color);
+    this.hud.showHangar(this.garage, id);
+  }
+
+  private buyOrEquip(): void {
+    const def = tankById(this.preview);
+    if (!this.garage.owned.includes(def.id)) {
+      if (this.garage.money < def.price) return;
+      this.garage.money -= def.price;
+      this.garage.owned.push(def.id);
+      this.garage.equipped = def.id;
+    } else {
+      this.garage.equipped = def.id;
+    }
+    saveGarage(this.garage);
+    this.applyLoadout();
+    this.tank?.setTint(def.color);
+    this.hud.showHangar(this.garage, def.id);
+  }
+
+  private toMenu(): void {
+    if (this.mode === "hangar") this.restoreTank();
+    this.mode = "menu";
+    this.hud.showMenu(this.menuNote());
+  }
+
   private resize(): void {
     const w = window.innerWidth;
     const h = Math.max(1, window.innerHeight);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.hangarCam.aspect = w / h;
+    this.hangarCam.updateProjectionMatrix();
     this.renderer.setPixelRatio(this.pixelRatio());
     this.renderer.setSize(w, h, false);
   }

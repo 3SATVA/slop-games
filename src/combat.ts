@@ -128,8 +128,10 @@ export class Combat {
     }
   }
 
+  reloadScale = 1;
+
   get reloadReady(): number {
-    return 1 - this.cooldown / TUNE.reload;
+    return 1 - this.cooldown / (TUNE.reload * this.reloadScale);
   }
 
   fire(x: number, y: number, z: number, dx: number, dy: number, dz: number, vx: number, vy: number, vz: number): boolean {
@@ -146,7 +148,7 @@ export class Combat {
     shell.mesh.visible = true;
     shell.light.visible = true;
     shell.light.intensity = 3;
-    this.cooldown = TUNE.reload;
+    this.cooldown = TUNE.reload * this.reloadScale;
     return true;
   }
 
