@@ -190,6 +190,7 @@ export class Input {
 
   private onPointerDown(e: PointerEvent): void {
     if (e.pointerType === "mouse") return;
+    if (menuChrome(e.target)) return;
     const zone = zoneOf(e.target);
     if (!zone) return;
     e.preventDefault();
@@ -317,6 +318,10 @@ export class Input {
     if (this.stickEl) this.stickEl.hidden = true;
     this.touchRoot?.querySelectorAll(".held").forEach((el) => el.classList.remove("held"));
   }
+}
+
+function menuChrome(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest("#overlay, #hangar, #rotate-lock"));
 }
 
 function zoneOf(target: EventTarget | null): Zone | null {

@@ -472,6 +472,7 @@ h1 {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  overflow: hidden;
   pointer-events: none;
 }
 
@@ -510,11 +511,20 @@ h1 {
 
 #hangar-stats {
   align-self: flex-start;
+  display: flex;
+  flex-direction: column;
   width: min(320px, calc(100% - 32px));
+  min-height: 0;
+  overflow: hidden;
   margin-left: calc(16px + env(safe-area-inset-left));
   padding: 16px;
   background: rgba(14, 18, 22, 0.82);
   border: 1px solid rgba(240, 210, 150, 0.2);
+}
+
+#stat-bars {
+  min-height: 0;
+  overflow: auto;
 }
 
 #hangar-stats h2 {
@@ -556,10 +566,11 @@ h1 {
   text-transform: none;
 }
 
-#tank-action { margin-top: 8px; width: 100%; }
+#tank-action { margin-top: 8px; width: 100%; flex: none; }
 
 #tank-strip {
   display: flex;
+  flex: 0 0 auto;
   gap: 10px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -626,7 +637,11 @@ h1 {
   #toast, #hit-mark, #vignette { transition: none; animation: none; }
 }
 
-body:not(.playing) #touch-ui { display: none !important; }
+body:not(.playing) #touch-ui,
+body:not(.playing) #touch-ui * {
+  display: none !important;
+  pointer-events: none !important;
+}
 
 #touch-ui {
   position: fixed;

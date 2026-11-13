@@ -9,6 +9,32 @@ function must<T extends Element>(id: string): T {
   return el as unknown as T;
 }
 
+/**
+ * Touchstart is cancelled so the page cannot zoom, which also swallows the
+ * synthesized click. Touch and pen activate on pointerup. A mouse click still
+ * uses click, and a following click after a touch is ignored.
+ */
+function onTap(el: HTMLElement, handler: () => void): void {
+  let fromPointer = false;
+  el.addEventListener("pointerup", (e) => {
+    if (e.pointerType === "mouse") return;
+    if (el instanceof HTMLButtonElement && el.disabled) return;
+    fromPointer = true;
+    handler();
+    window.setTimeout(() => {
+      fromPointer = false;
+    }, 400);
+  });
+  el.addEventListener("click", () => {
+    if (fromPointer) {
+      fromPointer = false;
+      return;
+    }
+    if (el instanceof HTMLButtonElement && el.disabled) return;
+    handler();
+  });
+}
+
 export class Hud {
   private overlay = must<HTMLDivElement>("overlay");
   private hud = must<HTMLDivElement>("hud");
@@ -39,6 +65,10 @@ export class Hud {
   private selected = "bolt";
   private drag = false;
   private suppressClick = false;
+  private skipClick = false;
+  private touchPick = 0;
+  private downCard: string | null = null;
+  private pick: ((id: string) => void) | null = null;
   private arc = must<SVGCircleElement>("reload-arc");
   private reticle = must<HTMLDivElement>("reticle-wrap");
   private gun = must<HTMLDivElement>("gun-mark");
@@ -66,6 +96,8 @@ export class Hud {
       this.drag = false;
       origin = e.clientX;
       start = this.strip.scrollLeft;
+      const card = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-tank]") : null;
+      this.downCard = card?.dataset.tank ?? null;
       this.strip.setPointerCapture(e.pointerId);
     });
     this.strip.addEventListener("pointermove", (e) => {
@@ -74,26 +106,46 @@ export class Hud {
       if (Math.abs(dx) > 8) this.drag = true;
       this.strip.scrollLeft = start - dx;
     });
-    this.strip.addEventListener("pointerup", () => {
-      this.suppressClick = this.drag;
+    this.strip.addEventListener("pointerup", (e) => {
+      const dragged = this.drag;
+      const id = this.downCard;
+      this.downCard = null;
+      this.suppressClick = dragged;
+      this.drag = false;
+      if (this.strip.hasPointerCapture(e.pointerId)) this.strip.releasePointerCapture(e.pointerId);
+      if (e.pointerType === "mouse" || dragged || !id || !this.pick) return;
+      this.skipClick = true;
+      const token = ++this.touchPick;
+      this.pick(id);
+      window.setTimeout(() => {
+        if (this.touchPick === token) this.skipClick = false;
+      }, 400);
+    });
+    this.strip.addEventListener("pointercancel", () => {
+      this.downCard = null;
       this.drag = false;
     });
   }
 
   onHangar(handler: () => void): void {
-    this.hangarBtn.addEventListener("click", handler);
+    onTap(this.hangarBtn, handler);
   }
 
   onMenu(handler: () => void): void {
-    this.menuBtn.addEventListener("click", handler);
+    onTap(this.menuBtn, handler);
   }
 
   onHangarBack(handler: () => void): void {
-    must<HTMLButtonElement>("hangar-back").addEventListener("click", handler);
+    onTap(must<HTMLButtonElement>("hangar-back"), handler);
   }
 
   onPickTank(handler: (id: string) => void): void {
+    this.pick = handler;
     this.strip.addEventListener("click", (e) => {
+      if (this.skipClick) {
+        this.skipClick = false;
+        return;
+      }
       if (this.suppressClick) {
         this.suppressClick = false;
         return;
@@ -104,15 +156,11 @@ export class Hud {
   }
 
   onTankAction(handler: () => void): void {
-    this.tankAction.addEventListener("click", handler);
+    onTap(this.tankAction, handler);
   }
 
   onStart(handler: () => void): void {
-    this.button.addEventListener("click", handler);
-    this.button.addEventListener("pointerup", (e) => {
-      if (e.pointerType === "mouse") return;
-      handler();
-    });
+    onTap(this.button, handler);
   }
 
   showLoading(): void {
