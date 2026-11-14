@@ -165,18 +165,18 @@ export function createMetalArena(renderer: WebGLRenderer): Arena {
   groundTex.anisotropy = maxAniso;
   groundTex.wrapS = RepeatWrapping;
   groundTex.wrapT = RepeatWrapping;
-  groundTex.repeat.set(8, 8);
+  groundTex.repeat.set(18, 18);
   const floor = new Mesh(
-    new BoxGeometry(92, 0.4, 92),
+    new BoxGeometry(230, 0.4, 230),
     new MeshStandardMaterial({ map: groundTex, roughness: 0.96, metalness: 0.02 }),
   );
   floor.position.y = -0.2;
   floor.receiveShadow = true;
   group.add(floor);
 
-  const half = 36;
-  const thick = 1.6;
-  const wallH = 12;
+  const half = 99;
+  const thick = 1.8;
+  const wallH = 16;
   const metal = metalMat();
   const span = half * 2 + thick * 2;
   addBox(group, colliders, {
@@ -203,22 +203,29 @@ export function createMetalArena(renderer: WebGLRenderer): Arena {
   const coverMat = coverMatte();
 
   const decks = [
-    addDeck(group, colliders, ramps, rampMat, deckMat, 0, 16, 0, 14, 12, 3.3),
-    addDeck(group, colliders, ramps, rampMat, deckMat, -18, -2, -Math.PI / 2, 12, 12, 2.5),
-    addDeck(group, colliders, ramps, rampMat, deckMat, 18, 4, Math.PI / 2, 12, 13, 2.9),
+    addDeck(group, colliders, ramps, rampMat, deckMat, 0, 44, 0, 24, 20, 4.4),
+    addDeck(group, colliders, ramps, rampMat, deckMat, -50, -6, -Math.PI / 2, 20, 18, 3.6),
+    addDeck(group, colliders, ramps, rampMat, deckMat, 50, 12, Math.PI / 2, 20, 20, 4.8),
+    addDeck(group, colliders, ramps, rampMat, deckMat, 18, -58, Math.PI, 18, 16, 3.4),
+    addDeck(group, colliders, ramps, rampMat, deckMat, -42, 62, 0, 18, 16, 5),
   ];
 
   const covers: Array<[number, number, number, number, number, number]> = [
-    [-16, -14, 1.3, 3.6, 10, 0.15],
-    [8, -12, 10, 4.2, 1.2, 0],
-    [-4, 2, 1.2, 4.8, 8, 0.4],
-    [12, 18, 8, 3.4, 1.2, 0],
-    [-22, 14, 1.2, 5, 9, 0.2],
-    [24, -16, 1.2, 3.8, 11, -0.1],
-    [2, -22, 12, 3.2, 1.15, 0],
-    [-10, 22, 9, 4, 1.15, 0.3],
-    [28, 8, 1.15, 4.6, 8, 0],
-    [-28, -8, 8, 3.5, 1.2, 0],
+    [-44, -38, 1.4, 4, 16, 0.15],
+    [22, -33, 16, 4.4, 1.3, 0],
+    [-11, 6, 1.3, 5, 14, 0.4],
+    [33, 50, 14, 3.6, 1.3, 0],
+    [-60, 38, 1.3, 5.2, 16, 0.2],
+    [66, -44, 1.3, 4, 18, -0.1],
+    [6, -62, 18, 3.4, 1.3, 0],
+    [-28, 62, 16, 4.2, 1.3, 0.3],
+    [78, 22, 1.3, 4.8, 14, 0],
+    [-78, -22, 14, 3.6, 1.3, 0],
+    [42, -8, 1.3, 4.6, 12, 0.25],
+    [-48, -62, 12, 3.8, 1.3, 0],
+    [8, 78, 1.3, 5, 14, -0.2],
+    [-70, 8, 14, 4, 1.3, 0.1],
+    [48, 68, 12, 3.5, 1.3, 0],
   ];
   for (const [x, z, w, h, d, yaw] of covers) {
     addBox(group, colliders, {
@@ -234,7 +241,7 @@ export function createMetalArena(renderer: WebGLRenderer): Arena {
     platform: decks[0]!,
     decks,
     spawnX: 0,
-    spawnZ: -28,
+    spawnZ: -78,
   };
 }
 

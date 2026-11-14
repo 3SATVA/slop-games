@@ -111,7 +111,9 @@ function shoot(dx: number): void {
     const sample = sampleGround(ramp.x + sx * along, ramp.z + cz * along, arena.ramps);
     if (sample.h < 2) rampOk = false;
   }
-  check("ramps climb onto the decks", arena.ramps.length === 3 && rampOk, `ramps=${arena.ramps.length}`);
+  const span = Math.max(...metal.map((col) => Math.max(col.h.x, col.h.z))) * 2;
+  check("box is about three times wider", span > 180 && span < 230, `span=${span.toFixed(0)}`);
+  check("ramps climb onto the decks", arena.ramps.length >= 5 && rampOk, `ramps=${arena.ramps.length}`);
 }
 
 if (failed) {

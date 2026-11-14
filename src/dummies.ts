@@ -236,23 +236,32 @@ export function createDummies(platform: PlatformSpot): Dummy[] {
 export function createMetalDummies(decks: PlatformSpot[]): Dummy[] {
   const list: Dummy[] = [];
   const posts: Array<[number, number, number, number]> = [
-    [6, 0, -8, Math.PI],
-    [-8, 0, 10, Math.PI * 0.7],
-    [22, 0, -18, 0],
+    [16, 0, -22, Math.PI],
+    [-22, 0, 28, Math.PI * 0.7],
+    [60, 0, -50, 0],
+    [-48, 0, -42, Math.PI * 0.4],
+    [36, 0, 36, Math.PI],
+    [0, 0, 8, 0],
   ];
   for (const deck of decks) posts.push([deck.x, deck.y, deck.z, Math.PI]);
   posts.forEach(([x, y, z, yaw], i) => list.push(makePost(i, x, y, z, yaw)));
   list.push(
-    makeMover(list.length, -2, -18, [
-      [-2, -18],
-      [20, -18],
-    ], 2.4, 0xd4652f),
+    makeMover(list.length, -6, -50, [
+      [-6, -50],
+      [55, -50],
+    ], 3.2, 0xd4652f),
   );
   list.push(
-    makeMover(list.length, 26, -6, [
-      [26, -6],
-      [26, 18],
-    ], 2.1, 0xc9842a),
+    makeMover(list.length, 72, -16, [
+      [72, -16],
+      [72, 55],
+    ], 2.8, 0xc9842a),
+  );
+  list.push(
+    makeMover(list.length, -84, 18, [
+      [-84, 18],
+      [-84, 74],
+    ], 3, 0x3c7ea6),
   );
   return list;
 }

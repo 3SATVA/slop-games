@@ -37,7 +37,7 @@ type Shell = {
 };
 
 const MAX_BOUNCES = 4;
-const RICOCHET_RANGE = 72;
+const RICOCHET_RANGE = 220;
 const RICOCHET_CONE = Math.cos((33 * Math.PI) / 180);
 
 type Spark = { mesh: Mesh; vx: number; vy: number; vz: number };
@@ -273,7 +273,8 @@ export class Combat {
         shell.mesh.quaternion.setFromUnitVectors(_up, _dir);
       }
       shell.light.position.copy(shell.pos);
-      if (impacted || shell.age > 4 || shell.pos.y < -4) {
+      const life = shell.bounces > 0 ? 8 : 4;
+      if (impacted || shell.age > life || shell.pos.y < -4) {
         if (impacted) this.detonate(shell.pos.x, shell.pos.y, shell.pos.z, hx, hy, hz, direct);
         this.killShell(shell);
       }
