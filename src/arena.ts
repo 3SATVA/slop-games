@@ -97,7 +97,14 @@ export function createArena(renderer: WebGLRenderer): Arena {
     w: 16, h: 0.7, d: 16, x: platform.x, y: platformY - 0.35, z: platform.z,
     mat: solidMat(0x4e5966, 0.8, 0.08), restitution: 0.12,
   });
-  addRamp(group, ramps, rampMat, platform.x, platform.z - 16, 0, 16, 12, 10.2);
+  // Crown sits on the south edge at the slab's top, so the ramp does not end short or high.
+  const padAngle = 10.2;
+  const padLength = platformY / Math.sin((padAngle * Math.PI) / 180);
+  const padFaceZ = platform.z - 8;
+  addRamp(group, ramps, rampMat, platform.x, padFaceZ - crownLocalZ(padLength, padAngle), 0, padLength, 12, padAngle, 3.2);
+  const padCol = colliders[colliders.length - 1]!;
+  padCol.h.z -= 1.5;
+  padCol.c.z += 1.5;
 
   addBox(group, colliders, {
     w: 2.2, h: 8, d: 16, x: 120, y: 4, z: 16, yaw: 0.42,
@@ -212,7 +219,7 @@ export function createMetalArena(renderer: WebGLRenderer): Arena {
 
   const covers: Array<[number, number, number, number, number, number]> = [
     [-44, -38, 1.4, 4, 16, 0.15],
-    [22, -33, 16, 4.4, 1.3, 0],
+    [70, -75, 16, 4.4, 1.3, 0],
     [-11, 6, 1.3, 5, 14, 0.4],
     [33, 50, 14, 3.6, 1.3, 0],
     [-60, 38, 1.3, 5.2, 16, 0.2],
@@ -366,22 +373,34 @@ function addDeck(
     w: width, h: top, d: depth, x, y: top / 2, z,
     mat: deckMat, restitution: 0.12, tag: "world",
   });
-  const angle = 16;
-  const a = (angle * Math.PI) / 180;
-  const length = top / Math.sin(a);
-  const z1 = crownLocalZ(length, angle);
-  const edge = depth / 2 - 0.5;
   const sx = Math.sin(yaw);
   const cz = Math.cos(yaw);
+  const along = Math.abs(cz) >= Math.abs(sx) ? depth : width;
+  const faceSpan = Math.abs(cz) >= Math.abs(sx) ? width : depth;
+  const faceX = x - sx * (along / 2);
+  const faceZ = z - cz * (along / 2);
+  const angle = 16;
+  const length = top / Math.sin((angle * Math.PI) / 180);
+  const z1 = crownLocalZ(length, angle);
   addRamp(
     group, ramps, rampMat,
-    x - sx * (edge + z1),
-    z - cz * (edge + z1),
+    faceX - sx * z1,
+    faceZ - cz * z1,
     yaw,
     length,
-    Math.min(width - 1, 10),
+    Math.min(faceSpan - 1, 12),
     angle,
+    3.2,
   );
+  const deckCol = colliders[colliders.length - 1]!;
+  const climb = Math.abs(cz) >= Math.abs(sx) ? "z" : "x";
+  if (climb === "z") {
+    deckCol.h.z -= 1.5;
+    deckCol.c.z += cz >= 0 ? 1.5 : -1.5;
+  } else {
+    deckCol.h.x -= 1.5;
+    deckCol.c.x += sx >= 0 ? 1.5 : -1.5;
+  }
   return { x, y: top, z };
 }
 
@@ -420,6 +439,7 @@ function addRamp(
   length: number,
   width: number,
   angleDeg: number,
+  flatLead = 0,
 ): void {
   const mesh = new Mesh(new BoxGeometry(width, 1.05, length), mat);
   const q = new Quaternion().setFromAxisAngle(UP, yaw);
@@ -429,7 +449,9 @@ function addRamp(
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   group.add(mesh);
-  ramps.push(makeRampPatch(x, z, yaw, length, width, angleDeg));
+  const patch = makeRampPatch(x, z, yaw, length, width, angleDeg);
+  if (flatLead > 0) patch.flatTo = patch.z1 + flatLead;
+  ramps.push(patch);
 }
 
 function minCornerY(pos: Vector3, half: Vector3, q: Quaternion): number {

@@ -12,6 +12,8 @@ export type RampPatch = {
   nx: number;
   ny: number;
   nz: number;
+  /** Local Z through which the crown height continues, so a deck seam has no lip. */
+  flatTo?: number;
 };
 
 const THICK = 1.05;
@@ -63,8 +65,9 @@ export function sampleGround(
     const dz = z - r.z;
     const lx = dx * Math.cos(r.yaw) - dz * Math.sin(r.yaw);
     const lz = dx * Math.sin(r.yaw) + dz * Math.cos(r.yaw);
-    if (Math.abs(lx) > r.halfWidth || lz < r.z0 || lz > r.z1) continue;
-    const rh = (lz - r.z0) * r.tan;
+    const end = r.flatTo ?? r.z1;
+    if (Math.abs(lx) > r.halfWidth || lz < r.z0 || lz > end) continue;
+    const rh = (Math.min(lz, r.z1) - r.z0) * r.tan;
     if (rh > h) {
       h = rh;
       nx = r.nx;
