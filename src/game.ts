@@ -22,16 +22,17 @@ import {
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { createArena } from "./arena.ts";
+import { createArena, createMetalArena, type Arena } from "./arena.ts";
 import type { RampPatch } from "./ground.ts";
 import { AudioBus } from "./audio.ts";
 import { raycastColliders, rayGroundY, raySphere, runCollisionChecks, type Collider } from "./collision.ts";
 import { Combat, type ShellTarget } from "./combat.ts";
-import { createDummies, type Dummy } from "./dummies.ts";
+import { createDummies, createMetalDummies, type Dummy } from "./dummies.ts";
 import { Hud } from "./hud.ts";
 import { Input, prefersTouch } from "./input.ts";
 import { Tank } from "./tank.ts";
 import { KILL_PAY, loadGarage, saveGarage, tankById, type Garage } from "./tanks.ts";
+import { loadMapId, mapById, saveMapId, TEST_MAPS, type MapId } from "./maps.ts";
 import { TUNE } from "./tune.ts";
 import { damp } from "./util.ts";
 
@@ -153,6 +154,10 @@ export class Game {
   private colliders: Collider[] = [];
   private readonly staticColliders: Collider[] = [];
   private ramps: RampPatch[] = [];
+  private arenas: Arena[] = [];
+  private mapId: MapId = loadMapId();
+  private spawnX = TUNE.spawnX;
+  private spawnZ = TUNE.spawnZ;
   private mode: "loading" | "menu" | "hangar" | "play" = "loading";
   private garage: Garage = loadGarage();
   private played = false;
@@ -231,10 +236,11 @@ export class Game {
     pmrem.dispose();
 
     this.addSky();
-    const arena = createArena(this.renderer);
-    this.scene.add(arena.group);
-    this.staticColliders.push(...arena.colliders);
-    this.ramps = arena.ramps;
+    const grounds = createArena(this.renderer);
+    const metal = createMetalArena(this.renderer);
+    this.scene.add(grounds.group, metal.group);
+    this.arenas = [grounds, metal];
+    this.mountMap(this.mapId);
 
     this.input.attach(canvas, () => this.onTouchLayout());
     this.syncPortrait();
@@ -245,16 +251,22 @@ export class Game {
       this.armLandscape();
     });
     this.hud.showLoading();
-    this.hud.onStart(() => this.begin());
+    this.hud.onStart(() => {
+      if (this.hud.isPaused()) this.begin();
+      else this.hud.showMapSelect(TEST_MAPS, this.mapId);
+    });
+    this.hud.onPickMap((id) => {
+      this.mapId = mapById(id).id;
+      saveMapId(this.mapId);
+      this.begin();
+    });
+    this.hud.onMapBack(() => this.hud.showMenu(this.menuNote()));
     this.hud.onHangar(() => this.openHangar());
     this.hud.onMenu(() => this.toMenu());
     this.hud.onHangarBack(() => this.closeHangar());
     this.hud.onPickTank((id) => this.previewTank(id));
     this.hud.onTankAction(() => this.buyOrEquip());
     this.buildHangar();
-
-    this.dummies = createDummies(arena.platform);
-    for (const dummy of this.dummies) this.scene.add(dummy.group);
 
     const fx = new Combat(this.scene);
     this.combat = fx;
@@ -267,12 +279,12 @@ export class Game {
       const fbx = await new FBXLoader().loadAsync("/assets/tank.fbx");
       const tank = Tank.fromModel(fbx);
       tank.ramps = this.ramps;
-      tank.reset(TUNE.spawnX, TUNE.spawnZ);
+      tank.reset(this.spawnX, this.spawnZ);
       this.scene.add(tank.object);
       this.tank = tank;
       this.applyLoadout();
       this.mode = "menu";
-      this.hud.showMenu(`Equipped · ${tankById(this.garage.equipped).name}`);
+      this.hud.showMenu(this.menuNote());
       this.snapShowcase(0);
     } catch (error) {
       const message = error instanceof Error ? error.message : "The tank model failed to load.";
@@ -302,6 +314,8 @@ export class Game {
     this.played = true;
     if (this.mode === "hangar") this.restoreTank();
     if (this.mode !== "play") {
+      this.mountMap(this.mapId);
+      this.tank.reset(this.spawnX, this.spawnZ);
       this.mode = "play";
       this.suppressFire = 0.25;
       this.placeChase(1);
@@ -309,6 +323,23 @@ export class Game {
       this.suppressFire = 0.2;
     }
     this.hud.showPlay();
+  }
+
+  /** Swap the visible range, its colliders, and a fresh set of targets. */
+  private mountMap(id: MapId): void {
+    const next = this.arenas.find((arena) => arena.id === id) ?? this.arenas[0]!;
+    for (const arena of this.arenas) arena.group.visible = arena === next;
+    this.staticColliders.length = 0;
+    this.staticColliders.push(...next.colliders);
+    this.ramps = next.ramps;
+    this.spawnX = next.spawnX;
+    this.spawnZ = next.spawnZ;
+    this.mapId = next.id;
+    saveMapId(next.id);
+    if (this.tank) this.tank.ramps = this.ramps;
+    for (const dummy of this.dummies) this.scene.remove(dummy.group);
+    this.dummies = next.id === "metal" ? createMetalDummies(next.decks) : createDummies(next.platform);
+    for (const dummy of this.dummies) this.scene.add(dummy.group);
   }
 
   private frame(dt: number): void {
@@ -361,7 +392,7 @@ export class Game {
     if (this.suppressFire > 0) control.fire = false;
 
     if (control.reset || this.outOfBounds(tank)) {
-      tank.reset(TUNE.spawnX, TUNE.spawnZ);
+      tank.reset(this.spawnX, this.spawnZ);
       this.placeChase(1);
       if (!control.reset) this.hud.toast("Back on the pad");
     }
@@ -444,13 +475,13 @@ export class Game {
 
   private menuFrame(dt: number, tank: Tank): void {
     const ang = this.clock * 0.13;
-    _desired.set(Math.sin(ang) * 14, 5.2, TUNE.spawnZ + Math.cos(ang) * 12);
-    _look.set(TUNE.spawnX, tank.parkY * 0.7, TUNE.spawnZ + 1.5);
+    _desired.set(Math.sin(ang) * 14, 5.2, this.spawnZ + Math.cos(ang) * 12);
+    _look.set(this.spawnX, tank.parkY * 0.7, this.spawnZ + 1.5);
     this.camPos.lerp(_desired, 1 - Math.exp(-1.4 * dt));
     this.lookAt.lerp(_look, 1 - Math.exp(-1.4 * dt));
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.lookAt);
-    const aim = _aim.set(Math.sin(this.clock * 0.45) * 10, 1.6, TUNE.spawnZ + 16);
+    const aim = _aim.set(Math.sin(this.clock * 0.45) * 10, 1.6, this.spawnZ + 16);
     tank.aim(dt, aim);
     tank.present(dt, {
       throttle: 0, turn: 0, pitch: 0, roll: 0, boost: false, jump: false,
@@ -598,7 +629,7 @@ export class Game {
         tank.poke(px * scale, Math.min(3.2, py * scale + 3.5 * falloff), pz * scale);
         if (tank.hurt(26 * falloff)) {
           tank.health = tank.maxHealth();
-          tank.reset(TUNE.spawnX, TUNE.spawnZ);
+          tank.reset(this.spawnX, this.spawnZ);
           this.placeChase(1);
           this.hud.toast("Hull lost");
         }
@@ -657,8 +688,8 @@ export class Game {
 
   private snapShowcase(time: number): void {
     const ang = time;
-    this.camPos.set(Math.sin(ang) * 14, 5.2, TUNE.spawnZ + 12);
-    this.lookAt.set(0, 1, TUNE.spawnZ);
+    this.camPos.set(Math.sin(ang) * 14, 5.2, this.spawnZ + 12);
+    this.lookAt.set(this.spawnX, 1, this.spawnZ);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.lookAt);
   }
@@ -687,7 +718,7 @@ export class Game {
   }
 
   private menuNote(): string {
-    return `Equipped · ${tankById(this.garage.equipped).name}`;
+    return `Equipped · ${tankById(this.garage.equipped).name} · ${mapById(this.mapId).name}`;
   }
 
   private applyLoadout(): void {

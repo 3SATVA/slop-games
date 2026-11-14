@@ -16,14 +16,21 @@ import {
 import { Group, Quaternion, Vector3 } from "three";
 import { makeCollider, setBox, type Collider } from "./collision.ts";
 import { makeRampPatch, rampCenterY, type RampPatch } from "./ground.ts";
+import type { MapId } from "./maps.ts";
+import { TUNE } from "./tune.ts";
 
 export type PlatformSpot = { x: number; y: number; z: number };
 
 export type Arena = {
+  id: MapId;
   group: Group;
   colliders: Collider[];
   ramps: RampPatch[];
   platform: PlatformSpot;
+  /** Raised decks the ramps climb onto. `y` is the top, sitting on the ground. */
+  decks: PlatformSpot[];
+  spawnX: number;
+  spawnZ: number;
 };
 
 const UP = new Vector3(0, 1, 0);
@@ -134,7 +141,101 @@ export function createArena(renderer: WebGLRenderer): Arena {
 
   addMarkers(group);
 
-  return { group, colliders, ramps, platform };
+  return {
+    id: "grounds",
+    group,
+    colliders,
+    ramps,
+    platform,
+    decks: [platform],
+    spawnX: TUNE.spawnX,
+    spawnZ: TUNE.spawnZ,
+  };
+}
+
+/** Closed test box. Outer walls are metal. Interior cover is ordinary. */
+export function createMetalArena(renderer: WebGLRenderer): Arena {
+  const group = new Group();
+  group.name = "metal-arena";
+  const colliders: Collider[] = [];
+  const ramps: RampPatch[] = [];
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+  const groundTex = makeGroundTexture();
+  groundTex.anisotropy = maxAniso;
+  groundTex.wrapS = RepeatWrapping;
+  groundTex.wrapT = RepeatWrapping;
+  groundTex.repeat.set(8, 8);
+  const floor = new Mesh(
+    new BoxGeometry(92, 0.4, 92),
+    new MeshStandardMaterial({ map: groundTex, roughness: 0.96, metalness: 0.02 }),
+  );
+  floor.position.y = -0.2;
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  const half = 36;
+  const thick = 1.6;
+  const wallH = 12;
+  const metal = metalMat();
+  const span = half * 2 + thick * 2;
+  addBox(group, colliders, {
+    w: span, h: wallH, d: thick, x: 0, y: wallH / 2, z: -(half + thick / 2),
+    mat: metal, restitution: 0.05, tag: "metal",
+  });
+  addBox(group, colliders, {
+    w: span, h: wallH, d: thick, x: 0, y: wallH / 2, z: half + thick / 2,
+    mat: metal, restitution: 0.05, tag: "metal",
+  });
+  addBox(group, colliders, {
+    w: thick, h: wallH, d: span, x: -(half + thick / 2), y: wallH / 2, z: 0,
+    mat: metal, restitution: 0.05, tag: "metal",
+  });
+  addBox(group, colliders, {
+    w: thick, h: wallH, d: span, x: half + thick / 2, y: wallH / 2, z: 0,
+    mat: metal, restitution: 0.05, tag: "metal",
+  });
+
+  const hazard = makeHazardTexture();
+  hazard.anisotropy = maxAniso;
+  const rampMat = new MeshStandardMaterial({ map: hazard, roughness: 0.72, metalness: 0.08 });
+  const deckMat = solidMat(0x4a5560, 0.88, 0.04);
+  const coverMat = coverMatte();
+
+  const decks = [
+    addDeck(group, colliders, ramps, rampMat, deckMat, 0, 16, 0, 14, 12, 3.3),
+    addDeck(group, colliders, ramps, rampMat, deckMat, -18, -2, -Math.PI / 2, 12, 12, 2.5),
+    addDeck(group, colliders, ramps, rampMat, deckMat, 18, 4, Math.PI / 2, 12, 13, 2.9),
+  ];
+
+  const covers: Array<[number, number, number, number, number, number]> = [
+    [-16, -14, 1.3, 3.6, 10, 0.15],
+    [8, -12, 10, 4.2, 1.2, 0],
+    [-4, 2, 1.2, 4.8, 8, 0.4],
+    [12, 18, 8, 3.4, 1.2, 0],
+    [-22, 14, 1.2, 5, 9, 0.2],
+    [24, -16, 1.2, 3.8, 11, -0.1],
+    [2, -22, 12, 3.2, 1.15, 0],
+    [-10, 22, 9, 4, 1.15, 0.3],
+    [28, 8, 1.15, 4.6, 8, 0],
+    [-28, -8, 8, 3.5, 1.2, 0],
+  ];
+  for (const [x, z, w, h, d, yaw] of covers) {
+    addBox(group, colliders, {
+      w, h, d, x, y: h / 2, z, yaw, mat: coverMat, restitution: 0.2, tag: "world",
+    });
+  }
+
+  return {
+    id: "metal",
+    group,
+    colliders,
+    ramps,
+    platform: decks[0]!,
+    decks,
+    spawnX: 0,
+    spawnZ: -28,
+  };
 }
 
 function addPaint(group: Group): void {
@@ -206,6 +307,8 @@ type BoxOpts = {
   mat: Material;
   restitution: number;
   sit?: number;
+  /** "metal" ricochets shells. Anything else stops them. */
+  tag?: string;
 };
 
 function addBox(group: Group, colliders: Collider[], opts: BoxOpts): Mesh {
@@ -224,9 +327,80 @@ function addBox(group: Group, colliders: Collider[], opts: BoxOpts): Mesh {
   mesh.receiveShadow = true;
   group.add(mesh);
   const col = makeCollider();
-  setBox(col, mesh.position, half, mesh.quaternion, opts.restitution, "world");
+  setBox(col, mesh.position, half, mesh.quaternion, opts.restitution, opts.tag ?? "world");
   colliders.push(col);
   return mesh;
+}
+
+const RAMP_THICK = 1.05;
+
+function crownLocalZ(length: number, angleDeg: number): number {
+  const a = (angleDeg * Math.PI) / 180;
+  const shift = -(RAMP_THICK / 2) * Math.sin(a);
+  const run = (length / 2) * Math.cos(a);
+  return shift + run;
+}
+
+/** A plinth from the floor up to `top`, with a ramp climbing onto the near edge. */
+function addDeck(
+  group: Group,
+  colliders: Collider[],
+  ramps: RampPatch[],
+  rampMat: Material,
+  deckMat: Material,
+  x: number,
+  z: number,
+  yaw: number,
+  width: number,
+  depth: number,
+  top: number,
+): PlatformSpot {
+  addBox(group, colliders, {
+    w: width, h: top, d: depth, x, y: top / 2, z,
+    mat: deckMat, restitution: 0.12, tag: "world",
+  });
+  const angle = 16;
+  const a = (angle * Math.PI) / 180;
+  const length = top / Math.sin(a);
+  const z1 = crownLocalZ(length, angle);
+  const edge = depth / 2 - 0.5;
+  const sx = Math.sin(yaw);
+  const cz = Math.cos(yaw);
+  addRamp(
+    group, ramps, rampMat,
+    x - sx * (edge + z1),
+    z - cz * (edge + z1),
+    yaw,
+    length,
+    Math.min(width - 1, 10),
+    angle,
+  );
+  return { x, y: top, z };
+}
+
+function metalMat(): MeshStandardMaterial {
+  const cached = matCache.get("metal-wall");
+  if (cached) return cached;
+  const mat = new MeshStandardMaterial({
+    color: 0xc5d2e0,
+    roughness: 0.18,
+    metalness: 0.96,
+    envMapIntensity: 1.2,
+  });
+  matCache.set("metal-wall", mat);
+  return mat;
+}
+
+function coverMatte(): MeshStandardMaterial {
+  const cached = matCache.get("cover-wall");
+  if (cached) return cached;
+  const mat = new MeshStandardMaterial({
+    map: makeCoverTexture(),
+    roughness: 0.94,
+    metalness: 0.02,
+  });
+  matCache.set("cover-wall", mat);
+  return mat;
 }
 
 function addRamp(
@@ -327,6 +501,23 @@ function makeHazardTexture(): CanvasTexture {
   tex.colorSpace = SRGBColorSpace;
   tex.wrapS = RepeatWrapping;
   tex.wrapT = RepeatWrapping;
+  return tex;
+}
+
+function makeCoverTexture(): CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 256;
+  const g = canvas.getContext("2d");
+  if (!g) throw new Error("No 2D context");
+  g.fillStyle = "#6a5a48";
+  g.fillRect(0, 0, 128, 256);
+  g.fillStyle = "#3c342c";
+  for (let y = 16; y < 256; y += 32) g.fillRect(0, y, 128, 3);
+  g.fillStyle = "#c4552a";
+  g.fillRect(0, 0, 128, 18);
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
   return tex;
 }
 

@@ -232,6 +232,31 @@ export function createDummies(platform: PlatformSpot): Dummy[] {
   return list;
 }
 
+/** Posts on the decks and the floor, plus two tanks patrolling the box. */
+export function createMetalDummies(decks: PlatformSpot[]): Dummy[] {
+  const list: Dummy[] = [];
+  const posts: Array<[number, number, number, number]> = [
+    [6, 0, -8, Math.PI],
+    [-8, 0, 10, Math.PI * 0.7],
+    [22, 0, -18, 0],
+  ];
+  for (const deck of decks) posts.push([deck.x, deck.y, deck.z, Math.PI]);
+  posts.forEach(([x, y, z, yaw], i) => list.push(makePost(i, x, y, z, yaw)));
+  list.push(
+    makeMover(list.length, -2, -18, [
+      [-2, -18],
+      [20, -18],
+    ], 2.4, 0xd4652f),
+  );
+  list.push(
+    makeMover(list.length, 26, -6, [
+      [26, -6],
+      [26, 18],
+    ], 2.1, 0xc9842a),
+  );
+  return list;
+}
+
 function makePost(id: number, x: number, y: number, z: number, yaw: number): Dummy {
   const dummy = new Dummy(id, x, y, z, yaw, new Vector3(0.85, 1.2, 0.85), 1.2, null, 0);
   const poleMat = standard(0x2a2e32, 0.45, 0.35);

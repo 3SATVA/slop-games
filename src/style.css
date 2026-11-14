@@ -437,7 +437,7 @@ h1 {
   gap: 8px;
 }
 
-#start, #btn-hangar, #btn-menu, #hangar-back, #tank-action {
+#start, #btn-hangar, #btn-menu, #hangar-back, #tank-action, #map-back {
   appearance: none;
   border: 0;
   background: #e2a52a;
@@ -451,7 +451,7 @@ h1 {
   cursor: pointer;
 }
 
-#btn-hangar, #btn-menu, #hangar-back {
+#btn-hangar, #btn-menu, #hangar-back, #map-back {
   background: transparent;
   color: #f2e2c0;
   border: 1px solid rgba(240, 210, 150, 0.45);
@@ -622,7 +622,50 @@ h1 {
   color: #d7b56a;
 }
 
-#hangar, #hangar button, #menu-actions, #menu-actions button {
+#map-select[hidden] { display: none !important; }
+
+#map-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 10px;
+  max-height: min(220px, 40vh);
+  overflow: auto;
+}
+
+.map-choice {
+  appearance: none;
+  text-align: left;
+  border: 1px solid rgba(240, 210, 150, 0.35);
+  background: rgba(12, 16, 20, 0.45);
+  color: #f4f7fb;
+  font: inherit;
+  padding: 10px 12px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.map-choice.on {
+  border-color: #e2a52a;
+  background: rgba(226, 165, 42, 0.16);
+}
+
+.map-choice strong {
+  display: block;
+  letter-spacing: 0.04em;
+}
+
+.map-choice span {
+  display: block;
+  margin-top: 3px;
+  color: #d5dee6;
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 500;
+}
+
+#hangar, #hangar button, #menu-actions, #menu-actions button, #map-select, #map-select button {
   touch-action: manipulation;
 }
 
@@ -828,12 +871,15 @@ body.touch.need-landscape #rotate-lock { display: flex; }
 
 @media (max-height: 430px) {
   #overlay { padding: 8px; }
-  .card { padding: 10px 12px; }
+  .card { padding: 10px 12px; max-height: 100%; overflow: auto; }
   .card::before { margin-bottom: 8px; }
   h1 { font-size: 28px; margin-bottom: 4px; }
   .lede { font-size: 13px; margin-bottom: 8px; }
   .controls { gap: 4px; margin-bottom: 8px; }
   .controls li { font-size: 12px; }
+  #map-list { max-height: 34vh; }
+  .map-choice { padding: 8px 10px; }
+  .map-choice span { font-size: 12px; }
   #hangar header { padding-top: 8px; }
   #hangar-stats { padding: 8px 10px; }
   #hangar-stats h2 { font-size: 22px; }

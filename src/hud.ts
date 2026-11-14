@@ -1,3 +1,4 @@
+import type { TestMap } from "./maps.ts";
 import { TANKS, tankById, type Garage } from "./tanks.ts";
 import { TUNE } from "./tune.ts";
 
@@ -62,6 +63,10 @@ export class Hud {
   private statBars = must<HTMLElement>("stat-bars");
   private tankAction = must<HTMLButtonElement>("tank-action");
   private strip = must<HTMLDivElement>("tank-strip");
+  private mapSelect = must<HTMLDivElement>("map-select");
+  private mapList = must<HTMLDivElement>("map-list");
+  private menuActions = must<HTMLDivElement>("menu-actions");
+  private pickMap: ((id: string) => void) | null = null;
   private selected = "bolt";
   private drag = false;
   private suppressClick = false;
@@ -163,6 +168,39 @@ export class Hud {
     onTap(this.button, handler);
   }
 
+  isPaused(): boolean {
+    return this.screen === "paused";
+  }
+
+  onPickMap(handler: (id: string) => void): void {
+    this.pickMap = handler;
+  }
+
+  onMapBack(handler: () => void): void {
+    onTap(must<HTMLButtonElement>("map-back"), handler);
+  }
+
+  showMapSelect(maps: readonly TestMap[], selected: string): void {
+    this.screen = "menu";
+    this.setIntro(false);
+    this.menuActions.hidden = true;
+    this.mapSelect.hidden = false;
+    this.mapList.replaceChildren();
+    for (const map of maps) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "map-choice";
+      if (map.id === selected) btn.classList.add("on");
+      const name = document.createElement("strong");
+      name.textContent = map.name;
+      const blurb = document.createElement("span");
+      blurb.textContent = map.blurb;
+      btn.append(name, blurb);
+      onTap(btn, () => this.pickMap?.(map.id));
+      this.mapList.append(btn);
+    }
+  }
+
   showLoading(): void {
     this.screen = "loading";
     document.body.classList.remove("playing", "airborne");
@@ -176,6 +214,7 @@ export class Hud {
     this.hangarBtn.hidden = true;
     this.menuBtn.hidden = true;
     this.hangar.hidden = true;
+    this.hideMaps();
   }
 
   showMenu(note: string): void {
@@ -191,6 +230,7 @@ export class Hud {
     this.hangarBtn.hidden = false;
     this.menuBtn.hidden = true;
     this.hangar.hidden = true;
+    this.hideMaps();
     this.status.textContent = note;
   }
 
@@ -206,6 +246,7 @@ export class Hud {
     this.hangarBtn.hidden = true;
     this.menuBtn.hidden = false;
     this.hangar.hidden = true;
+    this.hideMaps();
     this.status.textContent = this.touch()
       ? "Tap resume. Tap the right side to aim and fire."
       : "Click resume. The cursor aims the gun.";
@@ -216,6 +257,7 @@ export class Hud {
     document.body.classList.add("playing");
     this.overlay.hidden = true;
     this.hangar.hidden = true;
+    this.hideMaps();
     this.hud.hidden = false;
     this.hint.classList.remove("dim");
     this.hintTouch.classList.remove("dim");
@@ -228,6 +270,7 @@ export class Hud {
     this.overlay.hidden = false;
     this.button.disabled = true;
     this.button.textContent = "Could not start";
+    this.hideMaps();
     this.status.textContent = message;
   }
 
@@ -299,6 +342,7 @@ export class Hud {
     this.overlay.hidden = true;
     this.hud.hidden = true;
     this.hangar.hidden = false;
+    this.hideMaps();
     this.selected = selected;
     this.paintHangar(garage);
   }
@@ -364,6 +408,11 @@ export class Hud {
       this.strip.append(card);
     }
     this.strip.scrollLeft = keep;
+  }
+
+  private hideMaps(): void {
+    this.mapSelect.hidden = true;
+    this.menuActions.hidden = false;
   }
 
   private touch(): boolean {

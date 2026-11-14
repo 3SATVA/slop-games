@@ -31,9 +31,14 @@ type Shell = {
   pos: Vector3;
   vel: Vector3;
   age: number;
+  bounces: number;
   mesh: Mesh;
   light: PointLight;
 };
+
+const MAX_BOUNCES = 4;
+const RICOCHET_RANGE = 72;
+const RICOCHET_CONE = Math.cos((33 * Math.PI) / 180);
 
 type Spark = { mesh: Mesh; vx: number; vy: number; vz: number };
 
@@ -77,6 +82,7 @@ export class Combat {
         pos: new Vector3(),
         vel: new Vector3(),
         age: 0,
+        bounces: 0,
         mesh,
         light,
       });
@@ -126,7 +132,19 @@ export class Combat {
       parent.add(mesh);
       this.puffs.push({ mesh, vx: 0, vy: 0, vz: 0 });
     }
+
+    for (let i = 0; i < 24; i++) {
+      const mesh = new Mesh(
+        new BoxGeometry(0.08, 0.08, 0.16),
+        new MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 1, depthWrite: false }),
+      );
+      mesh.visible = false;
+      parent.add(mesh);
+      this.glints.push({ mesh, vx: 0, vy: 0, vz: 0 });
+    }
   }
+
+  private glints: Spark[] = [];
 
   reloadScale = 1;
 
@@ -140,6 +158,7 @@ export class Combat {
     if (!shell) return false;
     shell.alive = true;
     shell.age = 0;
+    shell.bounces = 0;
     shell.pos.set(x, y, z).addScaledVector(_dir.set(dx, dy, dz), 0.35);
     shell.vel.set(dx, dy, dz).multiplyScalar(TUNE.shellSpeed);
     shell.vel.x += vx * TUNE.shellInherit;
@@ -210,13 +229,17 @@ export class Combat {
           }
         }
         const hit = raycastColliders(shell.pos.x, shell.pos.y, shell.pos.z, _dir.x, _dir.y, _dir.z, hitT, colliders);
+        let metal = false;
         if (hit && hit.t < hitT) {
           hitT = hit.t;
           hx = hit.nx;
           hy = hit.ny;
           hz = hit.nz;
-          direct = hit.collider.tag.startsWith("d:") ? hit.collider.tag : null;
-          impacted = true;
+          metal = hit.collider.tag === "metal" && shell.bounces < MAX_BOUNCES;
+          if (!metal) {
+            direct = hit.collider.tag.startsWith("d:") ? hit.collider.tag : null;
+            impacted = true;
+          }
         }
         const ground = rayGroundY(shell.pos.y, _dir.y, hitT, 0.04);
         if (ground !== null) {
@@ -226,8 +249,21 @@ export class Combat {
           hz = 0;
           direct = null;
           impacted = true;
+          metal = false;
         }
         shell.pos.addScaledVector(_dir, hitT);
+        if (metal) {
+          shell.pos.x += hx * 0.12;
+          shell.pos.y += hy * 0.12;
+          shell.pos.z += hz * 0.12;
+          const vn = shell.vel.x * hx + shell.vel.y * hy + shell.vel.z * hz;
+          shell.vel.x -= 2 * vn * hx;
+          shell.vel.y -= 2 * vn * hy;
+          shell.vel.z -= 2 * vn * hz;
+          shell.bounces += 1;
+          this.bounceSpark(shell.pos.x, shell.pos.y, shell.pos.z, hx, hy, hz);
+          this.redirect(shell, targets, colliders);
+        }
       }
       shell.vel.y -= TUNE.shellGravity * dt;
       shell.mesh.position.copy(shell.pos);
@@ -274,7 +310,73 @@ export class Combat {
       if (mat.opacity <= 0) puff.mesh.visible = false;
     }
 
+    for (const glint of this.glints) {
+      if (!glint.mesh.visible) continue;
+      glint.vy -= 10 * dt;
+      glint.mesh.position.x += glint.vx * dt;
+      glint.mesh.position.y += glint.vy * dt;
+      glint.mesh.position.z += glint.vz * dt;
+      const mat = glint.mesh.material as MeshBasicMaterial;
+      mat.opacity -= dt * 2.4;
+      if (mat.opacity <= 0) glint.mesh.visible = false;
+    }
+
     return this.events;
+  }
+
+  /** After a metal bounce, steer at an enemy that sits in the new flight cone. */
+  private redirect(shell: Shell, targets: readonly ShellTarget[], colliders: readonly Collider[]): void {
+    const speed = shell.vel.length();
+    if (speed < 1) return;
+    const vx = shell.vel.x / speed;
+    const vy = shell.vel.y / speed;
+    const vz = shell.vel.z / speed;
+    let bestCos = RICOCHET_CONE;
+    let bx = 0;
+    let by = 0;
+    let bz = 0;
+    let found = false;
+    for (let i = 0; i < targets.length; i++) {
+      const target = targets[i]!;
+      const dx = target.x - shell.pos.x;
+      const dy = target.y - shell.pos.y;
+      const dz = target.z - shell.pos.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist < 1.2 || dist > RICOCHET_RANGE) continue;
+      const cos = (dx * vx + dy * vy + dz * vz) / dist;
+      if (cos < bestCos) continue;
+      const los = raycastColliders(
+        shell.pos.x, shell.pos.y, shell.pos.z,
+        dx / dist, dy / dist, dz / dist,
+        dist,
+        colliders,
+      );
+      if (los && los.collider.tag !== target.tag && los.t < dist - target.radius * 0.35) continue;
+      bestCos = cos;
+      bx = dx;
+      by = dy;
+      bz = dz;
+      found = true;
+    }
+    if (!found) return;
+    const dist = Math.hypot(bx, by, bz) || 1;
+    shell.vel.set(bx / dist * speed, by / dist * speed, bz / dist * speed);
+  }
+
+  private bounceSpark(x: number, y: number, z: number, nx: number, ny: number, nz: number): void {
+    let n = 0;
+    for (const glint of this.glints) {
+      if (glint.mesh.visible) continue;
+      glint.mesh.visible = true;
+      glint.mesh.position.set(x, y, z);
+      const mat = glint.mesh.material as MeshBasicMaterial;
+      mat.opacity = 1;
+      glint.vx = nx * (5 + Math.random() * 6) + (Math.random() - 0.5) * 4;
+      glint.vy = ny * 4 + 1.5 + Math.random() * 3;
+      glint.vz = nz * (5 + Math.random() * 6) + (Math.random() - 0.5) * 4;
+      n++;
+      if (n >= 5) break;
+    }
   }
 
   private detonate(x: number, y: number, z: number, nx: number, ny: number, nz: number, direct: string | null): void {
