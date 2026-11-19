@@ -23,8 +23,8 @@ export const CONFIG = {
 };
 const H = 540;
 let W = 960;
-const GROUND = H - 34;
-const JET_Y = 372;
+const FALL_OUT = H + 60; // all sky: anything falling below this is gone
+const JET_Y = 352;
 
 // ---------- DOM ----------
 const $ = (id) => document.getElementById(id);
@@ -174,7 +174,7 @@ function newLevel() {
   S = {
     px: 0, v: CONFIG.BASE_SPEED, t: 0, walk: 0, phase: 'walk', balls, cur: null,
     slotState: [], stuckT: 0, limit: 0, anchor: 0, solvedTimes: [], score: 0,
-    bench: benchmarkFor(level), gap: 1, monsterOn, monsterSeen: false, growlCd: 0, particles: [], floaters: [], chunks: [], decals: [], splats: [], pool: 0, eatX: 0, torn: false,
+    bench: benchmarkFor(level), gap: 1, monsterOn, monsterSeen: false, growlCd: 0, particles: [], floaters: [], chunks: [], splats: [], pool: 0, eatX: 0, torn: false,
     endX: x + 250, phaseT: 0, shake: 0, lastTick: 0, placement: pick.placement,
   };
   ui.stuck.hidden = true;
@@ -439,13 +439,13 @@ function updateGore(dt) {
   if (S.torn) S.pool = Math.min(1, S.pool + dt * 0.35);
   for (const c of S.chunks) {
     if (c.rest) continue;
-    c.vy += 900 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.rot += c.vr * dt;
-    if (c.x < 10 || c.x > W - 10) c.vx *= -0.6;
-    if (c.y > GROUND - 6) { c.y = GROUND - 6; c.vy *= -0.3; c.vx *= 0.55; c.vr *= 0.5; if (Math.abs(c.vy) < 40) { c.rest = true; c.vy = 0; } addDecal(c.x, 8 + Math.random() * 10); }
+    c.vy += 520 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.rot += c.vr * dt;
+    c.vx *= 1 - dt * 0.4; // air drag: debris tumbles away through the sky
+    if (c.y > FALL_OUT) c.rest = true;
   }
+  S.chunks = S.chunks.filter((c) => !c.rest);
   for (const sp of S.splats) for (const d of sp.drips) if (d.len < d.max) d.len += d.speed * dt * (1 - d.len / (d.max * 1.15));
 }
-function addDecal(sx, r) { if (S.decals.length < 220) S.decals.push({ wx: S.px + (sx - PX()), r, k: Math.random() }); }
 function fail(title, body) {
   mode = 'over';
   ui.overlay.querySelector('.card').classList.remove('wide');
@@ -570,7 +570,7 @@ function update(dt) {
   for (const p of S.particles) {
     if (p.smoke) { p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 14; p.life -= dt; continue; }
     p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
-    if (p.y > GROUND + 8) { if (p.juice) { if (Math.random() < 0.35) addDecal(p.x, p.r * 1.6); p.life = 0; } else { p.y = GROUND + 8; p.vy *= -0.3; p.vx *= 0.7; } }
+    if (p.y > FALL_OUT) p.life = 0;
   }
   S.particles = S.particles.filter((p) => p.life > 0);
   for (const f of S.floaters) { f.y -= 50 * dt; f.life -= dt; }
@@ -608,7 +608,7 @@ function draw() {
   const cam = S ? S.px : performance.now() / 1000 * 90;
   drawBackground(cam);
   if (S) {
-    drawGroundGore();
+    drawInkCloud();
     const curInside = S.cur && S.phase === 'stuck' && Math.abs(PX() - screenX(S.anchor)) < S.cur.rx + 40;
     for (const b of S.balls) if (!b.done && !(b === S.cur && curInside)) drawGooBall(b);
     for (const p of S.particles) if (p.smoke) { g.fillStyle = p.color; g.globalAlpha = Math.min(1, p.life * 1.6) * 0.8; blob(p.x, p.y, p.r); }
@@ -632,60 +632,41 @@ function draw() {
 }
 function blob(x, y, r) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
 
+function cloud(x, y, k, alpha) {
+  g.fillStyle = `rgba(255,255,255,${alpha})`;
+  blob(x, y, 18 * k); blob(x + 22 * k, y - 9 * k, 23 * k); blob(x + 48 * k, y - 3 * k, 20 * k); blob(x + 70 * k, y + 2 * k, 14 * k);
+  g.beginPath(); g.ellipse(x + 34 * k, y + 6 * k, 46 * k, 12 * k, 0, 0, Math.PI * 2); g.fill();
+}
+function cloudLayer(cam, rate, n, spacing, yTop, ySpan, k, alpha, seed) {
+  const span = n * spacing;
+  for (let i = 0; i < n; i++) {
+    const r = Math.sin((i + 1) * 12.9898 + seed * 78.233) * 43758.5453, f = r - Math.floor(r);
+    const x = ((i * spacing + f * spacing * 0.6 - cam * rate) % span + span) % span - spacing;
+    cloud(x, yTop + f * ySpan, k * (0.8 + f * 0.5), alpha);
+  }
+}
 function drawBackground(cam) {
-  const sky = g.createLinearGradient(0, 0, 0, GROUND);
-  sky.addColorStop(0, '#2f8fe0'); sky.addColorStop(0.6, '#7fd0ff'); sky.addColorStop(1, '#ffe2b0');
+  // open sky all the way down: deep blue up high, hazy pale blue far below
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#1f78d1'); sky.addColorStop(0.45, '#5fb6f5'); sky.addColorStop(0.8, '#a8dcff'); sky.addColorStop(1, '#d8f0ff');
   g.fillStyle = sky; g.fillRect(-20, -20, W + 40, H + 40);
-  // sun
+  // sun with a soft glow
+  const glow = g.createRadialGradient(W - 110, 80, 20, W - 110, 80, 130);
+  glow.addColorStop(0, 'rgba(255,245,180,0.55)'); glow.addColorStop(1, 'rgba(255,245,180,0)');
+  g.fillStyle = glow; g.fillRect(W - 260, -70, 300, 300);
   g.fillStyle = '#fff3a0'; blob(W - 110, 80, 48); g.fillStyle = '#ffe14d'; blob(W - 110, 80, 38);
-  // far clouds
-  g.fillStyle = 'rgba(255,255,255,0.7)';
-  for (let i = 0; i < 6; i++) {
-    const span = W + 300, x = ((i * 310 - cam * 0.15) % span + span) % span - 150, y = 50 + (i * 61) % 120;
-    blob(x, y, 18); blob(x + 22, y - 8, 22); blob(x + 46, y, 17); g.fillRect(x, y, 46, 17);
-  }
-  // mesas & mountains
-  mesas(cam * 0.12, '#c98b6b', 150, 0.0035);
-  mesas(cam * 0.3, '#b06a4e', 95, 0.006);
-  // desert ground with cacti
-  g.fillStyle = '#e8b878'; g.fillRect(-20, GROUND - 6, W + 40, H - GROUND + 26);
-  g.fillStyle = '#d49d5c';
-  const o = cam % 90;
-  for (let x = -o - 90; x < W + 90; x += 90) { g.fillRect(x, GROUND + 6, 40, 5); g.fillRect(x + 50, GROUND + 18, 28, 4); }
-  for (let i = -1; i < W / 260 + 2; i++) {
-    const x = i * 260 - (cam * 0.9) % 260 + 80;
-    cactus(x, GROUND - 4, 0.8 + ((i + 100) % 3) * 0.15);
-  }
+  // parallax cloud layers: far & faint → near & bright, spread over the whole sky
+  cloudLayer(cam, 0.08, 7, 230, 40, 440, 0.55, 0.45, 1);
+  cloudLayer(cam, 0.25, 6, 300, 60, 450, 0.85, 0.6, 2);
+  cloudLayer(cam, 0.6, 5, 380, 90, 420, 1.15, 0.75, 3);
   // near clouds rushing past (speed)
-  g.fillStyle = 'rgba(255,255,255,0.9)';
-  for (let i = 0; i < 4; i++) {
-    const span = W + 500, x = ((i * 420 - cam * 1.4) % span + span) % span - 250, y = 120 + (i * 97) % 260;
-    blob(x, y, 24); blob(x + 30, y - 12, 30); blob(x + 64, y, 22); g.fillRect(x, y, 64, 22);
-  }
+  cloudLayer(cam, 1.4, 4, 470, 120, 380, 1.5, 0.88, 4);
   // speed lines
   g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2;
-  for (let i = 0; i < 7; i++) {
-    const span = W + 200, x = ((i * 233 - cam * 2.2) % span + span) % span - 100, y = 70 + (i * 71) % 330;
+  for (let i = 0; i < 9; i++) {
+    const span = W + 200, x = ((i * 233 - cam * 2.2) % span + span) % span - 100, y = 70 + (i * 71) % 440;
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + 60 + (i % 3) * 30, y); g.stroke();
   }
-}
-function mesas(off, color, h, freq) {
-  g.fillStyle = color; g.beginPath(); g.moveTo(-20, GROUND);
-  for (let x = -20; x <= W + 20; x += 8) {
-    const wx = x + off;
-    const s = Math.sin(wx * freq) + 0.5 * Math.sin(wx * freq * 2.3 + 1);
-    const flat = Math.max(-0.2, Math.min(0.8, s)); // flat-topped mesas
-    g.lineTo(x, GROUND - h * (0.35 + 0.65 * (flat + 0.2)));
-  }
-  g.lineTo(W + 20, GROUND); g.fill();
-}
-function cactus(x, gy, s) {
-  g.save(); g.translate(x, gy); g.scale(s, s);
-  g.fillStyle = '#3f9a4a';
-  g.beginPath(); g.roundRect ? g.roundRect(-7, -60, 14, 60, 7) : g.rect(-7, -60, 14, 60); g.fill();
-  g.beginPath(); g.roundRect ? g.roundRect(-22, -40, 8, 24, 4) : g.rect(-22, -40, 8, 24); g.fill(); g.fillRect(-22, -22, 16, 7);
-  g.beginPath(); g.roundRect ? g.roundRect(14, -50, 8, 26, 4) : g.rect(14, -50, 8, 26); g.fill(); g.fillRect(6, -30, 16, 7);
-  g.restore();
 }
 
 function wobblyEllipse(x, y, rx, ry, t, k = 0.07) {
@@ -873,20 +854,15 @@ function drawMonster() {
   g.restore();
 }
 // ---------- Ink & debris rendering ----------
-function drawGroundGore() {
-  const c = gore();
-  if (S.pool > 0) {
-    const x = screenX(S.eatX);
-    g.fillStyle = c.pool; g.globalAlpha = 0.85;
-    g.beginPath(); g.ellipse(x + 10, GROUND + 4, 130 * S.pool, 12 * S.pool + 2, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = c.dark; g.beginPath(); g.ellipse(x + 4, GROUND + 5, 70 * S.pool, 6 * S.pool + 1, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.25)'; g.beginPath(); g.ellipse(x - 30 * S.pool, GROUND + 1, 20 * S.pool, 2.5 * S.pool, 0, 0, Math.PI * 2); g.fill();
-    g.globalAlpha = 1;
-  }
-  for (const d of S.decals) {
-    const x = screenX(d.wx); if (x < -50 || x > W + 50) continue;
-    g.fillStyle = d.k < 0.5 ? c.main : c.dark; g.globalAlpha = 0.8;
-    g.beginPath(); g.ellipse(x, GROUND + 2 + d.k * 8, d.r, d.r * 0.28, 0, 0, Math.PI * 2); g.fill();
+function drawInkCloud() {
+  // the octopus's ink hangs in the air where it caught the jet and slowly spreads
+  if (S.pool <= 0) return;
+  const c = gore(), x = screenX(S.eatX), y = JET_Y + 10, k = S.pool;
+  g.globalAlpha = 0.55 * k;
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.7 + S.t * 0.15, d = 40 + (i % 3) * 28;
+    g.fillStyle = i % 2 ? c.main : c.dark;
+    blob(x + Math.cos(a) * d * k, y + Math.sin(a) * d * 0.6 * k + i * 3 * k, (34 + (i % 4) * 10) * k);
   }
   g.globalAlpha = 1;
 }
@@ -942,7 +918,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (mode === 'play' && S) update(dt);
-  else if (S && (mode === 'over')) { S.t += dt; for (const p of S.particles) { if (p.smoke) { p.life -= dt; continue; } p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.y > GROUND + 8) p.life = 0; } S.particles = S.particles.filter((p) => p.life > 0); }
+  else if (S && (mode === 'over')) { S.t += dt; for (const p of S.particles) { if (p.smoke) { p.life -= dt; continue; } p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.y > FALL_OUT) p.life = 0; } S.particles = S.particles.filter((p) => p.life > 0); }
   if (mode !== 'title') updateGore(dt);
   draw();
   requestAnimationFrame(frame);
