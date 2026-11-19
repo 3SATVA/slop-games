@@ -35,7 +35,7 @@ const ui = {
   ansCard: $('answerCard'), ansBody: $('answerBody'), ansBar: $('answerBar'), ansBtn: $('gotIt'),
   slots: $('slots'), timer: $('timerFill'), overlay: $('overlay'), ovTitle: $('ovTitle'), ovBody: $('ovBody'),
   ovBtn: $('ovBtn'), monsterBtn: $('monsterBtn'), keypad: $('keypad'), typed: $('typed'), kbToggle: $('kbToggle'), legend: $('legend'),
-  progress: $('progressLine'),
+  progress: $('progressLine'), ovKick: $('ovKick'),
 };
 
 // ---------- Persistence ----------
@@ -53,10 +53,10 @@ let monsterOn = store.get('monster', true) !== false; // only an explicit false 
 function syncMonsterBtn() {
   const b = ui.monsterBtn; if (!b) return;
   b.setAttribute('aria-checked', monsterOn ? 'true' : 'false');
-  b.setAttribute('aria-label', monsterOn ? 'Flying octopus on' : 'Flying octopus off');
-  b.textContent = monsterOn ? '🐙 Octopus ON' : '🐙 Octopus OFF';
+  b.setAttribute('aria-label', monsterOn ? 'Kraken drone on' : 'Kraken drone off');
+  b.innerHTML = `KRAKEN DRONE <b>${monsterOn ? 'ON' : 'OFF'}</b>`;
   const hint = $('monsterHint');
-  if (hint) hint.textContent = monsterOn ? '… and the flying octopus comes for you' : '';
+  if (hint) hint.textContent = monsterOn ? ' Fall behind your best response time and a kraken drone hunts you down.' : '';
 }
 function setMonsterOn(on) {
   monsterOn = !!on;
@@ -91,10 +91,10 @@ function practiceHTML(st) {
   const seen = allItems().filter((it) => st[it.id] && st[it.id].count && !isLearned(st[it.id]));
   const rank = (it) => (status(st[it.id], it) === 'never' ? 100 : 0) + ewmaRatio(st[it.id], it);
   const worst = seen.sort((a, b) => rank(b) - rank(a)).slice(0, 6);
-  if (!worst.length) return '<div class="practice">Play a level to see what to practise!</div>';
-  return `<div class="practice"><b>Practice these:</b> ${worst.map((it) => `<span>${escH(it.en)} → <b>${escH(it.display)}</b> <i>(${(st[it.id].sum / st[it.id].count).toFixed(1)}s)</i></span>`).join('')}</div>`;
+  if (!worst.length) return '<div class="practice">Fly a mission to log priority targets.</div>';
+  return `<div class="practice"><b>PRIORITY TARGETS:</b> ${worst.map((it) => `<span>${escH(it.en)} → <b>${escH(it.display)}</b> <i>(${(st[it.id].sum / st[it.id].count).toFixed(1)}s)</i></span>`).join('')}</div>`;
 }
-const LEGEND = `<div class="statlegend"><span class="sw" style="background:hsl(120,78%,48%)"></span>fast <span class="sw" style="background:hsl(60,78%,54%)"></span> <span class="sw" style="background:hsl(0,78%,48%)"></span>slow <span class="sw" style="background:#bbb"></span>not tried yet <span class="sw" style="background:#111"></span>never right yet <b class="mstl">✓</b> mastered (right twice, fast) <b class="mstl lrn">✓</b> learned (right twice)</div>`;
+const LEGEND = `<div class="statlegend"><span class="sw" style="background:hsl(120,78%,48%)"></span>fast <span class="sw" style="background:hsl(60,78%,54%)"></span> <span class="sw" style="background:hsl(0,78%,48%)"></span>slow <span class="sw" style="background:#6b7480"></span>not tried yet <span class="sw" style="background:#111"></span>never right yet <b class="mstl">✓</b> mastered (right twice, fast) <b class="mstl lrn">✓</b> learned (right twice)</div>`;
 function unitBar(items, st) {
   const n = items.length; const c = { mastered: 0, learned: 0, once: 0, missed: 0, never: 0, new: 0 };
   for (const it of items) c[status(st[it.id], it)]++;
@@ -110,13 +110,13 @@ export function statsHTML(levelIds = null, compact = false) {
   let html = `<div class="sumrow"><span><b>${all.c.mastered + all.c.learned}</b> of ${items.length} learned</span><span>✓ ${all.c.mastered} mastered</span><span>${all.c.once + all.c.missed} practising</span><span>${all.c.never} never right</span><span>Tier ${top} of ${MAX_TIER} unlocked</span></div>`;
   if (levelIds) html += `<div class="statsgrid">${levelIds.map((id) => tileHTML(itemById(id), st[id], true)).join('')}</div>`;
   html += LEGEND + practiceHTML(st);
-  html += '<h2>Progress by tier</h2><div class="tiers">';
+  html += '<h2>Clearance progress</h2><div class="tiers">';
   for (const T of TIERS) {
     const units = UNITS.filter((u) => u[1] === T.tier);
     const tItems = items.filter((it) => it.tier === T.tier);
     const tb = unitBar(tItems, st);
     const locked = T.tier > top;
-    html += `<div class="tierrow${locked ? ' locked' : ''}"><div class="tierhead">${locked ? '🔒' : '🔓'} <b>Tier ${T.tier}</b> ${escH(T.name)} ${tb.html}<small>${tb.c.mastered + tb.c.learned}/${tItems.length}</small></div>`;
+    html += `<div class="tierrow${locked ? ' locked' : ''}"><div class="tierhead"><em class="lk">${locked ? 'LOCKED' : 'OPEN'}</em> <b>TIER ${T.tier}</b> ${escH(T.name)} ${tb.html}<small>${tb.c.mastered + tb.c.learned}/${tItems.length}</small></div>`;
     if (!compact) for (const u of units) {
       const uItems = tItems.filter((it) => it.unit === u[0]);
       const ub = unitBar(uItems, st);
@@ -143,14 +143,14 @@ const voice = new Voice(onHeard, onMicStatus);
 
 // goo colours by answer type
 export const GOO = {
-  word: { key: 'word', label: 'word', fill: '#3fa9ff', dark: '#1769c2' },
-  phrase: { key: 'phrase', label: 'phrase', fill: '#5fdc5a', dark: '#2a9a2c' },
-  sentence: { key: 'sentence', label: 'sentence', fill: '#ff9a2e', dark: '#d0600a' },
-  past: { key: 'past', label: 'past tense', fill: '#b25cff', dark: '#6f22c4' },
+  word: { key: 'word', label: 'word', fill: '#38e1ff', dark: '#0b6f8a' },
+  phrase: { key: 'phrase', label: 'phrase', fill: '#3dff9a', dark: '#0f7a46' },
+  sentence: { key: 'sentence', label: 'sentence', fill: '#ffb627', dark: '#8a5a00' },
+  past: { key: 'past', label: 'past tense', fill: '#c77dff', dark: '#5a2a8a' },
 };
-const BALL_FONT = 17, BALL_LINE = 20, BALL_MAXW = 190;
+const BALL_FONT = 18, BALL_LINE = 19, BALL_MAXW = 190;
 function wrapText(text, maxW) {
-  g.save(); g.font = `bold ${BALL_FONT}px "Baloo 2", system-ui, sans-serif`;
+  g.save(); g.font = `700 ${BALL_FONT}px Rajdhani, "Arial Narrow", system-ui, sans-serif`;
   const words = text.split(/\s+/); const lines = []; let cur = '';
   for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
   if (cur) lines.push(cur);
@@ -190,19 +190,19 @@ const ERR_TEXT = {
 function onMicStatus(st, err) {
   const m = ui.mic; const why = err ? (ERR_TEXT[err] || err) : '';
   m.title = err ? 'Speech error: ' + err : '';
-  if (st === 'listening') { m.textContent = '🎤 Escuchando'; m.className = 'mic on'; }
-  else if (st === 'blocked') { m.textContent = '🎤 Mic blocked – allow it in the address bar, then tap here'; m.className = 'mic off'; showKeypad(true); }
-  else if (st === 'needs-tap') { m.textContent = `🎤 Not listening (${why}) – tap to turn on`; m.className = 'mic off'; }
-  else if (st === 'unsupported') { m.textContent = '🎤 No speech support in this browser – use Chrome or Safari, or type'; m.className = 'mic off'; showKeypad(true); }
-  else if (st === 'paused') { m.textContent = '🔊 Reading the answer…'; m.className = 'mic warn'; }
-  else if (st === 'error') { m.textContent = `🎤 ${why} – retrying… (tap to retry now)`; m.className = 'mic warn'; }
-  else { m.textContent = '🎤 Not listening – tap to turn on'; m.className = 'mic off'; }
+  if (st === 'listening') { m.textContent = 'COMMS LIVE · ESCUCHANDO'; m.className = 'mic on'; }
+  else if (st === 'blocked') { m.textContent = 'MIC BLOCKED – allow it in the address bar, then tap here'; m.className = 'mic off'; showKeypad(true); }
+  else if (st === 'needs-tap') { m.textContent = `COMMS OFFLINE (${why}) – tap to enable`; m.className = 'mic off'; }
+  else if (st === 'unsupported') { m.textContent = 'NO SPEECH SUPPORT – use Chrome or Safari, or type'; m.className = 'mic off'; showKeypad(true); }
+  else if (st === 'paused') { m.textContent = 'INTEL AUDIO PLAYING…'; m.className = 'mic warn'; }
+  else if (st === 'error') { m.textContent = `COMMS ${why} – retrying… (tap)`; m.className = 'mic warn'; }
+  else { m.textContent = 'COMMS OFFLINE – tap to enable'; m.className = 'mic off'; }
 }
 ui.mic.addEventListener('click', (e) => { e.stopPropagation(); initAudio(); voice.restart(); });
 // any tap/click is a user gesture: use it to revive the recogniser if it's down (Safari needs gestures)
 window.addEventListener('pointerdown', () => { if (voice.wanted && !voice.running && !voice.starting) { voice.needsTap ? voice.restart() : voice.ensure(); } }, true);
 function onHeard(fullText, display, meta) {
-  ui.transcript.textContent = display ? `“${display}”` : '';
+  ui.transcript.textContent = display || '';
   if (!S || S.phase !== 'stuck') return;
   if (S.grace) {
     // grace window: only accept speech that started before the deadline
@@ -226,7 +226,7 @@ function tryAnswer(text) {
 function submitTyped() {
   const v = ui.typed.value.trim();
   if (!v) return;
-  ui.transcript.textContent = `⌨️ ${v}`;
+  ui.transcript.textContent = v;
   if (S && S.phase === 'stuck' && !S.grace) tryAnswer(v);
   ui.typed.value = '';
 }
@@ -287,7 +287,7 @@ function renderSlots() {
   S.slotState.forEach((s) => {
     const d = document.createElement('div');
     d.className = 'slot' + (s.state === 'got' ? ' got' : s.state === 'close' ? ' close' : '');
-    d.textContent = s.state === 'got' ? s.text : s.state === 'close' ? s.text : '＿＿';
+    d.textContent = s.state === 'got' ? s.text : s.state === 'close' ? s.text : '· · ·';
     if (s.state === 'got') d.style.background = b.tier.fill;
     ui.slots.appendChild(d);
   });
@@ -301,7 +301,7 @@ function release() {
   S.score += pts;
   b.done = true; b.popX = S.anchor;
   if (S.grace) {
-    floater(S.grace.kind === 'monster' ? '¡Justo a tiempo! 😅' : '¡Uf! Just in time!', '#fff', -55);
+    floater(S.grace.kind === 'monster' ? 'EVADED · ¡Justo a tiempo!' : 'LAST-SECOND BREAKOUT', '#ffb627', -60);
     if (S.grace.kind === 'monster') { S.gap = 0.45; S.monsterSeen = false; S.shake = 0.25; sfx.growl(); } // octopus recoils
     S.grace = null;
   }
@@ -309,9 +309,10 @@ function release() {
   ui.stuck.hidden = true;
   sfx.snap();
   burst(screenX(S.anchor), JET_Y, b.tier.fill, 26);
-  burst(PX(), JET_Y, b.tier.fill, 14);
-  floater(`✓ ${b.it.display}`, '#fff', -28);
-  floater(`+${pts}`, '#ffe14d');
+  burst(PX(), JET_Y, b.tier.fill, 10);
+  ring(screenX(S.anchor), JET_Y, b.tier.fill, b.rx * 0.6, b.rx * 2.2, 0.55, 8, b.ry / b.rx);
+  floater(`CONFIRMED · ${b.it.display}`, b.tier.fill, -30);
+  floater(`+${pts}`, '#ffb627', 0);
   updateHud();
 }
 // ---------- Show the real answer when stuck ----------
@@ -321,7 +322,7 @@ function answerHTML(b, slotState, cls = '') {
   const heard = new Set((slotState || []).filter((s) => s.state === 'got').flatMap((s) => s.text.split(' ').map((w) => w.toLowerCase())));
   const clean = (w) => w.toLowerCase().replace(/[¿?¡!.,]/g, '');
   const chips = words.map((w) => `<span class="pair ${heard.has(clean(w)) ? 'got' : 'miss'}">${escH(w)}</span>`).join(' ');
-  const also = it.also.length ? `<div class="also">also OK: ${it.also.map(escH).join(' · ')}</div>` : '';
+  const also = it.also.length ? `<div class="also">ALSO ACCEPTED: ${it.also.map(escH).join(' · ')}</div>` : '';
   return `<div class="answer ${cls}"><div class="ansen">${escH(it.en)}</div><div class="anses">${chips}</div>${also}</div>`;
 }
 let speakSafety = null;
@@ -357,7 +358,7 @@ function showAnswerCard(b, slotState) {
 function answerDone() {
   if (!S || !S.answerUp || S.answerT < 1.2) return; // avoid instant accidental skip
   S.answerUp = false; ui.ansCard.hidden = true;
-  fail('Stuck in the goo! 🫠', `Time ran out on <b>${escH(S.cur.it.en)}</b>. Here's the answer to learn:` + answerHTML(S.cur, S.slotState, 'small'));
+  fail('CONTAINMENT LOCK — MISSION FAILED', `Time expired on target <b>${escH(S.cur.it.en)}</b>. Study the intel:` + answerHTML(S.cur, S.slotState, 'small'));
 }
 const ANSWER_SECONDS = 6;
 
@@ -372,14 +373,14 @@ function trapped() {
   sfx.stuck(); S.shake = 0.4;
   ui.stuck.hidden = true;
 }
-const INK = { main: '#3b1f5c', bright: '#7a4fb0', dark: '#160a26', pool: '#2a1544' }; // octopus ink (no blood)
+const INK = { main: '#2a1840', bright: '#5b3d8a', dark: '#0b0612', pool: '#1a0f2a' }; // octopus ink (no blood)
 const gore = () => INK;
 const BITES = [0.42, 0.85, 1.25, 1.65];
 const statsOv = $('statsOverlay');
 // ---------- Cloud sync indicator ----------
 const cloudEl = $('cloud');
 function onCloud(st, err) {
-  const t = { syncing: '☁️ syncing…', synced: '☁️ synced', offline: '☁️ offline – saved here' }[st] || st;
+  const t = { syncing: 'DATALINK · SYNC…', synced: 'DATALINK ✓', offline: 'DATALINK OFFLINE · saved locally' }[st] || st;
   cloudEl.textContent = t; cloudEl.className = 'cloud ' + st;
   cloudEl.title = st === 'offline' ? 'Will retry automatically. ' + (err || '') : 'Stats are saved online';
   if (st === 'synced' && !statsOv.hidden) $('statsBody').innerHTML = statsHTML();
@@ -395,8 +396,8 @@ function updateProgressLine() {
   const top = unlockedTier(st, store.get('tier', 1));
   const learned = allItems().filter((it) => isLearned(st[it.id])).length;
   ui.progress.innerHTML = learned || Object.keys(st).length
-    ? `Tier ${top}: <b>${escH(tierName(top))}</b> · ${learned} of ${allItems().length} learned`
-    : `${allItems().length} words &amp; sentences to master · the first levels check what you already know`;
+    ? `CLEARANCE TIER ${top} · <b>${escH(tierName(top))}</b> · ${learned}/${allItems().length} TARGETS LEARNED`
+    : `${allItems().length} TARGETS IN DATABASE · first missions calibrate to what you already know`;
 }
 updateProgressLine();
 function eaten() {
@@ -404,7 +405,7 @@ function eaten() {
   S.eatenOn = S.phase === 'stuck' && S.cur ? { b: S.cur, slots: S.slotState.slice() } : null;
   if (S.eatenOn) recordAttempt(S.cur.id, S.stuckT, false); // caught while stuck = failed try
   S.phase = 'eaten'; S.phaseT = 0; S.bitesDone = 0; S.torn = false; S.eatX = S.px;
-  sfx.growl(); S.shake = 0.3; ui.stuck.hidden = true;
+  sfx.growl(); S.shake = 0.3; ui.stuck.hidden = true; S.empT = null;
 }
 function spray(x, y, n, power = 1) {
   const c = gore();
@@ -427,7 +428,12 @@ function screenSplat(n) {
 }
 function tearJet() {
   const x = PX(), y = JET_Y;
-  const pieces = [['wing', -6, 10], ['wing', 4, -12], ['fin', -48, -22], ['canopy', 20, -14], ['nose', 58, 0], ['bolt', 0, 0], ['bolt', -20, 6], ['bolt', 30, 4], ['eye', 34, -12], ['eye', 46, -12], ['panel', -24, -2], ['panel', 10, 6]];
+  const pieces = [['wing', -6, 10], ['wing', 4, -12], ['fin', -48, -22], ['fin', -40, -18], ['canopy', 40, -8], ['nose', 70, 0], ['bolt', 0, 0], ['bolt', -20, 6], ['bolt', 30, 4], ['panel', -24, -2], ['panel', 10, 6], ['panel', -60, 2], ['panel', 50, 3]];
+  // EMP: shock rings, flash, sparks
+  S.empT = 0;
+  ring(x, y, '#9fe8ff', 20, 520, 0.9, 14, 0.7); ring(x, y, '#ffffff', 10, 260, 0.5, 6, 0.7);
+  for (let i = 0; i < 46; i++) { const a = Math.random() * Math.PI * 2, sp = 250 + Math.random() * 600; S.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, r: 1.2 + Math.random() * 1.8, color: Math.random() < 0.5 ? '#ffd27a' : '#bdf3ff', life: 0.4 + Math.random() * 0.5, glow: true }); }
+  const st = document.getElementById('stage'); st.classList.remove('emp'); void st.offsetWidth; st.classList.add('emp'); setTimeout(() => st.classList.remove('emp'), 1300);
   for (const [kind, dx, dy] of pieces) {
     const a = Math.atan2(dy - 10, dx + (Math.random() - 0.5) * 20);
     const sp = 220 + Math.random() * 320;
@@ -437,6 +443,8 @@ function tearJet() {
 function updateGore(dt) {
   if (!S) return;
   if (S.torn) S.pool = Math.min(1, S.pool + dt * 0.35);
+  if (S.empT != null) S.empT += dt;
+  updateRings(dt);
   for (const c of S.chunks) {
     if (c.rest) continue;
     c.vy += 520 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.rot += c.vr * dt;
@@ -450,8 +458,9 @@ function fail(title, body) {
   mode = 'over';
   ui.overlay.querySelector('.card').classList.remove('wide');
   ui.ovTitle.textContent = title;
+  ui.ovKick.textContent = 'MISSION ' + String(level).padStart(2, '0') + ' // FAILED';
   ui.ovBody.innerHTML = body;
-  ui.ovBtn.textContent = 'Try level ' + level + ' again';
+  ui.ovBtn.textContent = 'RETRY MISSION ' + level + ' ▶';
   ui.overlay.hidden = false;
 }
 function levelComplete() {
@@ -475,14 +484,15 @@ function levelComplete() {
   const prevTier = store.get('tier', 1), newTier = unlockedTier(st, prevTier);
   store.set('tier', newTier);
   cloudSync();
-  ui.ovTitle.textContent = `¡Nivel ${doneLevel} completo! ✈️`;
-  ui.ovBody.innerHTML = `Average: <b>${avg.toFixed(1)}s</b> per goo ball` +
-    (isBest ? ' — <b>new best!</b>' : ` (best ${prevBest.toFixed(1)}s)`) +
-    `<br>Score: <b>${S.score}</b> <small>— the octopus chases you if you're slower than your best.</small>` +
-    (newTier > prevTier ? `<div class="unlock">🔓 Tier ${newTier} unlocked: <b>${escH(tierName(newTier))}</b>!</div>` : '') +
-    `<h2>This level</h2>` + statsHTML(S.balls.map((b) => b.id), true);
+  ui.ovTitle.textContent = `MISSION ${doneLevel} COMPLETE`;
+  ui.ovKick.textContent = `¡Nivel ${doneLevel} completo! // DEBRIEF`;
+  ui.ovBody.innerHTML = `<div class="sumrow"><span>AVG RESPONSE <b>${avg.toFixed(1)}s</b>/target` +
+    (isBest ? ' · <b class="ok">NEW BEST</b>' : ` (best ${prevBest.toFixed(1)}s)`) + `</span><span>SCORE <b>${S.score}</b></span></div>` +
+    `<small class="dim">The kraken drone closes in when you're slower than your best.</small>` +
+    (newTier > prevTier ? `<div class="unlock">CLEARANCE UPGRADED → TIER ${newTier}: <b>${escH(tierName(newTier))}</b></div>` : '') +
+    `<h2>Mission debrief</h2>` + statsHTML(S.balls.map((b) => b.id), true);
   ui.overlay.querySelector('.card').classList.add('wide');
-  ui.ovBtn.textContent = `Start level ${level} ▶`;
+  ui.ovBtn.textContent = `LAUNCH MISSION ${level} ▶`;
   ui.overlay.hidden = false;
 }
 
@@ -542,8 +552,8 @@ function update(dt) {
     if (S.torn && Math.random() < dt * 25) spray(PX() - 60, JET_Y + 30, 3, 0.45); // ink dripping from the tentacles
     if (S.phaseT > 3.1) {
       const eo = S.eatenOn;
-      fail('The octopus got you! 🐙', `You were slower than your best average (${S.bench.toFixed(1)}s). Be quick and it stays away!` +
-        (eo ? `<br>You were stuck on <b>${escH(eo.b.it.en)}</b>. Here's the answer to learn:` + answerHTML(eo.b, eo.slots, 'small') : ''));
+      fail('DOWNED BY KRAKEN DRONE', `Your response time fell behind your best average (${S.bench.toFixed(1)}s). Stay fast and it can't close in.` +
+        (eo ? `<br>Locked on target <b>${escH(eo.b.it.en)}</b>. Study the intel:` + answerHTML(eo.b, eo.slots, 'small') : ''));
       if (eo) speakAnswer(eo.b);
     }
   }
@@ -579,15 +589,15 @@ function update(dt) {
 }
 function exhaust(power) {
   if (S.particles.length > 400) return;
-  S.particles.push({ x: PX() - 66, y: JET_Y + 2 + (Math.random() - 0.5) * 6, vx: -120 - Math.random() * 80 * power, vy: (Math.random() - 0.5) * 20, r: 3 + Math.random() * 3, color: 'rgba(255,255,255,0.55)', life: 0.5 + Math.random() * 0.3, smoke: true });
+  S.particles.push({ x: PX() - 120, y: JET_Y + (Math.random() - 0.5) * 4, vx: -160 - Math.random() * 80 * power, vy: (Math.random() - 0.5) * 14, r: 2 + Math.random() * 3, color: 'rgba(225,232,245,0.22)', life: 0.45 + Math.random() * 0.3, smoke: true });
 }
 function burst(x, y, color, n) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, s = 150 + Math.random() * 350;
-    S.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 250, r: 4 + Math.random() * 8, color, life: 0.8 + Math.random() * 0.6 });
+    S.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 200, r: 1.5 + Math.random() * 3.5, color, life: 0.6 + Math.random() * 0.5, glow: true });
   }
 }
-function floater(text, color, dy = 0) { S.floaters.push({ text, color, x: PX(), y: JET_Y - 80 + dy, life: 1.4 }); }
+function floater(text, color, dy = 0, size = 20) { S.floaters.push({ text, color, x: PX(), y: JET_Y - 80 + dy, life: 1.4, size }); }
 function updateHud() {
   if (!S) return;
   const done = S.balls.filter((b) => b.done).length;
@@ -598,7 +608,7 @@ function updateHud() {
   ui.avg.textContent = a == null ? '–' : a.toFixed(1) + 's';
   ui.best.textContent = S.bench == null ? '–' : S.bench.toFixed(1) + 's';
   ui.avg.parentElement.classList.toggle('slow', S.bench != null && a != null && a > S.bench);
-  if (ui.tier) ui.tier.textContent = S.placement ? `${store.get('tier', 1)} · placement` : store.get('tier', 1);
+  if (ui.tier) ui.tier.textContent = S.placement ? `${store.get('tier', 1)} · CAL` : store.get('tier', 1);
 }
 
 // ---------- Drawing ----------
@@ -614,61 +624,115 @@ function draw() {
     for (const p of S.particles) if (p.smoke) { g.fillStyle = p.color; g.globalAlpha = Math.min(1, p.life * 1.6) * 0.8; blob(p.x, p.y, p.r); }
     g.globalAlpha = 1;
     drawJet();
-    if (curInside) drawGooBall(S.cur); // the jet is still inside this goo: draw it see-through on top
+    if (curInside) drawGooBall(S.cur); // the jet is still inside this field: draw it see-through on top
     drawMonster();
     drawChunks();
-    for (const p of S.particles) if (!p.smoke) { g.fillStyle = p.color; g.globalAlpha = Math.min(1, p.life * 2); blob(p.x, p.y, p.r); }
-    g.globalAlpha = 1;
+    for (const p of S.particles) if (!p.smoke) {
+      g.globalCompositeOperation = p.glow ? 'lighter' : 'source-over';
+      g.fillStyle = p.color; g.globalAlpha = Math.min(1, p.life * 2); blob(p.x, p.y, p.r);
+    }
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+    drawRings();
+    drawForeground(cam);
     for (const f of S.floaters) {
-      g.globalAlpha = Math.min(1, f.life * 2); g.font = 'bold 28px "Baloo 2", system-ui, sans-serif'; g.textAlign = 'center';
-      g.lineWidth = 6; g.strokeStyle = '#1a2a4a'; g.strokeText(f.text, f.x, f.y); g.fillStyle = f.color; g.fillText(f.text, f.x, f.y);
+      g.globalAlpha = Math.min(1, f.life * 2); g.font = `${f.size || 22}px ${FONT_MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 5; g.strokeStyle = 'rgba(0,8,16,0.85)'; g.strokeText(f.text, f.x, f.y); g.fillStyle = f.color; g.fillText(f.text, f.x, f.y);
     }
     g.globalAlpha = 1;
   } else {
-    drawJetAt(W * 0.5, JET_Y + Math.sin(performance.now() / 500) * 10, performance.now() / 300, 1.5, 'happy', Math.sin(performance.now() / 700) * 0.05);
+    drawJetAt(W * 0.5, JET_Y + Math.sin(performance.now() / 500) * 8, performance.now() / 1000, 1.5, Math.sin(performance.now() / 700) * 0.03);
+    drawForeground(cam);
   }
   g.restore();
   if (S) drawScreenSplats();
 }
 function blob(x, y, r) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
 
-function cloud(x, y, k, alpha) {
-  g.fillStyle = `rgba(255,255,255,${alpha})`;
-  blob(x, y, 18 * k); blob(x + 22 * k, y - 9 * k, 23 * k); blob(x + 48 * k, y - 3 * k, 20 * k); blob(x + 70 * k, y + 2 * k, 14 * k);
-  g.beginPath(); g.ellipse(x + 34 * k, y + 6 * k, 46 * k, 12 * k, 0, 0, Math.PI * 2); g.fill();
+// ---------- Assets (photoreal sprites, ~180 KB total) ----------
+const IMG = {};
+for (const [k, src] of [['sky', 'assets/sky.jpg'], ['jet', 'assets/jet.webp'], ['kraken', 'assets/kraken.webp']]) { const im = new Image(); im.decoding = 'async'; im.src = src; IMG[k] = im; }
+const ready = (im) => im && im.complete && im.naturalWidth > 0;
+const FONT_MONO = '"Share Tech Mono", ui-monospace, Menlo, monospace';
+const FONT_HEAD = 'Rajdhani, "Arial Narrow", system-ui, sans-serif';
+const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+let seedN = 7; const srand = () => { seedN = (seedN * 16807) % 2147483647; return seedN / 2147483647; };
+function sprite(w, h, fn) { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); return c; }
+// soft volumetric cloud bank, pre-rendered once (cheap to draw every frame on phones)
+const PUFF = sprite(320, 140, (c) => {
+  for (let i = 0; i < 22; i++) {
+    const x = 50 + srand() * 220, y = 60 + srand() * 45, r = 18 + srand() * 34;
+    const gr = c.createRadialGradient(x - r * 0.2, y - r * 0.35, 1, x, y, r);
+    gr.addColorStop(0, 'rgba(255,246,232,0.42)'); gr.addColorStop(0.55, 'rgba(226,228,234,0.2)'); gr.addColorStop(1, 'rgba(190,200,215,0)');
+    c.fillStyle = gr; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+  }
+});
+// honeycomb lattice tile for the containment fields
+const HEXR = 7, HEXH = Math.round(Math.sqrt(3) * HEXR);
+const HEXTILE = sprite(HEXR * 3, HEXH, (c) => {
+  c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 1;
+  const hex = (cx, cy) => { c.beginPath(); for (let i = 0; i <= 6; i++) { const a = (i * Math.PI) / 3; c.lineTo(cx + HEXR * Math.cos(a), cy + HEXR * Math.sin(a)); } c.stroke(); };
+  for (const [cx, cy] of [[0, 0], [HEXR * 3, 0], [0, HEXH], [HEXR * 3, HEXH], [HEXR * 1.5, HEXH / 2]]) hex(cx, cy);
+});
+let HEXPAT = null;
+
+// ---------- Sky ----------
+function drawBackground(cam) {
+  const im = IMG.sky;
+  if (ready(im)) {
+    const s = (H * 1.12) / im.naturalHeight, iw = im.naturalWidth * s, ih = im.naturalHeight * s;
+    const off = ((cam * 0.05) % (2 * iw) + 2 * iw) % (2 * iw);
+    for (let i = -1; i * iw - off < W + iw; i++) {
+      const x = i * iw - off;
+      if (x > W || x + iw < 0) continue;
+      if (((i % 2) + 2) % 2) { g.save(); g.translate(x + iw, -H * 0.06); g.scale(-1, 1); g.drawImage(im, 0, 0, iw, ih); g.restore(); } // mirrored tile: seamless
+      else g.drawImage(im, x, -H * 0.06, iw, ih);
+    }
+  } else {
+    const sky = g.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#0d2a52'); sky.addColorStop(0.45, '#4d7fb0'); sky.addColorStop(1, '#c9b48e');
+    g.fillStyle = sky; g.fillRect(-20, -20, W + 40, H + 40);
+  }
+  // atmospheric haze
+  const hz = g.createLinearGradient(0, H * 0.35, 0, H);
+  hz.addColorStop(0, 'rgba(210,220,235,0)'); hz.addColorStop(1, 'rgba(160,175,200,0.28)');
+  g.fillStyle = hz; g.fillRect(-20, H * 0.35, W + 40, H);
+  // drifting cloud banks (two parallax depths)
+  puffLayer(cam, 0.35, 5, 420, 250, 220, 1.1, 0.75, 1);
+  puffLayer(cam, 0.9, 4, 560, 300, 230, 1.8, 0.65, 2);
+  // speed streaks
+  g.strokeStyle = 'rgba(255,255,255,0.16)'; g.lineWidth = 1;
+  for (let i = 0; i < 10; i++) {
+    const span = W + 300, x = ((i * 263 - cam * 2.6) % span + span) % span - 150, y = 60 + (i * 83) % 460;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + 90 + (i % 3) * 60, y); g.stroke();
+  }
 }
-function cloudLayer(cam, rate, n, spacing, yTop, ySpan, k, alpha, seed) {
+function puffLayer(cam, rate, n, spacing, yTop, ySpan, k, alpha, seed) {
   const span = n * spacing;
+  g.globalAlpha = alpha;
   for (let i = 0; i < n; i++) {
     const r = Math.sin((i + 1) * 12.9898 + seed * 78.233) * 43758.5453, f = r - Math.floor(r);
-    const x = ((i * spacing + f * spacing * 0.6 - cam * rate) % span + span) % span - spacing;
-    cloud(x, yTop + f * ySpan, k * (0.8 + f * 0.5), alpha);
+    const x = ((i * spacing + f * spacing * 0.5 - cam * rate) % span + span) % span - spacing;
+    const kk = k * (0.75 + f * 0.6);
+    g.drawImage(PUFF, x, yTop + f * ySpan - 70 * kk, 320 * kk, 140 * kk);
   }
+  g.globalAlpha = 1;
 }
-function drawBackground(cam) {
-  // open sky all the way down: deep blue up high, hazy pale blue far below
-  const sky = g.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#1f78d1'); sky.addColorStop(0.45, '#5fb6f5'); sky.addColorStop(0.8, '#a8dcff'); sky.addColorStop(1, '#d8f0ff');
-  g.fillStyle = sky; g.fillRect(-20, -20, W + 40, H + 40);
-  // sun with a soft glow
-  const glow = g.createRadialGradient(W - 110, 80, 20, W - 110, 80, 130);
-  glow.addColorStop(0, 'rgba(255,245,180,0.55)'); glow.addColorStop(1, 'rgba(255,245,180,0)');
-  g.fillStyle = glow; g.fillRect(W - 260, -70, 300, 300);
-  g.fillStyle = '#fff3a0'; blob(W - 110, 80, 48); g.fillStyle = '#ffe14d'; blob(W - 110, 80, 38);
-  // parallax cloud layers: far & faint → near & bright, spread over the whole sky
-  cloudLayer(cam, 0.08, 7, 230, 40, 440, 0.55, 0.45, 1);
-  cloudLayer(cam, 0.25, 6, 300, 60, 450, 0.85, 0.6, 2);
-  cloudLayer(cam, 0.6, 5, 380, 90, 420, 1.15, 0.75, 3);
-  // near clouds rushing past (speed)
-  cloudLayer(cam, 1.4, 4, 470, 120, 380, 1.5, 0.88, 4);
-  // speed lines
-  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2;
-  for (let i = 0; i < 9; i++) {
-    const span = W + 200, x = ((i * 233 - cam * 2.2) % span + span) % span - 100, y = 70 + (i * 71) % 440;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + 60 + (i % 3) * 30, y); g.stroke();
-  }
+// fast foreground wisps + sun glare: drawn over the scene for depth
+function drawForeground(cam) {
+  puffLayer(cam, 2.2, 3, 900, 330, 200, 2.6, 0.35, 3);
+  g.globalCompositeOperation = 'lighter';
+  const sx = W - 70, sy = 70;
+  const gl = g.createRadialGradient(sx, sy, 0, sx, sy, 260);
+  gl.addColorStop(0, 'rgba(255,236,190,0.35)'); gl.addColorStop(0.3, 'rgba(255,214,150,0.1)'); gl.addColorStop(1, 'rgba(255,200,140,0)');
+  g.fillStyle = gl; g.fillRect(sx - 260, sy - 260, 520, 520);
+  const cx = W / 2, cy = H / 2;
+  [[0.35, 26, 'rgba(120,200,255,0.06)'], [0.62, 12, 'rgba(255,190,120,0.08)'], [1.25, 40, 'rgba(140,255,220,0.04)'], [1.55, 18, 'rgba(255,160,220,0.05)']].forEach(([k, r, c]) => {
+    g.fillStyle = c; blob(sx + (cx - sx) * k, sy + (cy - sy) * k, r);
+  });
+  g.globalCompositeOperation = 'source-over';
 }
 
+// ---------- Containment fields (the "goo") ----------
 function wobblyEllipse(x, y, rx, ry, t, k = 0.07) {
   g.beginPath();
   for (let i = 0; i <= 32; i++) {
@@ -679,113 +743,121 @@ function wobblyEllipse(x, y, rx, ry, t, k = 0.07) {
   }
   g.closePath();
 }
+function drawField(x, y, rx, ry, col, t, inside) {
+  wobblyEllipse(x, y, rx, ry, t, 0.035);
+  const grad = g.createRadialGradient(x, y, 4, x, y, Math.max(rx, ry));
+  grad.addColorStop(0, hexA(col, inside ? 0.16 : 0.3)); grad.addColorStop(0.7, hexA(col, inside ? 0.12 : 0.2)); grad.addColorStop(1, hexA(col, 0.5));
+  g.fillStyle = 'rgba(4,10,18,' + (inside ? 0.25 : 0.45) + ')'; g.fill();
+  g.fillStyle = grad; g.fill();
+  g.save(); g.clip();
+  if (!HEXPAT) HEXPAT = g.createPattern(HEXTILE, 'repeat');
+  g.globalAlpha = 0.22; g.fillStyle = HEXPAT;
+  const dx = (t * 14) % (HEXR * 3);
+  g.translate(-dx, 0); g.fillRect(x - rx - 30, y - ry - 10, rx * 2 + 60, ry * 2 + 20); g.translate(dx, 0);
+  const u = ((t * 0.45) % 1.3) - 0.15, bx = x - rx + u * rx * 2;
+  const sw = g.createLinearGradient(bx - 30, 0, bx + 30, 0);
+  sw.addColorStop(0, hexA(col, 0)); sw.addColorStop(0.5, hexA(col, 0.35)); sw.addColorStop(1, hexA(col, 0));
+  g.globalAlpha = 1; g.fillStyle = sw; g.fillRect(bx - 30, y - ry - 10, 60, ry * 2 + 20);
+  g.restore();
+  g.globalCompositeOperation = 'lighter';
+  g.strokeStyle = hexA(col, 0.22); g.lineWidth = 9; g.stroke();
+  g.strokeStyle = hexA(col, 0.95); g.lineWidth = 1.6; g.stroke();
+  g.globalCompositeOperation = 'source-over';
+}
+function brackets(x, y, w, h, col, len = 12, lw = 2) {
+  g.strokeStyle = col; g.lineWidth = lw; g.beginPath();
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const cx = x + sx * w, cy = y + sy * h;
+    g.moveTo(cx - sx * len, cy); g.lineTo(cx, cy); g.lineTo(cx, cy - sy * len);
+  }
+  g.stroke();
+}
 function drawGooBall(b) {
   const t = S.t + b.wob;
   const stuck = S.cur === b;
   const x = screenX(stuck ? S.anchor : b.x), y = JET_Y + (stuck ? 0 : Math.sin(t * 1.5) * 6);
   if (x < -b.rx - 150 || x > W + b.rx + 150) return;
   if (stuck) drawStrands(b, x, y);
-  const inside = stuck && Math.abs(PX() - x) < b.rx + 40; // jet still inside the goo: see-through
-  g.globalAlpha = inside ? 0.72 : 1;
-  const grad = g.createRadialGradient(x - b.rx * 0.35, y - b.ry * 0.4, 6, x, y, Math.max(b.rx, b.ry) * 1.1);
-  grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.25, b.tier.fill); grad.addColorStop(1, b.tier.dark);
-  g.fillStyle = grad; wobblyEllipse(x, y, b.rx, b.ry, t); g.fill();
-  g.lineWidth = 3; g.strokeStyle = b.tier.dark; g.stroke();
-  // drips
-  g.fillStyle = b.tier.fill;
-  for (let i = 0; i < 3; i++) { const dx = (i - 1) * b.rx * 0.5; const dl = 6 + Math.sin(t * 2 + i) * 4; g.beginPath(); g.ellipse(x + dx, y + b.ry * 0.9 + dl / 2, 5, dl, 0, 0, Math.PI * 2); g.fill(); }
-  g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.ellipse(x - b.rx * 0.45, y - b.ry * 0.5, b.rx * 0.14, b.ry * 0.1, -0.6, 0, Math.PI * 2); g.fill();
-  // English prompt
-  g.font = `bold ${BALL_FONT}px "Baloo 2", system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const inside = stuck && Math.abs(PX() - x) < b.rx + 40;
+  const col = b.tier.fill;
+  drawField(x, y, b.rx, b.ry, col, t, inside);
+  const pulse = stuck ? 4 + Math.sin(S.t * 8) * 2 : 8;
+  brackets(x, y, b.rx + pulse, b.ry + pulse, hexA(col, 0.85), 10, 1.5);
+  const idx = String(S.balls.indexOf(b) + 1).padStart(2, '0');
+  g.font = `11px ${FONT_MONO}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.fillStyle = hexA(col, 0.95);
+  g.fillText(`TGT-${idx} // ${b.tier.label.toUpperCase()}${stuck ? ' // LOCKED' : ''}`, x - b.rx - pulse, y - b.ry - pulse - 5);
+  g.font = `700 ${BALL_FONT}px ${FONT_HEAD}`; g.textAlign = 'center'; g.textBaseline = 'middle';
   const y0 = y - ((b.lines.length - 1) * BALL_LINE) / 2 + 1;
   b.lines.forEach((ln, i) => {
-    g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,0.55)'; g.strokeText(ln, x, y0 + i * BALL_LINE);
-    g.fillStyle = '#fff'; g.fillText(ln, x, y0 + i * BALL_LINE);
+    g.lineWidth = 4; g.strokeStyle = 'rgba(0,6,12,0.85)'; g.strokeText(ln, x, y0 + i * BALL_LINE);
+    g.fillStyle = '#f2fbff'; g.fillText(ln, x, y0 + i * BALL_LINE);
   });
-  g.globalAlpha = 1;
 }
 function drawStrands(b, bx, by) {
-  const px = PX() - 50, py = JET_Y;
+  const px = PX() - 70, py = JET_Y;
   if (px - bx < 10) return;
   const stretch = Math.max(1, px - bx);
-  const thick = Math.max(3, 22 - stretch / 14);
-  g.fillStyle = b.tier.fill; g.strokeStyle = b.tier.fill; g.globalAlpha = 0.85; g.lineCap = 'round';
-  const ends = [[0, -16], [-10, 0], [0, 14]];
-  ends.forEach(([ex, ey], i) => {
-    const sag = 14 + Math.sin(S.t * 6 + i) * 6;
-    g.lineWidth = thick * (i === 1 ? 1 : 0.7);
-    g.beginPath(); g.moveTo(bx + b.rx * 0.6, by + ey * 0.8);
-    g.quadraticCurveTo((bx + px) / 2, (by + py) / 2 + ey * 0.4 + sag, px + ex, py + ey);
-    g.stroke();
+  const thick = Math.max(1.2, 6 - stretch / 50);
+  const col = b.tier.fill;
+  g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+  [[-14, 0], [0, 1], [12, 2]].forEach(([ey, i]) => {
+    const pts = [];
+    const sx = bx + b.rx * 0.7, sy = by + ey * 0.8, ex = px, eyy = py + ey * 0.6;
+    for (let k = 0; k <= 10; k++) {
+      const u = k / 10, sag = Math.sin(u * Math.PI) * (10 + Math.sin(S.t * 6 + i) * 4);
+      const jit = k && k < 10 ? (Math.random() - 0.5) * 7 : 0;
+      pts.push([sx + (ex - sx) * u, sy + (eyy - sy) * u + sag + jit]);
+    }
+    for (const [w, a] of [[thick * 3.5, 0.18], [thick, 0.9]]) {
+      g.strokeStyle = hexA(col, a); g.lineWidth = w; g.beginPath();
+      pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+    }
   });
-  // goo stuck on the jet's tail
-  for (let i = 0; i < 5; i++) blob(px + 4 + Math.sin(i * 2.1) * 10, py + Math.cos(i * 1.7) * 14, 7 + (i % 2) * 4);
-  g.globalAlpha = 1;
+  const gl = g.createRadialGradient(px, py, 0, px, py, 26);
+  gl.addColorStop(0, hexA(col, 0.6)); gl.addColorStop(1, hexA(col, 0));
+  g.fillStyle = gl; blob(px, py, 26);
+  g.globalCompositeOperation = 'source-over';
 }
+
+// ---------- Stealth fighter ----------
+const JW = 180; // drawn width; fuselage axis at y=0, nozzle at x=-88, nose tip at x≈+79
 function drawJet() {
   const ph = S.phase;
-  const mood = ph === 'stuck' ? 'strain' : ph === 'trapped' || ph === 'eaten' ? 'scared' : (monsterOn && S.gap < 0.6) ? 'scared' : 'happy';
   if (ph === 'eaten' && S.torn) return;
-  const bob = ph === 'walk' ? Math.sin(S.t * 2.2) * 5 : ph === 'stuck' ? Math.sin(S.t * 30) * 1.5 : 0;
-  drawJetAt(PX(), JET_Y + bob, S.walk, 1, mood, ph === 'stuck' ? 0.06 : Math.sin(S.t * 1.3) * 0.03, ph === 'stuck');
-  if (ph === 'trapped') { // encased in goo
-    const b = S.cur;
-    g.globalAlpha = Math.min(0.85, S.phaseT * 3);
-    g.fillStyle = b.tier.fill; wobblyEllipse(PX(), JET_Y, 95, 55, S.t, 0.05); g.fill();
+  const bob = ph === 'walk' ? Math.sin(S.t * 2.2) * 4 : ph === 'stuck' ? Math.sin(S.t * 31) * 1.2 : 0;
+  drawJetAt(PX(), JET_Y + bob, S.t, 1, ph === 'stuck' ? 0.045 : Math.sin(S.t * 1.3) * 0.022, ph === 'stuck');
+  if (ph === 'trapped') {
+    g.globalAlpha = Math.min(1, S.phaseT * 3);
+    drawField(PX() - 8, JET_Y, 112, 42, S.cur.tier.fill, S.t, false);
+    brackets(PX() - 8, JET_Y, 124, 52, hexA('#ff3b3b', 0.9), 14, 2);
     g.globalAlpha = 1;
   }
 }
-function drawJetAt(x, y, t, s, mood, tilt, burn = false) {
+function drawJetAt(x, y, t, s, tilt, burn = false) {
   g.save(); g.translate(x, y); g.scale(s, s); g.rotate(tilt);
-  // afterburner flame
-  const fl = 0.8 + Math.sin(t * 9) * 0.2 + (burn ? 0.6 : 0);
-  const fg = g.createLinearGradient(-66 - 50 * fl, 0, -62, 0); fg.addColorStop(0, 'rgba(255,90,0,0)'); fg.addColorStop(0.5, '#ff8a00'); fg.addColorStop(1, '#fff3a0');
-  g.fillStyle = fg; g.beginPath(); g.moveTo(-62, -7); g.quadraticCurveTo(-66 - 40 * fl, -3, -66 - 52 * fl, 0); g.quadraticCurveTo(-66 - 40 * fl, 3, -62, 7); g.fill();
-  g.fillStyle = '#9fe8ff'; g.beginPath(); g.ellipse(-64, 0, 5 + 3 * fl, 4, 0, 0, Math.PI * 2); g.fill();
-  // far wing + tail plane
-  g.fillStyle = '#7d8fa3';
-  g.beginPath(); g.moveTo(-6, -4); g.lineTo(-34, -30); g.lineTo(-22, -30); g.lineTo(18, -4); g.fill();
-  g.beginPath(); g.moveTo(-48, -2); g.lineTo(-62, -14); g.lineTo(-54, -14); g.lineTo(-38, -2); g.fill();
-  // fuselage
-  const body = g.createLinearGradient(0, -16, 0, 16); body.addColorStop(0, '#d8e3ee'); body.addColorStop(0.55, '#9fb2c6'); body.addColorStop(1, '#6d8096');
-  g.fillStyle = body; g.beginPath();
-  g.moveTo(-62, -9); g.lineTo(30, -12); g.quadraticCurveTo(58, -10, 74, 0); g.quadraticCurveTo(58, 10, 30, 12); g.lineTo(-62, 9); g.closePath(); g.fill();
-  g.strokeStyle = '#4b5c70'; g.lineWidth = 1.5; g.stroke();
-  // nose cone
-  g.fillStyle = '#5b6b7e'; g.beginPath(); g.moveTo(60, -6); g.quadraticCurveTo(72, -3, 76, 0); g.quadraticCurveTo(72, 3, 60, 6); g.closePath(); g.fill();
-  // tail fin
-  g.fillStyle = '#8ea1b6'; g.beginPath(); g.moveTo(-58, -8); g.lineTo(-66, -36); g.lineTo(-52, -36); g.lineTo(-34, -10); g.closePath(); g.fill(); g.stroke();
-  g.fillStyle = '#e8543c'; g.beginPath(); g.moveTo(-62, -30); g.lineTo(-64, -36); g.lineTo(-54, -36); g.lineTo(-52, -30); g.closePath(); g.fill();
-  // stripe + star
-  g.fillStyle = '#2f6fd0'; g.fillRect(-40, -3, 52, 6);
-  g.fillStyle = '#fff'; star(-14, 0, 5);
-  // near wing
-  g.fillStyle = '#a9bacb'; g.beginPath(); g.moveTo(-14, 4); g.lineTo(-40, 34); g.lineTo(-24, 34); g.lineTo(20, 6); g.closePath(); g.fill(); g.stroke();
-  // canopy (eyes painted on the windshield)
-  const cg = g.createLinearGradient(20, -22, 50, -6); cg.addColorStop(0, '#bdf3ff'); cg.addColorStop(1, '#3fa9d8');
-  g.fillStyle = cg; g.beginPath(); g.moveTo(14, -11); g.quadraticCurveTo(26, -26, 44, -18); g.quadraticCurveTo(54, -13, 56, -9); g.closePath(); g.fill();
-  g.strokeStyle = '#2b4a63'; g.stroke();
-  const pupil = mood === 'scared' ? -2.5 : 1.5;
-  g.fillStyle = '#fff'; blob(30, -15, 5.5); blob(42, -14, 5);
-  g.fillStyle = '#1a1a2a'; blob(30 + pupil, -15, mood === 'scared' ? 2 : 3); blob(42 + pupil, -14, mood === 'scared' ? 2 : 2.8);
-  g.strokeStyle = '#1a1a2a'; g.lineWidth = 2; g.beginPath();
-  if (mood === 'strain') { g.moveTo(25, -23); g.lineTo(34, -20); g.moveTo(38, -21); g.lineTo(46, -22); }
-  else if (mood === 'scared') { g.moveTo(25, -22); g.lineTo(33, -24); g.moveTo(39, -24); g.lineTo(46, -21); }
-  g.stroke();
-  // mouth on the nose
-  g.strokeStyle = '#2b3442'; g.lineWidth = 2.2; g.beginPath();
-  if (mood === 'happy') g.arc(58, 2, 7, 0.1 * Math.PI, 0.75 * Math.PI);
-  else if (mood === 'strain') { g.moveTo(50, 5); g.lineTo(64, 5); }
-  else g.ellipse(57, 5, 3.5, 4, 0, 0, Math.PI * 2);
-  g.stroke();
+  const fl = 0.85 + Math.sin(t * 23) * 0.06 + Math.random() * 0.08 + (burn ? 0.55 : 0);
+  const nx = -87, L = 46 * fl;
+  g.globalCompositeOperation = 'lighter';
+  const pg = g.createLinearGradient(nx - L, 0, nx, 0);
+  pg.addColorStop(0, 'rgba(255,90,30,0)'); pg.addColorStop(0.45, 'rgba(255,140,60,0.35)'); pg.addColorStop(0.8, 'rgba(140,200,255,0.75)'); pg.addColorStop(1, 'rgba(255,255,255,0.95)');
+  g.fillStyle = pg; g.beginPath(); g.moveTo(nx + 2, -4.5); g.quadraticCurveTo(nx - L * 0.6, -3.5, nx - L, 0); g.quadraticCurveTo(nx - L * 0.6, 3.5, nx + 2, 4.5); g.fill();
+  g.fillStyle = 'rgba(200,230,255,0.55)';
+  for (let k = 1; k <= 3; k++) { g.beginPath(); g.ellipse(nx - k * 9 * fl, 0, 2.6, 2 - k * 0.35, 0, 0, Math.PI * 2); g.fill(); }
+  const hg = g.createRadialGradient(nx, 0, 0, nx, 0, 14); hg.addColorStop(0, 'rgba(255,220,180,0.8)'); hg.addColorStop(1, 'rgba(255,140,60,0)');
+  g.fillStyle = hg; blob(nx, 0, 14);
+  g.globalCompositeOperation = 'source-over';
+  if (ready(IMG.jet)) {
+    const ih = (JW * IMG.jet.naturalHeight) / IMG.jet.naturalWidth;
+    g.drawImage(IMG.jet, -100, -22.5, JW, ih);
+  } else {
+    g.fillStyle = '#2b3138'; g.beginPath(); g.moveTo(-90, -4); g.lineTo(-40, -8); g.lineTo(60, -6); g.lineTo(80, 0); g.lineTo(60, 6); g.lineTo(-90, 5); g.closePath(); g.fill();
+  }
+  if ((t * 1.6) % 1 < 0.08) { g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(255,60,60,0.9)'; blob(-62, -18, 2.4); g.fillStyle = 'rgba(255,255,255,0.9)'; blob(-30, 6, 1.8); g.globalCompositeOperation = 'source-over'; }
   g.restore();
 }
-function star(x, y, r) {
-  g.beginPath();
-  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; i ? g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
-  g.closePath(); g.fill();
-}
-// ---------- Flying octopus (original design) ----------
+
+// ---------- Kraken drone (hostile) ----------
 const rand = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 function monsterX() {
   const px = PX();
@@ -796,88 +868,98 @@ function monsterX() {
   }
   return px - 170 - S.gap * (px + 220);
 }
+const KW = 250;
 function drawMonster() {
   if (!monsterOn || S.bench == null) return;
   if (S.phase !== 'eaten' && S.gap >= 0.999) return;
   const eating = S.phase === 'eaten';
   const x = monsterX();
   const t = S.t;
-  const y = JET_Y - 10 + (eating ? 0 : Math.sin(t * 1.8) * 14);
+  const y = JET_Y - 6 + (eating ? 0 : Math.sin(t * 1.8) * 12);
   let squeeze = 0;
   if (eating) for (const bt of BITES) { const u = (S.phaseT - (bt - 0.2)) / 0.4; if (u > 0 && u < 1) squeeze = Math.sin(u * Math.PI); }
   g.save(); g.translate(x, y);
-  // tentacles: trailing behind while flying, wrapping the jet when it catches it
-  for (let k = 0; k < 8; k++) {
-    const far = k % 2 === 0;
-    const base = [-10 + (k - 3.5) * 9, 34];
-    g.strokeStyle = far ? '#7a1f4d' : '#a8306a'; g.lineCap = 'round';
-    const pts = [];
-    for (let i = 0; i <= 14; i++) {
-      const u = i / 14;
-      let px, py;
-      if (eating) {
-        // reach forward to the jet (at +110..+170) and curl around it
-        const tx = 110 + (k - 3.5) * 14, ty = 10 + Math.sin(k * 1.7) * 18;
+  if (eating) {
+    for (let k = 0; k < 7; k++) {
+      const base = [20 + (k - 3) * 6, 18];
+      const pts = [];
+      for (let i = 0; i <= 14; i++) {
+        const u = i / 14;
+        const tx = 110 + (k - 3) * 15, ty = 4 + Math.sin(k * 1.7) * 16;
         const curl = u > 0.6 ? (u - 0.6) / 0.4 : 0;
-        px = base[0] + (tx - base[0]) * Math.min(1, u * 1.4) + Math.cos(k + curl * 5) * curl * (26 - squeeze * 8);
-        py = base[1] + (ty - base[1]) * Math.min(1, u * 1.4) + Math.sin(k + curl * 5) * curl * (22 - squeeze * 8) + Math.sin(u * 3 + t * 4 + k) * 6 * (1 - curl);
-      } else {
-        px = base[0] - u * (120 + (k % 3) * 18) ;
-        py = base[1] + u * (10 + (k - 3.5) * 9) + Math.sin(u * 5 - t * 5 + k * 0.9) * 14 * u;
+        pts.push([base[0] + (tx - base[0]) * Math.min(1, u * 1.4) + Math.cos(k + curl * 5) * curl * (24 - squeeze * 8),
+          base[1] + (ty - base[1]) * Math.min(1, u * 1.4) + Math.sin(k + curl * 5) * curl * (20 - squeeze * 8) + Math.sin(u * 3 + t * 4 + k) * 5 * (1 - curl)]);
       }
-      pts.push([px, py]);
+      for (const [col, wk] of [['#140d1a', 1], ['rgba(110,80,150,0.55)', 0.28]]) {
+        g.strokeStyle = col; g.lineCap = 'round';
+        for (let i = 1; i < pts.length; i++) {
+          const u = i / pts.length;
+          g.lineWidth = 11 * (1 - u * 0.8) * wk;
+          g.beginPath(); g.moveTo(pts[i - 1][0], pts[i - 1][1] - (wk < 1 ? 2 : 0)); g.lineTo(pts[i][0], pts[i][1] - (wk < 1 ? 2 : 0)); g.stroke();
+        }
+      }
     }
-    for (let i = 1; i < pts.length; i++) {
-      const u = i / pts.length;
-      g.lineWidth = (far ? 11 : 13) * (1 - u * 0.8);
-      g.beginPath(); g.moveTo(pts[i - 1][0], pts[i - 1][1]); g.lineTo(pts[i][0], pts[i][1]); g.stroke();
-    }
-    if (!far) { g.fillStyle = '#ffc2d8'; for (let i = 2; i < pts.length - 2; i += 2) blob(pts[i][0], pts[i][1] + 4 * (1 - i / pts.length), 2.6 * (1 - i / pts.length) + 0.8); }
   }
-  // mantle (head), pulsing
-  const pulse = 1 + Math.sin(t * 4) * 0.04 + squeeze * 0.08;
-  const mg = g.createRadialGradient(-12, -40, 8, 0, -20, 70); mg.addColorStop(0, '#e05a9a'); mg.addColorStop(1, '#7a1f4d');
-  g.fillStyle = mg; g.beginPath(); g.ellipse(-8, -22, 52 * pulse, 58 / pulse, -0.35, 0, Math.PI * 2); g.fill();
-  g.fillStyle = 'rgba(255,190,220,0.35)'; for (let i = 0; i < 9; i++) blob(-30 + rand(i) * 50, -60 + rand(i + 7) * 60, 3 + rand(i + 3) * 5);
-  // face
-  g.fillStyle = '#b02f6f'; g.beginPath(); g.ellipse(14, 20, 40, 22, 0, 0, Math.PI * 2); g.fill();
-  const glow = 0.75 + Math.sin(t * 9) * 0.15;
-  for (const [ex, ey] of [[4, 8], [30, 10]]) {
-    g.fillStyle = '#fff6c2'; g.beginPath(); g.ellipse(ex, ey, 10, 12, 0, 0, Math.PI * 2); g.fill();
-    const gl = g.createRadialGradient(ex + 3, ey, 0, ex + 3, ey, 8); gl.addColorStop(0, `rgba(255,60,40,${glow})`); gl.addColorStop(1, 'rgba(120,0,0,0.9)');
-    g.fillStyle = gl; g.beginPath(); g.ellipse(ex + 3, ey + 1, 3.2, 8, 0, 0, Math.PI * 2); g.fill();
-  }
-  g.strokeStyle = '#4a0a2a'; g.lineWidth = 4; g.beginPath(); g.moveTo(-8, -6); g.lineTo(14, 2); g.moveTo(42, -4); g.lineTo(22, 3); g.stroke(); // angry brows
-  // beak / siphon
-  g.fillStyle = '#3a1a10'; g.beginPath(); g.moveTo(16, 30); g.lineTo(28 + squeeze * 4, 34 + squeeze * 6); g.lineTo(16, 40); g.closePath(); g.fill();
-  if (eating && S.torn) { g.fillStyle = INK.main; blob(26, 40, 7); g.fillRect(24, 40, 3, 10 + Math.sin(S.t * 3) * 3); }
+  g.rotate(Math.sin(t * 1.3) * 0.035 + (eating ? -0.06 : 0));
+  const pulse = 1 + Math.sin(t * 4) * 0.015 + squeeze * 0.05;
+  if (ready(IMG.kraken)) {
+    const kh = (KW * IMG.kraken.naturalHeight) / IMG.kraken.naturalWidth;
+    g.drawImage(IMG.kraken, -KW * 0.62, (-kh / 2) * pulse, KW, kh * pulse);
+  } else { g.fillStyle = '#1b1422'; g.beginPath(); g.ellipse(20, -10, 70, 40, 0, 0, Math.PI * 2); g.fill(); }
+  g.globalCompositeOperation = 'lighter';
+  const flick = 0.55 + Math.sin(t * 11) * 0.2 + (eating ? 0.25 : 0);
+  const sg = g.createRadialGradient(70, -16, 0, 70, -16, 46);
+  sg.addColorStop(0, `rgba(255,40,30,${0.45 * flick})`); sg.addColorStop(1, 'rgba(255,0,0,0)');
+  g.fillStyle = sg; blob(70, -16, 46);
+  g.globalCompositeOperation = 'source-over';
   g.restore();
+  if (!eating) {
+    const blink = (t * 2) % 1 < 0.7;
+    const bx = x - 20, by = y - 2;
+    brackets(bx, by, 125, 78, blink ? 'rgba(255,59,59,0.95)' : 'rgba(255,59,59,0.45)', 14, 1.6);
+    g.font = `11px ${FONT_MONO}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = 'rgba(255,90,80,0.95)';
+    g.fillText(`HOSTILE // KRAKEN DRONE   RNG ${(0.2 + S.gap * 2.6).toFixed(1)} KM`, bx - 125, by - 84);
+  }
 }
-// ---------- Ink & debris rendering ----------
+// ---------- EMP / ink burst & debris ----------
 function drawInkCloud() {
-  // the octopus's ink hangs in the air where it caught the jet and slowly spreads
   if (S.pool <= 0) return;
-  const c = gore(), x = screenX(S.eatX), y = JET_Y + 10, k = S.pool;
-  g.globalAlpha = 0.55 * k;
+  const c = gore(), x = screenX(S.eatX), y = JET_Y + 6, k = S.pool;
+  g.globalAlpha = 0.5 * k;
   for (let i = 0; i < 9; i++) {
     const a = i * 0.7 + S.t * 0.15, d = 40 + (i % 3) * 28;
-    g.fillStyle = i % 2 ? c.main : c.dark;
-    blob(x + Math.cos(a) * d * k, y + Math.sin(a) * d * 0.6 * k + i * 3 * k, (34 + (i % 4) * 10) * k);
+    const r = (34 + (i % 4) * 10) * k, cx = x + Math.cos(a) * d * k, cy = y + Math.sin(a) * d * 0.6 * k + i * 3 * k;
+    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+    gr.addColorStop(0, i % 2 ? c.main : c.dark); gr.addColorStop(1, 'rgba(10,6,16,0)');
+    g.fillStyle = gr; blob(cx, cy, r);
   }
   g.globalAlpha = 1;
 }
+function drawRings() {
+  if (!S.rings || !S.rings.length) return;
+  g.globalCompositeOperation = 'lighter';
+  for (const r of S.rings) {
+    const u = r.t / r.dur, rad = r.r0 + (r.r1 - r.r0) * (1 - Math.pow(1 - u, 2));
+    g.strokeStyle = hexA(r.col, 0.6 * (1 - u)); g.lineWidth = r.w * (1 - u) + 1;
+    g.beginPath(); g.ellipse(r.x, r.y, rad, rad * r.squash, 0, 0, Math.PI * 2); g.stroke();
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+function ring(x, y, col, r0, r1, dur, w = 6, squash = 0.6) { (S.rings = S.rings || []).push({ x, y, col, r0, r1, dur, w, squash, t: 0 }); }
+function updateRings(dt) { if (!S || !S.rings) return; for (const r of S.rings) r.t += dt; S.rings = S.rings.filter((r) => r.t < r.dur); }
 function drawChunks() {
-  const c = gore();
   for (const ch of S.chunks) {
     g.save(); g.translate(ch.x, ch.y); g.rotate(ch.rot);
-    g.strokeStyle = '#4b5c70'; g.lineWidth = 1.5;
-    if (ch.kind === 'wing') { g.fillStyle = '#a9bacb'; g.beginPath(); g.moveTo(-14, -6); g.lineTo(14, -10); g.lineTo(6, 14); g.lineTo(-16, 10); g.closePath(); g.fill(); g.stroke(); g.fillStyle = c.main; blob(-6, 2, 5); }
-    else if (ch.kind === 'fin') { g.fillStyle = '#8ea1b6'; g.beginPath(); g.moveTo(-10, 10); g.lineTo(-6, -16); g.lineTo(8, -16); g.lineTo(12, 10); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#e8543c'; g.fillRect(-6, -16, 14, 6); }
-    else if (ch.kind === 'canopy') { g.fillStyle = '#7fd3f0'; g.beginPath(); g.ellipse(0, 0, 16, 9, 0, Math.PI, 0); g.fill(); g.stroke(); g.fillStyle = c.main; blob(4, -3, 4); }
-    else if (ch.kind === 'nose') { g.fillStyle = '#5b6b7e'; g.beginPath(); g.moveTo(-8, -7); g.lineTo(12, 0); g.lineTo(-8, 7); g.closePath(); g.fill(); }
-    else if (ch.kind === 'panel') { g.fillStyle = '#9fb2c6'; g.fillRect(-10, -6, 20, 12); g.strokeRect(-10, -6, 20, 12); g.fillStyle = c.main; blob(3, 2, 4); }
-    else if (ch.kind === 'bolt') { g.fillStyle = '#c9d2dc'; g.fillRect(-2, -6, 4, 12); g.fillRect(-5, -7, 10, 3); }
-    else { g.fillStyle = '#fff'; blob(0, 0, 6); g.fillStyle = '#222'; blob(1.5, 0, 2.5); }
+    const metal = g.createLinearGradient(0, -12, 0, 12); metal.addColorStop(0, '#5d6670'); metal.addColorStop(1, '#1c2127');
+    g.fillStyle = metal; g.strokeStyle = 'rgba(255,170,90,0.75)'; g.lineWidth = 1;
+    g.beginPath();
+    if (ch.kind === 'wing') { g.moveTo(-18, -5); g.lineTo(16, -9); g.lineTo(8, 10); g.lineTo(-20, 7); }
+    else if (ch.kind === 'fin') { g.moveTo(-9, 10); g.lineTo(-4, -16); g.lineTo(7, -15); g.lineTo(11, 10); }
+    else if (ch.kind === 'canopy') { g.fillStyle = '#b38a2a'; g.moveTo(-14, 3); g.quadraticCurveTo(0, -11, 14, 3); }
+    else if (ch.kind === 'nose') { g.moveTo(-9, -6); g.lineTo(13, 0); g.lineTo(-9, 6); }
+    else if (ch.kind === 'bolt') { g.rect(-2, -5, 4, 10); }
+    else { g.moveTo(-10, -6); g.lineTo(9, -7); g.lineTo(11, 5); g.lineTo(-7, 7); }
+    g.closePath(); g.fill(); g.stroke();
     g.restore();
   }
 }
@@ -885,17 +967,26 @@ function drawScreenSplats() {
   const c = gore();
   for (const sp of S.splats) {
     g.globalAlpha = sp.a;
-    g.fillStyle = c.main;
+    g.fillStyle = c.dark;
     for (const d of sp.drips) {
       g.fillRect(sp.x + d.dx - d.w / 2, sp.y, d.w, d.len);
       blob(sp.x + d.dx, sp.y + d.len, d.w * 0.75);
     }
     blob(sp.x, sp.y, sp.r * 0.6);
     for (const [a, dist, r] of sp.lobes) blob(sp.x + Math.cos(a) * dist, sp.y + Math.sin(a) * dist, r);
-    g.fillStyle = c.dark; g.globalAlpha = sp.a * 0.5; blob(sp.x + sp.r * 0.1, sp.y + sp.r * 0.12, sp.r * 0.35);
-    g.fillStyle = 'rgba(255,255,255,0.35)'; g.globalAlpha = sp.a; g.beginPath(); g.ellipse(sp.x - sp.r * 0.25, sp.y - sp.r * 0.25, sp.r * 0.15, sp.r * 0.08, -0.6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = c.main; g.globalAlpha = sp.a * 0.6; blob(sp.x + sp.r * 0.1, sp.y + sp.r * 0.12, sp.r * 0.35);
+    g.fillStyle = 'rgba(190,170,255,0.3)'; g.globalAlpha = sp.a; g.beginPath(); g.ellipse(sp.x - sp.r * 0.25, sp.y - sp.r * 0.25, sp.r * 0.15, sp.r * 0.06, -0.6, 0, Math.PI * 2); g.fill();
   }
   g.globalAlpha = 1;
+  if (S.empT != null) {
+    const f = Math.max(0, 0.55 - S.empT * 2.2);
+    if (f > 0) { g.fillStyle = `rgba(220,240,255,${f})`; g.fillRect(0, 0, W, H); }
+    if (S.empT > 0.2 && (S.empT * 3) % 1 < 0.65) {
+      g.font = `700 30px ${FONT_HEAD}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,0.7)'; g.strokeText('⚠ HULL BREACH // SIGNAL LOST', W / 2, H * 0.5);
+      g.fillStyle = '#ff4a3d'; g.fillText('⚠ HULL BREACH // SIGNAL LOST', W / 2, H * 0.5);
+    }
+  }
 }
 
 // ---------- Layout ----------
@@ -912,7 +1003,7 @@ window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 
 // legend
-ui.legend.innerHTML = Object.values(GOO).map((t) => `<span><i style="background:${t.fill};width:12px;height:12px"></i>${t.label}</span>`).join('');
+ui.legend.innerHTML = Object.values(GOO).map((t) => `<span><i style="background:${t.fill}"></i>${t.label}</span>`).join('');
 
 let last = performance.now();
 function frame(now) {
