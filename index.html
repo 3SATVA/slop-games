@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2f8fe0">
+<title>Spanish Jet ✈️</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✈️</text></svg>">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #1d2b3a; color: #fff; font-family: "Baloo 2", "Arial Rounded MT Bold", system-ui, sans-serif; overflow: hidden; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #stage { position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; overflow: hidden; }
+  #keypad { flex-shrink: 0; }
+  #game { display: block; border-radius: 14px; box-shadow: 0 6px 30px rgba(0,0,0,.4); }
+  #hud { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; font-size: clamp(12px, 2.2vw, 17px); }
+  .pill { background: rgba(0,0,0,.45); padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill b { color: #ffe14d; }
+  .pill.slow { background: rgba(200,0,0,.7); animation: pulse .6s infinite alternate; }
+  @keyframes pulse { to { transform: scale(1.06); } }
+  #topright { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; align-items: center; }
+  .mic { font: inherit; color: #fff; border: 0; cursor: pointer; max-width: 46vw; text-align: left; font-size: clamp(11px, 2vw, 15px); padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.45); }
+  .mic.on { background: rgba(0,150,60,.8); } .mic.warn { background: rgba(200,120,0,.8); } .mic.off { background: rgba(120,0,0,.7); }
+  #kbToggle { pointer-events: auto; border: 0; border-radius: 999px; padding: 4px 10px; font-size: 16px; background: rgba(0,0,0,.45); color: #fff; }
+  #kbToggle.active { background: #ffb02e; }
+  #legend { position: absolute; left: 10px; bottom: 8px; display: flex; gap: 8px; font-size: 12px; background: rgba(0,0,0,.35); padding: 3px 8px; border-radius: 10px; align-items: center; pointer-events: none; }
+  #legend i { display: inline-block; border-radius: 50%; margin-right: 3px; vertical-align: middle; border: 1px solid rgba(255,255,255,.6); }
+  #transcript { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); max-width: 60%; font-size: clamp(13px, 2.4vw, 20px); background: rgba(0,0,0,.5); padding: 2px 12px; border-radius: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  #transcript:empty { display: none; }
+  #stuckPanel { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); background: rgba(20,20,40,.78); border-radius: 18px; padding: 8px 18px 10px; text-align: center; min-width: 240px; pointer-events: none; }
+  #stuckPanel .q { font-size: clamp(16px, 3vw, 22px); }
+  #stuckNum { display: block; font-size: clamp(22px, 4.6vw, 40px); font-weight: 800; line-height: 1.1; text-shadow: 0 3px 0 rgba(0,0,0,.4); max-width: 80vw; }
+  #stuckNote { font-size: clamp(12px, 2vw, 15px); color: #ffd36b; min-height: 1em; }
+  .slot.close { border-style: solid; border-color: #ffb02e; color: #ffcf7a; }
+  #slots { display: flex; gap: 8px; justify-content: center; margin: 6px 0; flex-wrap: wrap; }
+  .slot { min-width: 54px; padding: 4px 8px; border-radius: 10px; border: 2px dashed rgba(255,255,255,.6); font-size: clamp(15px, 2.8vw, 22px); }
+  .slot.got { border-style: solid; color: #102; font-weight: 800; animation: pop .3s; }
+  @keyframes pop { from { transform: scale(1.5); } }
+  #timer { height: 10px; background: rgba(255,255,255,.2); border-radius: 6px; overflow: hidden; }
+  #timerFill { height: 100%; width: 100%; background: #4cd964; }
+  #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10,20,40,.55); z-index: 5; }
+  #overlay[hidden], [hidden] { display: none !important; }
+  .card { background: #fff8e1; color: #3a2a00; border-radius: 24px; padding: 18px 26px; max-width: min(560px, 92vw); text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .card h1 { margin: 0 0 6px; font-size: clamp(24px, 5vw, 40px); color: #e07a00; }
+  .card p { margin: 6px 0; font-size: clamp(14px, 2.4vw, 18px); }
+  #ovBtn { margin-top: 10px; font: inherit; font-size: clamp(20px, 4vw, 30px); font-weight: 800; border: 0; border-radius: 999px; padding: 12px 30px; background: linear-gradient(#ffcf3f, #ff9a1f); color: #5a2a00; box-shadow: 0 5px 0 #c86a00; cursor: pointer; }
+  #ovBtn:active { transform: translateY(3px); box-shadow: 0 2px 0 #c86a00; }
+  #keypad { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; padding: 6px; background: #22344a; }
+  #keypad input { font: inherit; font-size: 20px; padding: 6px 12px; border-radius: 10px; border: 0; min-width: 0; -webkit-user-select: text; user-select: text; }
+  #keypad button { font: inherit; font-size: 20px; font-weight: 700; padding: 6px 14px; border: 0; border-radius: 10px; background: #fff; color: #234; }
+  #keypad button[data-k=go] { background: #4cd964; color: #fff; }
+  @media (max-height: 500px) {
+    #stuckPanel { top: 38px; padding: 4px 14px 6px; border-radius: 14px; }
+    #stuckPanel .q { font-size: 13px; } #stuckNum { font-size: clamp(18px, 3.6vw, 28px); }
+    .slot { min-width: 40px; padding: 2px 6px; font-size: 15px; } #slots { margin: 3px 0; gap: 5px; }
+    #timer { height: 7px; }
+  }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; margin-top: 4px; }
+  #monsterBtn { font: inherit; font-size: 15px; font-weight: 700; border: 2px solid #7a1f4d; border-radius: 999px; padding: 4px 14px; background: #ffd9ea; color: #7a1f4d; cursor: pointer; }
+  #monsterBtn[aria-checked="false"] { background: #e8e8e8; color: #666; border-color: #999; }
+  #monsterBtn:focus-visible { outline: 3px solid #1d4f80; outline-offset: 2px; }
+  #statsBtn, #statsClose { font: inherit; font-size: 15px; font-weight: 700; border: 2px solid #2a6fb0; border-radius: 999px; padding: 4px 14px; background: #e3f1ff; color: #1d4f80; cursor: pointer; margin: 4px 0 0 6px; }
+  #statsClose { font-size: 20px; padding: 8px 28px; margin-top: 10px; }
+  #statsOverlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10,20,40,.7); z-index: 6; }
+  .card.wide { max-width: min(860px, 96vw); max-height: 96%; overflow-y: auto; padding: 12px 18px; }
+  .card h2 { margin: 8px 0 4px; font-size: clamp(16px, 3vw, 22px); color: #6a4a00; }
+  .statsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 5px; margin: 6px 0; }
+  .tile { border-radius: 10px; padding: 3px 2px; color: #1a1a1a; line-height: 1.05; display: flex; flex-direction: column; align-items: center; box-shadow: inset 0 -2px 0 rgba(0,0,0,.15); }
+  .tile b { font-size: 14px; padding: 0 10px; } .tile span.en { font-size: 11px; opacity: .85; } .tile small { font-size: 10px; opacity: .8; font-weight: 700; }
+  .tile.none { background: #c9c9c9; color: #666; }
+  .tile.never { background: #111; color: #fff; } .mst.lrn, .mstl.lrn { color: #5a6a1a; opacity: .75; }
+  .tile { position: relative; } .tile .mst { position: absolute; top: 1px; right: 4px; font-style: normal; font-size: 12px; font-weight: 900; color: #0a5a1a; }
+  .mstl { color: #0a5a1a; }
+  .tile.hl { outline: 3px solid #1d4f80; outline-offset: 1px; transform: scale(1.04); }
+  .statlegend { font-size: 12px; display: flex; gap: 4px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; } .hlsw { outline: 2px solid #1d4f80; background: #fff; }
+  .practice { margin-top: 6px; font-size: 14px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; }
+  .practice span { background: #ffe0d0; border-radius: 8px; padding: 2px 8px; } .practice i { opacity: .7; }
+  .sumrow { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: 14px; margin: 4px 0; }
+  .statlegend { font-size: 12px; } .card .unlock { margin: 6px 0; font-size: 18px; background: #d7f7dc; border-radius: 10px; padding: 4px 10px; }
+  .tiers { text-align: left; font-size: 13px; }
+  .tierrow { margin: 4px 0; } .tierrow.locked { opacity: .55; }
+  .tierhead, .unit summary { display: flex; align-items: center; gap: 8px; }
+  .unit summary { cursor: pointer; padding: 2px 0 2px 22px; font-size: 12px; }
+  .bar { flex: 1; min-width: 60px; height: 10px; border-radius: 5px; background: #ddd; display: flex; overflow: hidden; }
+  .bar i { display: block; height: 100%; }
+  .tierhead small, .unit summary small { min-width: 54px; text-align: right; opacity: .8; }
+  #progressLine { font-size: 14px; color: #1d4f80; margin-top: 4px; }
+  #answerCard { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; background: rgba(10,15,35,.72); color: #fff; text-align: center; cursor: pointer; }
+  #answerCard[hidden] { display: none; }
+  .anstitle { font-size: clamp(20px, 4vw, 38px); font-weight: 800; color: #ffd36b; }
+  .answer { display: flex; flex-direction: column; align-items: center; gap: .15em; font-weight: 900; font-size: clamp(28px, 6.5vw, 72px); line-height: 1.1; padding: 0 3vw; }
+  .answer .ansen { font-size: .42em; font-weight: 700; opacity: .85; }
+  .answer .anses { display: flex; flex-wrap: wrap; justify-content: center; gap: .1em .25em; }
+  .answer .also { font-size: .3em; font-weight: 600; opacity: .8; }
+  .answer .ansn { color: #fff; text-shadow: 0 4px 0 rgba(0,0,0,.35); } .answer .eq { opacity: .8; }
+  .answer .dot { opacity: .5; }
+  .answer .pair { border-radius: .25em; padding: 0 .25em; white-space: nowrap; }
+  .answer .pair.miss { background: #ffb800; color: #3a1d00; box-shadow: 0 0 .35em rgba(255,200,0,.9); animation: pulse 1s ease-in-out infinite alternate; }
+  .answer .pair.got { background: rgba(76,217,100,.25); color: #8dff9e; }
+  .answer .pair.got i { font-style: normal; font-size: .6em; vertical-align: middle; }
+  @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.07); } }
+  .answer.small { font-size: clamp(20px, 4vw, 38px); margin: 8px 0; }
+  .card .answer .ansn { color: #6a4a00; text-shadow: none; } .card .answer .pair.got { background: #d7f7dc; color: #157a2a; }
+  .ansbar { width: min(60vw, 420px); height: 8px; border-radius: 4px; background: rgba(255,255,255,.2); overflow: hidden; }
+  #answerBar { height: 100%; width: 100%; background: #ffd36b; }
+  #gotIt { font: inherit; font-size: clamp(18px, 3vw, 28px); font-weight: 800; padding: 8px 30px; border-radius: 999px; border: 0; background: #4cd964; color: #08361a; cursor: pointer; box-shadow: 0 4px 0 #2a9a45; }
+  .cloud { font: inherit; font-size: clamp(10px, 1.6vw, 13px); color: #fff; border: 0; cursor: pointer; padding: 3px 9px; border-radius: 999px; background: rgba(0,0,0,.35); margin-right: 4px; }
+  .cloud.synced { background: rgba(40,120,200,.75); } .cloud.offline { background: rgba(200,120,0,.8); }
+  .hint { opacity: .8; font-size: 13px !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <span class="pill">Level <b id="hLevel">1</b></span>
+      <span class="pill">Goo <b id="hBalls">0/10</b></span>
+      <span class="pill">Score <b id="hScore">0</b></span>
+      <span class="pill">Avg <b id="hAvg">–</b></span>
+      <span class="pill">Best <b id="hBest">–</b></span>
+      <span class="pill">Tier <b id="hTier">1</b></span>
+    </div>
+    <div id="topright"><button id="cloud" class="cloud syncing" type="button">☁️ syncing…</button><button id="mic" class="mic off" type="button" title="Tap to (re)start listening">🎤 Not listening</button><button id="kbToggle" title="Type instead">⌨️</button></div>
+    <div id="stuckPanel" hidden>
+      <div class="q">Say it in Spanish: <span id="stuckNum">the backpack</span></div>
+      <div id="slots"></div>
+      <div id="stuckNote"></div>
+      <div id="timer"><div id="timerFill"></div></div>
+    </div>
+    <div id="statsOverlay" hidden>
+      <div class="card wide">
+        <h1>📊 My Stats</h1>
+        <p>Every word and sentence, with your average seconds across every try. Tap a unit to see its words.</p>
+        <div id="statsBody"></div>
+        <button id="statsClose" type="button">Close</button>
+      </div>
+    </div>
+    <div id="answerCard" hidden>
+      <div class="anstitle">Stuck! The answer is…</div>
+      <div id="answerBody"></div>
+      <div class="ansbar"><div id="answerBar"></div></div>
+      <button id="gotIt" type="button">Got it ▶</button>
+    </div>
+    <div id="legend"></div>
+    <div id="transcript"></div>
+    <div id="overlay">
+      <div class="card">
+        <h1 id="ovTitle">✈️ Spanish Jet</h1>
+        <div id="ovBody">
+          <p>Your fighter jet flies into English goo! <b>Say it in Spanish out loud</b> to break free, like “the backpack” → “la mochila”.</p>
+          <p>Blue goo is a word, green a phrase, orange a whole sentence. Too slow and you get stuck<span id="monsterHint">… and the flying octopus comes for you</span>!</p>
+          <p class="hint">Turn your sound on. Allow the microphone when asked. No mic? Tap ⌨️ and type (accents optional).</p>
+          <div id="progressLine"></div>
+        </div>
+        <div class="opts">
+          <button id="monsterBtn" type="button" role="switch" aria-checked="true" aria-label="Flying octopus on">🐙 Octopus ON</button>
+          <button id="statsBtn" type="button">📊 My Stats</button>
+        </div>
+        <button id="ovBtn">Tap to start ▶</button>
+      </div>
+    </div>
+  </div>
+  <div id="keypad" hidden>
+    <input id="typed" placeholder="Escribe en español…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" lang="es" enterkeyhint="go" aria-label="Type your answer in Spanish">
+    <button data-k="ñ" type="button">ñ</button><button data-k="¿" type="button">¿</button><button data-k="go" type="button">Go ✓</button>
+  </div>
+</div>
+<script type="module" src="src/game.js"></script>
+</body>
+</html>

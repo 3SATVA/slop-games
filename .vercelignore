@@ -1,0 +1,10 @@
+.env*
+.git
+.vercel
+README.md
+.synckey*
+*.key
+shots/
+tests/
+test*.mjs
+*.py
