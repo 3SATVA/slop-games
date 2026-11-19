@@ -140,6 +140,29 @@ let level = store.get('level', 1);
 let totalScore = 0;
 let retryNext = null;
 const voice = new Voice(onHeard, onMicStatus);
+// ---------- ?debug=1: raw recogniser events and match decisions on screen ----------
+const DEBUG = /[?&]debug=1\b/.test(location.search);
+const dbgLines = [];
+let dbgEl = null;
+function dbg(line) {
+  if (!DEBUG) return;
+  if (!dbgEl) {
+    dbgEl = document.createElement('pre'); dbgEl.id = 'dbg';
+    dbgEl.style.cssText = 'position:fixed;left:6px;right:6px;bottom:6px;max-height:42vh;overflow:auto;margin:0;padding:8px;z-index:99;background:rgba(0,6,10,.86);color:#9fffd0;font:11px/1.35 ui-monospace,Menlo,monospace;white-space:pre-wrap;border:1px solid #1d6b55;border-radius:6px;pointer-events:none';
+    document.body.appendChild(dbgEl);
+  }
+  const t = (performance.now() / 1000).toFixed(1);
+  dbgLines.push(t + ' ' + line); while (dbgLines.length > 14) dbgLines.shift();
+  const head = `lang=${voice.lang} running=${voice.running} paused=${voice.paused} needsTap=${voice.needsTap} err=${voice.lastError || '-'} ua=${/iPhone|iPad|iPod/.test(navigator.userAgent) ? 'iOS' : 'other'}`;
+  dbgEl.textContent = head + '\n' + dbgLines.join('\n');
+}
+if (DEBUG) {
+  voice.onDebug = (o) => {
+    if (o.kind === 'result') dbg(`${o.paused ? '[paused] ' : ''}raw#${o.idx}: ${o.raw.join(' ¦ ')}\n   new(${o.out.fresh}): "${o.out.text}"`);
+    else dbg(o.kind + (o.lang ? ' ' + o.lang : '') + (o.err ? ' ' + o.err : ''));
+  };
+  setTimeout(() => dbg('debug on — say something'), 0);
+}
 
 // goo colours by answer type
 export const GOO = {
@@ -186,6 +209,7 @@ const ERR_TEXT = {
   'network': 'speech service unreachable', 'audio-capture': 'no microphone found',
   'not-allowed': 'permission needed', 'service-not-allowed': 'speech service not allowed',
   'language-not-supported': 'Spanish not supported here',
+  ...(/iPhone|iPad|iPod/.test(navigator.userAgent) ? { 'service-not-allowed': 'turn on Siri & Dictation in Settings', 'not-allowed': 'allow mic + speech recognition for Safari' } : {}),
 };
 function onMicStatus(st, err) {
   const m = ui.mic; const why = err ? (ERR_TEXT[err] || err) : '';
@@ -197,6 +221,14 @@ function onMicStatus(st, err) {
   else if (st === 'paused') { m.textContent = 'INTEL AUDIO PLAYING…'; m.className = 'mic warn'; }
   else if (st === 'error') { m.textContent = `COMMS ${why} – retrying… (tap)`; m.className = 'mic warn'; }
   else { m.textContent = 'COMMS OFFLINE – tap to enable'; m.className = 'mic off'; }
+  try { dbg('status ' + st + (err ? ' ' + err : '')); micHint(); } catch (_) {} // may run inside the Voice constructor
+}
+/** While a target is locked and the mic is down, say so in the target panel (a tap anywhere re-arms it). */
+function micHint() {
+  if (!S || S.phase !== 'stuck' || !voice.supported) return;
+  const down = voice.needsTap || voice.blocked || (!voice.running && !voice.starting && !voice.paused);
+  if (down) ui.note.textContent = 'MIC OFF — TAP ANYWHERE TO RE-ARM, OR TYPE ⌨';
+  else if (ui.note.textContent.startsWith('MIC OFF')) ui.note.textContent = '';
 }
 ui.mic.addEventListener('click', (e) => { e.stopPropagation(); initAudio(); voice.restart(); });
 // any tap/click is a user gesture: use it to revive the recogniser if it's down (Safari needs gestures)
@@ -214,7 +246,9 @@ function onHeard(fullText, display, meta) {
 const RANK = { miss: 0, close: 1, got: 2 };
 function tryAnswer(text) {
   const b = S.cur; if (!b) return;
-  const r = checkAnswer(b.it, text);
+  const r = checkAnswer(b.it, text, S.got); // words already got stay got: just say the missing ones
+  S.got = r.got;
+  dbg(`check "${b.it.display}" → ${r.ok ? 'ACCEPT' : 'no'}${r.note ? ' (' + r.note + ')' : ''} [${r.slots.map((x) => x.state[0]).join('')}]`);
   const before = S.slotState.filter((s) => s.state === 'got').length;
   r.slots.forEach((s, i) => { if (!S.slotState[i] || RANK[s.state] > RANK[S.slotState[i].state]) S.slotState[i] = s; });
   const after = S.slotState.filter((s) => s.state === 'got').length;
@@ -267,13 +301,14 @@ ui.ovBtn.addEventListener('click', (e) => { e.stopPropagation(); startPlay(); })
 ui.ansCard.addEventListener('click', (e) => { e.stopPropagation(); answerDone(); });
 
 function grab(b) {
-  S.phase = 'stuck'; S.cur = b; S.slotState = b.it.slots.map(() => ({ state: 'miss', text: '' })); S.stuckT = 0; S.anchor = b.x; S.lastTick = 0;
+  S.phase = 'stuck'; S.cur = b; S.got = new Set(); S.slotState = b.it.slots.map(() => ({ state: 'miss', text: '' })); S.stuckT = 0; S.anchor = b.x; S.lastTick = 0;
   const base = Math.max(Math.min(CONFIG.STUCK_MIN_SECONDS, CONFIG.STUCK_SECONDS), CONFIG.STUCK_SECONDS - CONFIG.STUCK_RAMP_PER_LEVEL * (level - 1));
   S.limit = base + CONFIG.EXTRA_SECONDS_PER_WORD * Math.max(0, b.it.nWords - 2);
   S.grace = null;
   voice.mark();
   voice.ensure();
   ui.transcript.textContent = ''; ui.note.textContent = '';
+  setTimeout(micHint, 1200);
   sfx.squish();
   ui.stuckNum.textContent = b.it.en;
   ui.stuckNum.style.color = b.tier.fill;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { allItems, itemById, checkAnswer, fold, numToEs, makeItem, segments, MAX_TIER } from '../src/lang.js';
 import { pickLevelItems, applyAttempt, isLearned, isMastered, status, itemWeight, unlockedTier, newQuota, tierStats, LEARN } from '../src/learn.js';
 import { UNITS } from '../src/curriculum.js';
+import { Transcript } from '../src/speech.js';
 
 let pass = 0;
 const I = allItems();
@@ -97,12 +98,115 @@ yes('past.i-was-born-in-2012', 'nací en 2012'); yes('past.i-was-born-in-2012', 
   assert.equal(r.ok, false);
   assert.ok(r.slots.some((s) => s.state === 'got') && r.slots.some((s) => s.state !== 'got'), 'partial slots');
   assert.equal(r.slots[0].state, 'close', 'vivo ~ vivimos is close'); assert.equal(r.note, 'ending');
-  const r2 = checkAnswer(itemById('gustar.i-like-dogs'), 'los perros me gustan'); // reordered but all words there
-  assert.equal(r2.ok, false); assert.equal(r2.note, 'order');
+  const r2 = checkAnswer(itemById('gustar.i-like-dogs'), 'los perros me gustan'); // all words there, any order (Michael's rule)
+  assert.equal(r2.ok, true);
 }
 // segments split finals / alternatives
 assert.equal(segments('hola | ola').length, 1, 'homophones fold together'); assert.equal(segments('tengo | tiene . hambre').length, 4);
+
+// ---------- iOS / Safari recogniser transcripts ----------
+{
+  // matcher tolerance on realistic iOS text
+  yes('estar.my-mom-is-angry', 'Mi mamá está enojada.'); yes('estar.my-mom-is-angry', 'mi mama esta enojada'); yes('estar.my-mom-is-angry', 'Mi mamá está enojada mi mamá está enojada');
+  yes('estar.my-mom-is-angry', 'Mi mamá es… Mi mamá está enojada'); yes('estar.my-mom-is-angry', 'Eh mi mamá está enojada eh'); yes('estar.my-mom-is-angry', 'Um mm mi mamá, está enojada.');
+  no('estar.my-mom-is-angry', 'mi mamá está enojado'); no('estar.my-mom-is-angry', 'mi mamá no está enojada'); no('estar.my-mom-is-angry', 'mi mamá es enojada');
+  yes('ser.my-dad-is-tall-and-strong', 'Mi papá es alto y fuerte.'); yes('ser.my-dad-is-tall-and-strong', 'Mi papá es alto y fuerte, sí.'); no('ser.my-dad-is-tall-and-strong', 'mi papá es alta y fuerte');
+  yes('ser.who-is-that-boy', '¿Quién es ese niño?'); yes('ser.who-is-that-boy', 'Quién es ese chavo'); yes('ser.who-is-that-boy', 'quien es aquel chico');
+  yes('qwords.how-do-you-spell-it', '¿Cómo se escribe?'); yes('town.the-plane', 'El avión.'); yes('town.the-plane', 'avion');
+  yes('tener.i-m-fifteen-years-old', 'Tengo 15 años.'); yes('numcol.forty-seven', 'Cuarenta y 7'); yes('numcol.forty-seven', '40 y siete');
+  // recogniser one-letter slips on long words are snapped; grammar-bearing vowels are not
+  yes('school.the-library', 'la bibloteca'); yes('school.the-pencil', 'el la piz'); yes('school.the-computer', 'la computdora'); yes('school.the-question', 'la prregunta');
+  no('estar.i-m-tired', 'estoy cansadi'); no('school.the-backpack', 'la mochilo'); yes('present.we-live-in-a-big-city', 'vivemos en una ciudad grande'); // accent: unstressed vowel slip in the stem, ending intact
+}
+
+// ---------- American-accent tolerance (Michael: "it should still recognize a gringo accent") ----------
+{
+  // what recognisers write for English-accented Spanish
+  yes('estar.my-mom-is-angry', 'Me mama esta and ojada'); yes('estar.my-mom-is-angry', 'mi mamma esta enohada');
+  yes('greet.thank-you-very-much', 'Moochas grassy ass'); yes('greet.thank-you-very-much', 'mil gracias');
+  yes('ser.my-dad-is-tall-and-strong', 'me papa es alto e fuerte'); yes('ser.my-dad-is-tall-and-strong', 'Mi papa ace alto y fuerte');
+  yes('town.the-plane', 'el abyon'); yes('school.the-library', 'la biblioteka'); yes('school.the-library', 'la bibloteca');
+  yes('school.the-pencil', 'el la piz'); yes('school.the-question', 'la pregunda'); yes('school.the-computer', 'la computdora');
+  yes('family.the-dog', 'el pero'); yes('ser.who-is-that-boy', 'Key en es ese nino');
+  yes('tener.i-m-fifteen-years-old', 'tengo keen say anyos');
+  // …but the grammar still has to be right
+  no('estar.i-m-tired', 'estoy cansadi'); no('school.the-backpack', 'la mochilo'); no('estar.my-mom-is-angry', 'mi mamá está enojado');
+  no('gustar.i-like-dogs', 'me gusta los perros'); no('present.i-speak-spanish-and-english', 'habla español e inglés');
+  no('stem.i-want-to-go-to-the-beach', 'quero ir a la playa'); no('estar.i-m-tired', 'estoy cansados'); no('family.the-dog', 'los perros');
+  no('school.the-student-female', 'el estudiante'); no('numcol.red', 'rosa'); no('food.the-soda', 'la sopa');
+  no('school.the-backpack', 'el mochila'); no('tener.i-m-hungry', 'no tengo hambre'); no('numcol.forty-seven', 'setenta y cuatro');
+}
+// ---------- fill-in: keep the words already got, finish with just the missing one (any order) ----------
+{
+  const step = (id, said, prior) => checkAnswer(itemById(id), said, prior);
+  const id = 'ser.my-dad-is-tall-and-strong';
+  let r = step(id, 'mi papá es alto y', null); assert.equal(r.ok, false); assert.equal(r.slots.filter((x) => x.state === 'got').length, 5);
+  r = step(id, 'fuerte', r.got); assert.equal(r.ok, true, 'saying only the missing last word completes it');
+  r = step(id, 'mi papá es y fuerte', null); assert.equal(r.ok, false);
+  r = step(id, 'alto', r.got); assert.equal(r.ok, true, 'saying only the missing MIDDLE word completes it');
+  r = step(id, 'fuerte', null); r = step(id, 'alto', r.got); r = step(id, 'es', r.got); assert.equal(r.ok, false);
+  r = step(id, 'papá y mi', r.got); assert.equal(r.ok, true, 'words one at a time, out of order');
+  r = step(id, 'mi papá es alta', null); r = step(id, 'mi papá es alta y fuerte', r.got); assert.equal(r.ok, false, 'wrong ending never fills the slot');
+  r = step(id, 'alto', r.got); assert.equal(r.ok, true, 'then the corrected word completes it');
+  r = step(id, 'Mi papá es alto y fuerte', step(id, 'mi', null).got); assert.equal(r.ok, true, 'repeating the whole sentence still works');
+  r = step('estar.my-mom-is-angry', 'mi mamá está', null); r = step('estar.my-mom-is-angry', 'and ojada', r.got); assert.equal(r.ok, true, 'accented missing word');
+  r = step('tener.i-m-hungry', 'no tengo hambre', null); assert.equal(r.ok, false); assert.equal(r.got.size, 0, 'negated utterance fills nothing');
+  r = step('school.the-backpack', 'el mochila', null); assert.equal(r.ok, false); r = step('school.the-backpack', 'la mochila', r.got); assert.equal(r.ok, true);
+  r = step('school.the-backpack', 'el lápiz el libro la silla la mesa la mochila la regla', null); assert.equal(r.ok, false, 'guess list fills nothing');
+  pass += 14;
+}
 console.log('matcher ok:', pass, 'checks');
+
+// ---------- transcript assembly (iOS never-final cumulative results, Chrome finals, restarts) ----------
+{
+  const ok = (id, text) => checkAnswer(itemById(id), text).ok;
+  const R = (...xs) => xs.map((x) => (typeof x === 'string' ? { alts: [x], isFinal: false } : x));
+  // iOS: ONE result that grows for the whole session and is never final
+  let t = new Transcript(); t.begin(0); t.mark(0);
+  let o = t.update(R('La'), 100); assert.ok(!ok('school.the-backpack', o.text));
+  o = t.update(R('La mochila'), 400); assert.ok(ok('school.the-backpack', o.text), 'first target');
+  t.mark(3000); // target 2
+  o = t.update(R('La mochila mi'), 5000); assert.ok(!/mochila/i.test(o.text), 'old words dropped: ' + o.text);
+  o = t.update(R('La mochila mi mamá está'), 5300);
+  o = t.update(R('La mochila Mi mamá está enojada'), 5600); assert.ok(ok('estar.my-mom-is-angry', o.text), 'second target: ' + o.text);
+  assert.equal(o.display, 'Mi mamá está enojada');
+  t.mark(9000); // target 3 (the old bug: 4+ stale words made this impossible)
+  o = t.update(R('La mochila Mi mamá está enojada el'), 11000); o = t.update(R('La mochila Mi mamá está enojada El avión.'), 11400);
+  assert.ok(ok('town.the-plane', o.text), 'third target: ' + o.text); assert.ok(!/mam/i.test(o.text));
+  // the same item again later: stale speech must NOT answer it
+  t.mark(14000); o = t.update(R('La mochila Mi mamá está enojada El avión'), 15000);
+  assert.equal(o.fresh, 0); assert.ok(!ok('town.the-plane', o.text));
+  // iOS revising earlier words (capitalisation/punctuation) doesn't resurrect them
+  o = t.update(R('La mochila. Mi mamá está enojada. El avión. el'), 15500); assert.ok(!ok('town.the-plane', o.text), 'revision: ' + o.text);
+  o = t.update(R('La mochila. Mi mamá está enojada. El avión. El avión'), 15800); assert.ok(ok('town.the-plane', o.text), 'repeat said again: ' + o.text);
+  // iOS rewriting a word from BEFORE the mark (old answer re-recognised differently): still only the new words
+  t.mark(17000); o = t.update(R('La mochila. Mi mamá está enojada. El avión. El avión'), 17100);
+  o = t.update(R('La Mochilla. Mi mamá está enojada. El avión. El avión mi papá es alto y fuerte'), 18000);
+  assert.ok(ok('ser.my-dad-is-tall-and-strong', o.text), 'realigned: ' + o.text); assert.equal(o.display, 'mi papá es alto y fuerte');
+  pass += 10;
+  // iOS splitting into several results that repeat the earlier text cumulatively
+  t = new Transcript(); t.mark(0);
+  o = t.update(R('mi', 'mi papá', 'mi papá es alto y fuerte'), 900);
+  assert.equal(o.display, 'mi papá es alto y fuerte'); assert.ok(ok('ser.my-dad-is-tall-and-strong', o.text));
+  // Chrome: finals + interim, alternatives on the last result
+  t = new Transcript(); t.mark(0);
+  o = t.update([{ alts: ['tengo ambre', 'tengo hambre'], isFinal: true }], 500); assert.ok(ok('tener.i-m-hungry', o.text), o.text);
+  t.mark(2000);
+  o = t.update([{ alts: ['tengo ambre', 'tengo hambre'], isFinal: true }, { alts: ['mi mamá está enojada'], isFinal: false }], 3000);
+  assert.ok(ok('estar.my-mom-is-angry', o.text)); assert.ok(!/ambre/.test(o.text), 'stale alt dropped: ' + o.text);
+  // a pause splits utterances: wrong try, pause, right answer (each checked on its own)
+  t = new Transcript(); t.mark(0);
+  t.update(R('el lápiz el libro la silla'), 500); o = t.update(R('el lápiz el libro la silla la mesa la mochila'), 3000);
+  assert.ok(o.text.split(' . ').includes('la mesa la mochila'), o.text); assert.ok(ok('school.the-backpack', o.text));
+  // results silently start over inside the same session (no onstart): new speech is not skipped
+  t = new Transcript(); t.mark(0); t.update(R('el piso'), 100); t.mark(1000);
+  o = t.update(R('Mi mamá está enojada'), 2000); assert.ok(ok('estar.my-mom-is-angry', o.text), 'silent reset: ' + o.text);
+  // recogniser restarted (new session): results start over
+  t.begin(5000); t.mark(5000); o = t.update(R('Mi mamá está enojada'), 6000); assert.ok(ok('estar.my-mom-is-angry', o.text));
+  assert.ok(o.startedAt === 6000);
+  pass += 6;
+  console.log('transcript assembly ok');
+}
 
 // ---------- learning model ----------
 {

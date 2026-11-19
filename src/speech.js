@@ -1,9 +1,80 @@
 // Web Speech API wrapper: continuous, interim results, self-healing. Listens in Spanish (es-MX first, then fallbacks).
 // - start()/ensure() should be called from user gestures when possible (Safari needs it).
+// - every result event rebuilds the transcript from result 0 and only words since mark() are matched (iOS-safe).
 // - auto-restarts on end with backoff; watchdog restarts if the recogniser silently dies.
 // - "not-allowed" is only treated as a hard block when the Permissions API says so;
 //   otherwise it usually means "restart outside a gesture was refused" -> wait for a tap.
 const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+// ---------- Transcript assembly (pure; unit-tested) ----------
+// iOS Safari quirks this handles: results that never become final, the whole session's speech accumulating in
+// e.results (resultIndex stays 0), results that repeat earlier text cumulatively, and earlier words being revised.
+// Chrome: normal final + interim results. Either way we track "words heard since mark()" (the current target).
+const norm = (w) => String(w).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9ñ]/g, '');
+const words = (s) => String(s || '').split(/\s+/).filter(Boolean);
+function commonPrefix(a, b) { let i = 0; while (i < a.length && i < b.length && norm(a[i]) === norm(b[i])) i++; return i; }
+export const GAP_MS = 1300; // a pause this long between words starts a new utterance
+
+export class Transcript {
+  constructor() { this.begin(0); }
+  /** New recogniser session (results restart from empty). */
+  begin(now = 0) { this.words = []; this.stamps = []; this.base = 0; this.baseWords = []; this.lastAlts = []; this.lastStart = 0; this.markedAt = now; }
+  /** New target: only words heard after this count. */
+  mark(now = 0) { this.base = this.words.length; this.baseWords = this.words.slice(); this.markedAt = now; }
+  /** Find where the pre-mark() words end after the recogniser rewrote some of them: look for their last few words. */
+  _realign(all) {
+    const A = all.map(norm), B = this.baseWords.map(norm);
+    for (let k = Math.min(4, B.length); k >= 2; k--) {
+      const tail = B.slice(-k).join(' ');
+      for (let i = Math.min(A.length, this.base + 6) - k; i >= Math.max(0, this.base - 8); i--) if (A.slice(i, i + k).join(' ') === tail) return i + k;
+    }
+    if (!commonPrefix(this.baseWords, all)) return 0; // nothing in common: the recogniser started its results over
+    return Math.min(this.base, all.length); // can't tell: assume the word count is unchanged
+  }
+  /**
+   * results: [{ alts: [string, ...], isFinal }] — the FULL e.results list, from index 0.
+   * Returns { text, display, startedAt, fresh } where text is "utt . utt . whole | alt | alt" for the matcher.
+   */
+  update(results, now = 0) {
+    const all = []; let lastStart = 0; let lastAlts = [];
+    for (const r of results) {
+      const top = (r.alts && r.alts[0]) || '';
+      const w = words(top);
+      if (!w.length) continue;
+      const curN = all.map(norm).join(' '), topN = w.map(norm).join(' ');
+      if (curN && (topN === curN || topN.startsWith(curN + ' '))) { all.length = 0; lastStart = 0; } // cumulative repeat: replace
+      lastStart = all.length; lastAlts = (r.alts || []).slice(1);
+      all.push(...w);
+    }
+    const p = commonPrefix(this.words, all);
+    this.stamps = this.stamps.slice(0, p).concat(all.slice(p).map(() => now));
+    this.words = all; this.lastAlts = lastAlts; this.lastStart = lastStart;
+    // where does the current target's speech begin?
+    if (all.length < this.base && commonPrefix(this.baseWords, all) < Math.min(2, all.length)) { this.base = 0; this.baseWords = []; } // recogniser reset its results
+    let start = this.base;
+    if (commonPrefix(this.baseWords, all) < this.base) start = this._realign(all); // iOS revised words from before mark()
+    const fresh = all.slice(start); const fs = this.stamps.slice(start);
+    // split into utterances at pauses
+    const utts = []; let cur = [];
+    fresh.forEach((w, i) => { if (cur.length && fs[i] - fs[i - 1] >= GAP_MS) { utts.push(cur); cur = []; } cur.push(w); });
+    if (cur.length) utts.push(cur);
+    const pieces = utts.map((u) => u.join(' '));
+    const whole = fresh.join(' ');
+    // alternatives of the last result, minus any part of it that belongs to an older target
+    const skip = Math.max(0, start - lastStart);
+    const alts = lastAlts.map((a) => words(a).slice(skip).join(' ')).filter(Boolean);
+    const seen = new Set(); const parts = [];
+    for (const x of [...pieces, [whole, ...alts].join(' | ')]) if (x && !seen.has(x)) { seen.add(x); parts.push(x); }
+    return {
+      text: parts.join(' . '),
+      display: fresh.slice(-14).join(' '),
+      startedAt: fs.length ? fs[fs.length - (utts.length ? utts[utts.length - 1].length : 1)] : null,
+      fresh: fresh.length,
+    };
+  }
+}
+
 
 export class Voice {
   constructor(onText, onStatus) {
@@ -11,7 +82,7 @@ export class Voice {
     this.onText = onText; this.onStatus = onStatus;
     this.wanted = false; this.running = false; this.starting = false;
     this.needsTap = false; this.blocked = false; this.paused = false;
-    this.finals = [];
+    this.tx = new Transcript(); this.onDebug = null; this.events = 0;
     this.lastActivity = 0; this.lastStartAt = 0; this.fails = 0; this.lastError = '';
     this.restartTimer = null;
     this.langs = ['es-MX', 'es-US', 'es-419', 'es-ES', 'es']; this.li = 0;
@@ -20,8 +91,9 @@ export class Voice {
     setInterval(() => this._watchdog(), 1500);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.ensure(); });
   }
+  _dbg(o) { if (this.onDebug) try { this.onDebug(o); } catch (_) {} }
   _make() {
-    this.uttStart = null;
+    this.tx.begin(now());
     if (this.rec) { const o = this.rec; o.onstart = o.onresult = o.onerror = o.onend = o.onaudiostart = o.onsoundstart = o.onspeechstart = null; try { o.abort(); } catch (_) {} }
     const r = (this.rec = new SR());
     this.running = false; this.starting = false;
@@ -29,30 +101,28 @@ export class Voice {
     const alive = () => { this.lastActivity = performance.now(); };
     r.onaudiostart = r.onsoundstart = r.onspeechstart = alive;
     r.onstart = () => {
-      alive(); this.running = true; this.starting = false; this.needsTap = false; this.blocked = false;
+      alive(); this.tx.begin(now()); this._dbg({ kind: 'start', lang: r.lang }); this.running = true; this.starting = false; this.needsTap = false; this.blocked = false;
       this.lastError = ''; this.onStatus('listening');
     };
     r.onresult = (e) => {
-      alive(); this.fails = 0;
-      if (this.paused) return; // don't hear our own speechSynthesis
-      let interim = '';
-      const now = performance.now();
-      if (this.uttStart == null || now - this.uttStart > 8000) this.uttStart = now; // first words of this utterance (stale ones expire)
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const res = e.results[i];
-        const alts = []; for (let j = 0; j < res.length; j++) alts.push(res[j].transcript);
-        if (res.isFinal) this.finals.push(alts.join(' | '));
-        else interim += ' ' + alts.join(' | ');
+      alive(); this.fails = 0; this.events++;
+      // Always rebuild from result 0: iOS keeps the whole session in e.results and rarely marks anything final.
+      const list = [];
+      for (let i = 0; i < e.results.length; i++) {
+        const res = e.results[i]; const alts = [];
+        for (let j = 0; j < res.length; j++) if (res[j] && res[j].transcript) alts.push(res[j].transcript);
+        list.push({ alts, isFinal: !!res.isFinal });
       }
-      const last = e.results[e.results.length - 1];
-      const display = (last && last[0] ? last[0].transcript : interim).trim();
-      // interim results are matched immediately (no waiting for the final)
-      this.onText(this.finals.join(' . ') + ' . ' + interim, display, { startedAt: this.uttStart, interim: !!interim.trim() });
-      if (!interim.trim()) this.uttStart = null; // utterance finished
+      const out = this.tx.update(list, now());
+      this._dbg({ kind: 'result', paused: this.paused, idx: e.resultIndex, raw: list.map((x) => (x.isFinal ? 'F:' : 'i:') + x.alts.join(' | ')), out });
+      if (this.paused) return; // don't hear our own speechSynthesis (resume() re-marks, so this text is never matched)
+      if (!out.fresh) return;
+      this.onText(out.text, out.display, { startedAt: out.startedAt, interim: !list.length || !list[list.length - 1].isFinal });
     };
     r.onerror = (e) => {
       alive();
       const err = e.error || 'unknown';
+      this._dbg({ kind: 'error', err });
       if (err === 'no-speech' || err === 'aborted') return; // normal; onend restarts
       if (err === 'language-not-supported' && this.li < this.langs.length - 1) { // try the next Spanish variant
         this.li++; clearTimeout(this.restartTimer); this.restartTimer = setTimeout(() => { this._make(); this._start(); }, 50); return;
@@ -66,7 +136,7 @@ export class Voice {
       } else this.onStatus('error', err);
     };
     r.onend = () => {
-      alive(); this.running = false; this.starting = false;
+      alive(); this._dbg({ kind: 'end' }); this.running = false; this.starting = false;
       if (this.wanted && !this.blocked && !this.needsTap && !this.paused) this._scheduleRestart();
       else if (this.paused) this.onStatus('paused');
       else if (!this.blocked && !this.needsTap) this.onStatus('off');
@@ -113,7 +183,8 @@ export class Voice {
   stop() { this.wanted = false; clearTimeout(this.restartTimer); try { this.rec && this.rec.stop(); } catch (_) {} }
   /** Temporarily stop listening (e.g. while the game speaks). */
   pause() { if (!this.supported || this.paused) return; this.paused = true; clearTimeout(this.restartTimer); try { this.rec && this.rec.abort(); } catch (_) {} this.onStatus('paused'); }
-  resume() { if (!this.supported || !this.paused) return; this.paused = false; this.finals = []; this.lastActivity = performance.now(); if (this.running || this.starting) this.onStatus('listening'); this.ensure(); }
-  mark() { this.finals = []; this.uttStart = null; }
+  resume() { if (!this.supported || !this.paused) return; this.paused = false; this.tx.mark(now()); this.lastActivity = performance.now(); if (this.running || this.starting) this.onStatus('listening'); this.ensure(); }
+  /** New target: forget everything heard so far (only words spoken after this are matched). */
+  mark() { this.tx.mark(now()); this._dbg({ kind: 'mark' }); }
   get lang() { return this.langs[this.li]; }
 }

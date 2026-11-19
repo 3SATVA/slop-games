@@ -26,6 +26,15 @@ FAKE_SR = r"""
     r.onresult && r.onresult({ resultIndex: idx, results: r._res });
     return true;
   };
+  // sayIOS(text): how iOS Safari reports speech — ONE result holding the whole session so far, never final, resultIndex 0
+  window.__iosText = '';
+  window.__sayIOS = (text) => {
+    const r = window.__srInst; if (!r || !r._on) return false;
+    window.__iosText = (window.__iosText ? window.__iosText + ' ' : '') + text;
+    const res = [{ transcript: window.__iosText, confidence: 0 }]; res.isFinal = false;
+    r._res = [res]; r.onresult && r.onresult({ resultIndex: 0, results: r._res });
+    return true;
+  };
   // silent TTS that finishes quickly
   try {
     const ss = window.speechSynthesis;
@@ -114,6 +123,23 @@ with sync_playwright() as pw:
     p.screenshot(path=f'{SHOTS}/04_level_complete.png', full_page=False)
     ok(any('spanish_jet_sync' in c for c in calls), 'stats sync called (fake server)')
     ok(not p.errs, 'no page errors: ' + '; '.join(p.errs))
+
+    # ---------- 1b. iOS-style recogniser: cumulative, never-final, capitalised + punctuated, with fillers ----------
+    p2 = new_page(br, 844, 390, mobile=True)
+    p2.goto(BASE.split('?')[0] + '?debug=1'); p2.wait_for_function('window.__sj')
+    p2.tap('#ovBtn')
+    for i in range(10):
+        cur = wait_stuck(p2)
+        p2.evaluate("(t) => __sayIOS('Eh')", cur['display']); time.sleep(0.15)
+        p2.evaluate("(t) => __sayIOS(t.charAt(0).toUpperCase() + t.slice(1).replace(/[.?]$/, '') + '.')", cur['display'])
+        p2.wait_for_function("(id) => !__sj.state.cur || __sj.state.cur.id !== id || __sj.mode !== 'play'", arg=cur['id'], timeout=5000)
+    p2.wait_for_function("__sj.mode === 'over'", timeout=20000)
+    ok('COMPLETE' in p2.inner_text('#ovTitle'), 'iOS-style speech: 10 answers in a row in ONE never-final result all accepted')
+    dbgtxt = p2.inner_text('#dbg')
+    ok('raw#0' in dbgtxt and 'ACCEPT' in dbgtxt, '?debug=1 shows raw transcripts and match decisions')
+    ok(not p2.errs, 'no page errors (iOS mode): ' + '; '.join(p2.errs))
+    p2.screenshot(path=f'{SHOTS}/04b_debug_mode.png')
+    p2.context.close()
 
     # ---------- 2. partial feedback, typed answer without accents ----------
     p.click('#ovBtn')

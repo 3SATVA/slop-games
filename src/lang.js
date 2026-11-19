@@ -156,7 +156,8 @@ export const MAX_TIER = Math.max(...TIERS.map((t) => t.tier));
 // ---------- Matching ----------
 export const NEG = new Set(['no', 'nunka', 'tampoko', 'ni', 'jamas']); // folded
 const DET = new Set(['el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'mi', 'mis', 'tu', 'tus', 'su', 'sus', 'este', 'esta', 'estos', 'estas', 'ese', 'esa', 'esos', 'esas'].map(foldWord));
-const MAX_EXTRA = 3; // words allowed around the answer in one utterance (fillers like "eh", "este", "sí")
+const MAX_EXTRA = 3; // words allowed AFTER the answer in one utterance (a trailing "sí", "eh", "¿no?")
+const MAX_LEAD = 4; // words allowed BEFORE it (a false start like "mi mamá es… mi mamá está enojada", "a ver…")
 
 /** Split recogniser text ("final . final . interim", alternatives joined with " | ") into candidate utterances. */
 export function segments(text) {
@@ -184,20 +185,116 @@ function lev(a, b) {
   return d[a.length][b.length];
 }
 
+// ---------- Accent-tolerant word matching ----------
+// Heard words are "snapped" onto the item's own vocabulary when they sound close enough. Tolerance grows with word
+// length; the grammatical ending (last vowel + a final -s/-n) must still match, so cansado≠cansada, hablo≠habla,
+// gusta≠gustan, perro≠perros. Stem-change slips (quiero→quero, puedo→podo) are not forgiven either.
+const VOWELS = 'aeiou';
+/** Rough sound key on top of fold(): English spellings and accent slips collapse together. */
+export function phon(w) {
+  return w.replace(/ph/g, 'f').replace(/th/g, 't').replace(/sh/g, 's').replace(/ck/g, 'k').replace(/ee/g, 'i').replace(/ey(?=[aeiou])/g, 'i').replace(/[ae]y(?![aeiou])/g, 'e').replace(/ny/g, 'n').replace(/oo/g, 'u').replace(/ou/g, 'u')
+    .replace(/w/g, 'u').replace(/g([ei])/g, 'j$1').replace(/x/g, 'ks').replace(/y$/, 'i').replace(/y(?=[^aeiou])/g, 'i')
+    .replace(/(.)\1+/g, '$1');
+}
+const ending = (w) => { const m = w.match(/([aeiou])([sn]?)[^aeiou]*$/); return m ? m[1] + m[2] : ''; };
+const tolerance = (n) => (n <= 3 ? 0 : n <= 7 ? 1 : 2);
+const stemSlip = (h, v) => { // the classic learner errors on stem-changers: quiero→quero, duermo→dormo, puedo→podo
+  if (!/ie|ue/.test(v)) return false;
+  for (let k = 0; k < v.length - 1; k++) {
+    const d = v.slice(k, k + 2); if (d !== 'ie' && d !== 'ue') continue;
+    for (const r of [d[1], d === 'ie' ? 'e' : 'o', d === 'ie' ? 'i' : 'u']) if (v.slice(0, k) + r + v.slice(k + 2) === h) return true;
+  }
+  return false;
+};
+function soundsLike(h, v) {
+  if (h === v) return true;
+  const ph = phon(h), pv = phon(v);
+  if (ph === pv) return true;
+  const tol = tolerance(Math.min(pv.length, ph.length));
+  if (!tol || ending(ph) !== ending(pv) || stemSlip(h, v) || Math.abs(ph.length - pv.length) > tol) return false;
+  if (ph[0] !== pv[0] && !(VOWELS.includes(ph[0]) && VOWELS.includes(pv[0]))) return false; // same first sound
+  return lev(ph, pv) <= tol;
+}
+// What a Spanish recogniser (or one switched to English) writes for short Spanish words said with an American accent.
+const EN_ALIKE = {
+  me: ['mi'], mee: ['mi'], may: ['me'], day: ['de'], des: ['de'], say: ['se'], sei: ['se'], lay: ['le'], tay: ['te'], te: ['te', 'tu'], tea: ['ti'],
+  see: ['si'], si: ['si'], es: ['es'], ace: ['es'], ess: ['es'], ase: ['es'], key: ['ke'], kay: ['ke'], kei: ['ke'], ke: ['ke'],
+  to: ['tu'], too: ['tu'], two: ['tu'], tue: ['tu'], sue: ['su'], sou: ['su'], soo: ['su'], own: ['un'], oon: ['un'], un: ['un'],
+  and: ['en'], in: ['en'], an: ['en', 'un'], on: ['en', 'un'], el: ['el'], ell: ['el'], elle: ['el'], la: ['la'], law: ['la'], las: ['las'], loss: ['los'], lows: ['los'], lose: ['los'],
+  joe: ['yo'], jo: ['yo'], yo: ['yo'], oh: ['o'], owe: ['o'], e: ['y', 'e'], ee: ['y'], i: ['y'], eye: ['ay', 'y'], mass: ['mas'], mas: ['mas'], moss: ['mas'],
+  pour: ['por'], pore: ['por'], poor: ['por'], per: ['por'], sin: ['sin'], seen: ['sin'], con: ['kon'], cone: ['kon'], cohn: ['kon'], bien: ['bien'], be: ['bien'],
+  no: ['no'], know: ['no'], noh: ['no'], not: ['no'], nada: ['nada'], ya: ['ya'], yah: ['ya'], muy: ['mui'], moy: ['mui'], mui: ['mui'], moo: ['mui'],
+  ate: ['e'], ah: ['a'], uh: ['a'], are: ['a'], sole: ['sol'], soul: ['sol'], mar: ['mar'], tan: ['tan'], ton: ['tan'], dos: ['dos'], dose: ['dos'], does: ['dos'], tres: ['tres'], trace: ['tres'], tray: ['tres'],
+  sea: ['se', 'si'], says: ['ses', 'seis'], sayce: ['seis'], dice: ['dies'], days: ['dies'], kwatro: ['kuatro'], cinco: ['sinko'], sink: ['sinko'],
+};
+const FILLERS = new Set(['e', 'ee', 'eee', 'em', 'emm', 'erm', 'um', 'umm', 'u', 'uu', 'm', 'mm', 'mmm', 'aa', 'aaa', 'ok', 'okay', 'okey', 'like', 'uhm']);
+function vocab(item) {
+  if (item._vocab) return item._vocab;
+  const out = new Set();
+  const walk = (seq) => { for (const n of seq) { if (n.w) fold(n.w).split(' ').forEach((x) => x && out.add(x)); else n.alt.forEach(walk); } };
+  item.alts.forEach(walk);
+  return (item._vocab = out);
+}
+let _known = null; // every word the curriculum uses: a heard real word (rosa, sopa) is only re-read as another when it's long
+const known = () => _known || (_known = new Set(allItems().flatMap((it) => [...vocab(it)])));
+function snapOne(h, V) {
+  if (V.has(h)) return h;
+  for (const m of EN_ALIKE[h] || []) if (V.has(m)) return m;
+  let best = null, bd = 99;
+  const real = known().has(h);
+  for (const v of V) if (soundsLike(h, v) && (!real || phon(h) === phon(v) || Math.min(h.length, v.length) >= 6)) { const d = lev(phon(h), phon(v)); if (d < bd) { bd = d; best = v; } else if (d === bd) best = null; }
+  return best || h;
+}
+/** Heard words → the item's own words where they sound the same (fillers dropped, split words re-joined: "la piz", "and ojada"). */
+function snapWords(item, w0) {
+  const V = vocab(item);
+  const w = w0.filter((x) => V.has(x) || !FILLERS.has(x) || (EN_ALIKE[x] || []).some((m) => V.has(m)));
+  const out = [];
+  for (let k = 0; k < w.length; k++) {
+    const x = w[k];
+    if (!V.has(x)) {
+      let joined = null;
+      for (const n of [3, 2]) {
+        if (k + n > w.length || w.slice(k, k + n).some((y) => V.has(y))) continue; // never swallow a word that's already right ("el estudiante")
+        const parts = w.slice(k, k + n);
+        const j = parts.join('');
+        const j2 = parts.map((y) => (EN_ALIKE[y] || [y])[0]).join(''); // "and ojada" → en+ojada
+        if (j.length < 4) continue;
+        const hit = [...V].find((v) => v.length >= 4 && (soundsLike(j, v) || soundsLike(j2, v)));
+        if (hit) { joined = [hit, n]; break; }
+      }
+      if (joined) { out.push(joined[0]); k += joined[1] - 1; continue; }
+    }
+    out.push(snapOne(x, V));
+  }
+  return out;
+}
+function variants(item, seg) {
+  const s2 = snapWords(item, seg.split(' ')).join(' ');
+  return s2 && s2 !== seg ? [seg, s2] : [seg];
+}
+/** Do these words satisfy every required part of one accepted answer (any order)? */
+function covers(seq, got) {
+  return seq.every((n) => (n.w ? fold(n.w).split(' ').every((x) => !x || got.has(x)) : n.opt || n.alt.some((o) => covers(o, got))));
+}
+
 /**
  * Check an utterance (or typed text) against an item.
  * Returns { ok, slots: [{state:'got'|'close'|'miss', text}], note }.
- * ok only when one utterance contains the whole answer (any accepted variant), with at most a few filler words around it
+ * ok only when one utterance contains the whole answer (any accepted variant), with at most a few words after it
  * and no negation right before it. Accents/punctuation/case never matter; grammar (endings, gender, word order) does.
  */
-export function checkAnswer(item, text) {
-  const segs = segments(text);
+export function checkAnswer(item, text, prior) {
+  const raw = segments(text);
+  const segs = [];
+  for (const seg of raw) for (const v of variants(item, seg)) if (!segs.includes(v)) segs.push(v);
   let ok = false;
+  // 1) the whole answer in one utterance (word order checked)
   outer: for (const seg of segs) {
     const w = seg.split(' ');
-    for (let i = 0; i < w.length; i++) {
+    for (let i = 0; i < w.length && i <= MAX_LEAD; i++) {
       for (let j = w.length - 1; j >= i; j--) {
-        if (w.length - (j - i + 1) > MAX_EXTRA) break;
+        if (w.length - 1 - j > MAX_EXTRA) break; // too many words after it: a guess list, not an answer
         if (!item.re.test(' ' + w.slice(i, j + 1).join(' ') + ' ')) continue;
         if (i > 0 && NEG.has(w[i - 1]) && !item.startsNeg) continue; // "no tengo hambre" ≠ "tengo hambre"
         if (item.optArt && i > 0 && DET.has(w[i - 1]) && w[i - 1] !== w[i]) continue; // "el mochila" ≠ "mochila" (a stutter "la la mochila" is fine)
@@ -205,8 +302,24 @@ export function checkAnswer(item, text) {
       }
     }
   }
-  const heard = new Set(segs.join(' ').split(' ').filter(Boolean));
-  const heardArr = [...heard];
+  // 2) fill-in: words collected from every utterance so far (any order, one at a time) — keeps partial progress
+  const V = vocab(item);
+  const got = new Set(prior || []);
+  const maxLen = item.nWords + MAX_LEAD + MAX_EXTRA + 1;
+  for (const seg of segs) {
+    const w = seg.split(' ');
+    if (w.length > maxLen) continue; // a long guess list fills nothing
+    if (w.some((x) => NEG.has(x) && !V.has(x))) continue; // "no tengo hambre" never fills "tengo hambre"
+    w.forEach((x, k) => {
+      if (!V.has(x)) return;
+      // nouns: a wrong article right before the noun ("el mochila") doesn't count
+      if (item.kind === 'n' && k > 0 && DET.has(w[k - 1]) && item.nounArts.some(({ art, noun }) => fold(noun) === x && ALL_ART.includes(w[k - 1]) && w[k - 1] !== art && w[k - 1] !== ART[art])) return;
+      got.add(x);
+    });
+  }
+  if (!ok && item.alts.some((seq) => covers(seq, got))) ok = true;
+  const heard = got;
+  const heardArr = [...new Set([...got, ...segs.join(' ').split(' ').filter(Boolean)])];
   const slots = item.slots.map((s) => {
     const hit = s.fopts.findIndex((o) => o.every((x) => heard.has(x)));
     if (ok || hit >= 0) return { state: 'got', text: s.opts[Math.max(0, hit)].join(' ') };
@@ -224,7 +337,7 @@ export function checkAnswer(item, text) {
     if (!note && slots.length > 1 && slots.every((s) => s.state === 'got')) note = 'order';
     else if (!note && slots.some((s) => s.state === 'close')) note = 'ending';
   }
-  return { ok, slots, note };
+  return { ok, slots, note, got };
 }
 export const NOTES = {
   article: 'Almost! Check the article: el / la / los / las',
