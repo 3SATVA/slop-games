@@ -30,7 +30,7 @@ FAKE_SR = r"""
   try {
     const ss = window.speechSynthesis;
     window.__spoken = [];
-    ss.speak = (u) => { window.__spoken.push({ text: u.text, lang: u.lang }); setTimeout(() => u.onend && u.onend(), 300); };
+    ss.speak = (u) => { window.__spoken.push({ text: u.text, lang: u.lang }); setTimeout(() => u.onend && u.onend(), 1500); }; // ~a short Spanish phrase
   } catch (e) {}
 })();
 """
