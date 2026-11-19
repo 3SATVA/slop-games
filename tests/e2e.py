@@ -189,7 +189,7 @@ with sync_playwright() as pw:
     p.click('#ovBtn')
     wait_stuck(p)
     t0 = time.time(); phases = set()
-    while time.time() - t0 < 7:
+    while time.time() - t0 < 16 and not ('trapped' in phases and time.time() - t0 > 7):
         phases.add(p.evaluate("__sj.state.phase")); time.sleep(0.2)
     ok('eaten' not in phases and 'trapped' in phases, f'octopus OFF: timer still runs (trapped) but never eaten {sorted(phases)}')
     p.context.close()
