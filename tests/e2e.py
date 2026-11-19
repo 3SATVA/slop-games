@@ -119,7 +119,7 @@ with sync_playwright() as pw:
     p.click('#ovBtn')
     cur = wait_stuck(p)
     p.evaluate("""() => { const it = __sj.state.cur.it; const w = it.display.replace(/[¿?¡!.]/g,'').split(' '); 
-      window.__half = w.slice(0, Math.max(1, Math.floor(w.length/2))).join(' '); }""")
+      window.__half = w.length > 1 ? w.slice(0, Math.floor(w.length/2)).join(' ') : 'eh'; }""")
     p.evaluate("__say(window.__half + ' xyz', true)")
     time.sleep(0.3)
     p.click('#kbToggle')
