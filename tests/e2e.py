@@ -131,7 +131,7 @@ with sync_playwright() as pw:
     ok(True, f'typed "{plain}" (no accents) accepted for "{cur["en"]}"')
 
     # ---------- 3. time runs out → answer card read aloud in Spanish ----------
-    p.evaluate("__sj.CONFIG.STUCK_SECONDS = 3; __sj.CONFIG.STUCK_MIN_SECONDS = 3; __sj.CONFIG.EXTRA_SECONDS_PER_WORD = 0")
+    p.evaluate("__sj.CONFIG.STUCK_SECONDS = 3; __sj.CONFIG.STUCK_MIN_SECONDS = 3; __sj.CONFIG.EXTRA_SECONDS_PER_WORD = 0; __sj.CONFIG.MONSTER_CLOSE_RATE = 0")  # time-out path only: keep the octopus from catching first
     cur = wait_stuck(p)
     p.evaluate("__say('no sé', true)")
     p.wait_for_function("__sj.state.answerUp === true", timeout=10000)
