@@ -108,7 +108,7 @@ with sync_playwright() as pw:
             time.sleep(0.25); p.screenshot(path=f'{SHOTS}/03_correct_release.png')
     p.wait_for_function("__sj.mode === 'over'", timeout=20000)
     time.sleep(0.5)
-    ok('completo' in p.inner_text('#ovTitle'), 'level 1 complete after saying all 10 answers')
+    ok('COMPLETE' in p.inner_text('#ovTitle') and 'completo' in p.inner_text('#ovKick').lower(), 'level 1 complete after saying all 10 answers')
     st = p.evaluate("__sj.store.get('stats', {})")
     ok(len(st) == 10 and all(e['solved'] == 1 for e in st.values()), '10 attempts recorded, all right')
     p.screenshot(path=f'{SHOTS}/04_level_complete.png', full_page=False)
@@ -174,7 +174,7 @@ with sync_playwright() as pw:
     time.sleep(1.5)
     p.screenshot(path=f'{SHOTS}/09_octopus_ink.png')
     p.wait_for_function("__sj.mode === 'over'", timeout=8000)
-    ok('octopus' in p.inner_text('#ovTitle').lower(), 'octopus catch → game over screen')
+    ok('kraken' in p.inner_text('#ovTitle').lower(), 'octopus catch → game over screen')
     time.sleep(0.4); p.screenshot(path=f'{SHOTS}/10_octopus_game_over.png')
     p.context.close()
 

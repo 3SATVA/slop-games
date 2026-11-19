@@ -42,76 +42,66 @@ function noise(t, dur, peak, freq = 1200, q = 1, type = 'bandpass') {
 }
 const ok = () => ctx && ctx.state !== 'closed';
 
+// Sci-fi / military synth palette: lock-on tones, confirmations, threat alarms, EMP.
+function sweep(type, f0, f1, t, dur, peak, q = 8, cut0 = 2000, cut1 = 400) {
+  const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  f.type = 'lowpass'; f.Q.value = q; f.frequency.setValueAtTime(cut0, t); f.frequency.exponentialRampToValueAtTime(cut1, t + dur);
+  env(g, t, 0.006, peak, dur); o.connect(f); f.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+}
 export const sfx = {
-  ding(i = 0) { // correct pair
+  ding(i = 0) { // word confirmed: crisp two-blip chirp, rising with progress
     if (!ok()) return; const t = ctx.currentTime; const k = Math.pow(1.122, i);
-    osc('sine', 988 * k, t, 0.18, 0.35); osc('sine', 1480 * k, t + 0.07, 0.3, 0.25);
-    osc('triangle', 1976 * k, t + 0.07, 0.25, 0.06);
+    osc('square', 1320 * k, t, 0.05, 0.08); osc('square', 1760 * k, t + 0.06, 0.07, 0.08);
+    osc('sine', 3520 * k, t + 0.06, 0.09, 0.05);
   },
-  squish() { // walk into goo
+  squish() { // field contact: target-lock tone (fast beeps) + low impact thump
     if (!ok()) return; const t = ctx.currentTime;
-    osc('sine', 260, t, 0.25, 0.4, 70); noise(t, 0.25, 0.25, 500, 2, 'lowpass');
+    osc('sine', 120, t, 0.3, 0.5, 45); noise(t, 0.18, 0.25, 600, 1.5, 'lowpass');
+    for (let i = 0; i < 4; i++) osc('square', 1050, t + 0.08 + i * 0.075, 0.035, 0.07);
+    osc('square', 1400, t + 0.4, 0.22, 0.07);
   },
-  snap() { // goo lets go: snap + boing
+  snap() { // lock broken: field-collapse whoosh + confirmation chord
     if (!ok()) return; const t = ctx.currentTime;
-    noise(t, 0.05, 0.6, 3000, 0.8, 'highpass');
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'triangle';
-    o.frequency.setValueAtTime(140, t + 0.02);
-    o.frequency.exponentialRampToValueAtTime(720, t + 0.12);
-    o.frequency.exponentialRampToValueAtTime(260, t + 0.45);
-    const lfo = ctx.createOscillator(), lg = ctx.createGain();
-    lfo.frequency.value = 18; lg.gain.value = 40; lfo.connect(lg); lg.connect(o.frequency);
-    env(g, t + 0.02, 0.01, 0.45, 0.5);
-    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.6); lfo.start(t); lfo.stop(t + 0.6);
+    noise(t, 0.35, 0.35, 2500, 0.7, 'highpass');
+    sweep('sawtooth', 220, 1200, t, 0.18, 0.18, 6, 600, 4000);
+    osc('triangle', 880, t + 0.08, 0.2, 0.15); osc('triangle', 1320, t + 0.14, 0.28, 0.13);
   },
-  stuck() { // goo snaps back, trapped
+  stuck() { // containment sealed: two-tone alarm + heavy buzz
     if (!ok()) return; const t = ctx.currentTime;
-    osc('sawtooth', 420, t, 0.7, 0.25, 45);
-    osc('square', 210, t + 0.05, 0.6, 0.1, 30);
-    noise(t, 0.5, 0.3, 300, 3, 'lowpass');
+    for (let i = 0; i < 3; i++) { osc('square', 740, t + i * 0.22, 0.1, 0.12); osc('square', 520, t + i * 0.22 + 0.11, 0.1, 0.12); }
+    sweep('sawtooth', 160, 40, t, 0.9, 0.3, 4, 900, 120);
   },
-  growl() { // octopus roar
+  growl() { // THREAT INBOUND: missile-warning warble over a sub drone
     if (!ok()) return; const t = ctx.currentTime;
+    for (let i = 0; i < 6; i++) osc('square', i % 2 ? 640 : 980, t + i * 0.09, 0.08, 0.06);
     const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(48, t + 1.2);
-    o2.type = 'sawtooth'; o2.frequency.setValueAtTime(73, t); o2.frequency.linearRampToValueAtTime(50, t + 1.2);
-    f.type = 'lowpass'; f.frequency.value = 500; f.Q.value = 6;
-    const lfo = ctx.createOscillator(), lg = ctx.createGain();
-    lfo.frequency.value = 11; lg.gain.value = 0.25; lfo.connect(lg); lg.connect(g.gain);
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.45, t + 0.15); g.gain.linearRampToValueAtTime(0.0001, t + 1.3);
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(55, t); o.frequency.linearRampToValueAtTime(42, t + 1.1);
+    o2.type = 'sawtooth'; o2.frequency.setValueAtTime(56.5, t); o2.frequency.linearRampToValueAtTime(43, t + 1.1);
+    f.type = 'lowpass'; f.frequency.value = 380; f.Q.value = 8;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.35, t + 0.12); g.gain.linearRampToValueAtTime(0.0001, t + 1.2);
     o.connect(f); o2.connect(f); f.connect(g); g.connect(master);
-    [o, o2, lfo].forEach((x) => { x.start(t); x.stop(t + 1.35); });
-    noise(t, 1.0, 0.12, 250, 4, 'bandpass');
+    [o, o2].forEach((x) => { x.start(t); x.stop(t + 1.25); });
   },
-  chomp() {
+  chomp() { this.crunch(0); },
+  crunch(i = 0) { // hull impact: metallic crush + electrical zap
     if (!ok()) return; const t = ctx.currentTime;
-    for (let i = 0; i < 3; i++) { noise(t + i * 0.13, 0.08, 0.6, 900, 1); osc('square', 120, t + i * 0.13, 0.08, 0.2, 60); }
-    this.growl();
-  },
-  crunch(i = 0) { // metal crunch + wet squelch (tentacles squeezing the jet)
-    if (!ok()) return; const t = ctx.currentTime;
-    for (let k = 0; k < 5; k++) noise(t + k * 0.018 + Math.random() * 0.01, 0.035, 0.7, 2500 + Math.random() * 2500, 1.5, 'bandpass');
-    osc('sine', 110 - i * 8, t, 0.18, 0.6, 38);
-    noise(t + 0.06, 0.32, 0.5, 700, 6, 'lowpass');
-    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), gg = ctx.createGain();
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(320, t + 0.05); o.frequency.exponentialRampToValueAtTime(70, t + 0.35);
-    f.type = 'lowpass'; f.Q.value = 14; f.frequency.setValueAtTime(1600, t + 0.05); f.frequency.exponentialRampToValueAtTime(180, t + 0.35);
-    env(gg, t + 0.05, 0.01, 0.3, 0.3); o.connect(f); f.connect(gg); gg.connect(master); o.start(t); o.stop(t + 0.45);
+    for (let k = 0; k < 5; k++) noise(t + k * 0.018 + Math.random() * 0.01, 0.035, 0.6, 2500 + Math.random() * 2500, 1.5, 'bandpass');
+    osc('sine', 90 - i * 8, t, 0.25, 0.6, 30);
+    sweep('square', 2400, 120, t + 0.03, 0.3, 0.12, 10, 5000, 300);
     if (i === 0) this.growl();
   },
-  tick() { if (!ok()) return; osc('square', 1800, ctx.currentTime, 0.03, 0.08); },
-  levelUp() {
+  tick() { if (!ok()) return; osc('square', 2000, ctx.currentTime, 0.025, 0.07); osc('square', 2000, ctx.currentTime + 0.05, 0.025, 0.05); },
+  levelUp() { // mission complete: rising synth stabs
     if (!ok()) return; const t = ctx.currentTime;
-    [523, 659, 784, 1047, 1319].forEach((f, i) => { osc('triangle', f, t + i * 0.11, 0.25, 0.3); osc('sine', f * 2, t + i * 0.11, 0.2, 0.08); });
+    [[392, 0], [523, 0.12], [587, 0.24], [784, 0.4]].forEach(([f, d]) => { sweep('sawtooth', f, f * 1.001, t + d, 0.32, 0.16, 3, 3000, 900); osc('sine', f * 2, t + d, 0.25, 0.05); });
+    noise(t + 0.4, 0.5, 0.08, 6000, 0.5, 'highpass');
   },
-  step() { if (!ok()) return; noise(ctx.currentTime, 0.35, 0.035, 900, 0.7, 'lowpass'); }, // soft engine whoosh
-  squirt() { // octopus ink squirt: wet gurgle + splat
+  step() { if (!ok()) return; noise(ctx.currentTime, 0.35, 0.03, 700, 0.7, 'lowpass'); }, // engine rumble
+  squirt() { // EMP discharge: downward sweep + static crackle
     if (!ok()) return; const t = ctx.currentTime;
-    noise(t, 0.25, 0.5, 600, 3, 'lowpass');
-    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), gg = ctx.createGain();
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(260, t + 0.12); o.frequency.exponentialRampToValueAtTime(60, t + 0.4);
-    f.type = 'lowpass'; f.Q.value = 12; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(1400, t + 0.15); f.frequency.exponentialRampToValueAtTime(200, t + 0.4);
-    env(gg, t, 0.01, 0.35, 0.4); o.connect(f); f.connect(gg); gg.connect(master); o.start(t); o.stop(t + 0.5);
+    sweep('sawtooth', 1800, 60, t, 0.5, 0.3, 12, 6000, 200);
+    for (let k = 0; k < 10; k++) noise(t + k * 0.04 + Math.random() * 0.02, 0.02, 0.35, 4000 + Math.random() * 3000, 2, 'bandpass');
+    noise(t, 0.6, 0.25, 300, 2, 'lowpass');
   },
 };
