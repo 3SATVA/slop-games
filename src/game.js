@@ -652,6 +652,24 @@ function blob(x, y, r) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill()
 const IMG = {};
 for (const [k, src] of [['sky', 'assets/sky.jpg'], ['jet', 'assets/jet.webp'], ['kraken', 'assets/kraken.webp']]) { const im = new Image(); im.decoding = 'async'; im.src = src; IMG[k] = im; }
 const ready = (im) => im && im.complete && im.naturalWidth > 0;
+// adaptive quality for slower phones: 0 = full, 1 = fewer cloud layers + 1.5x pixels, 2 = minimal effects + 1x pixels
+let LITE = 0, slowT = 0, ftAvg = 1 / 60;
+function adaptQuality(dt) {
+  ftAvg += (dt - ftAvg) * 0.05;
+  slowT = ftAvg > 1 / 40 ? slowT + dt : 0;
+  if (slowT > 2 && LITE < 2) { LITE++; slowT = 0; ftAvg = 1 / 60; resize(); }
+}
+// sky with the atmospheric haze baked in once (one full-screen image draw per tile per frame)
+let SKYC = null;
+function skyCanvas() {
+  if (SKYC || !ready(IMG.sky)) return SKYC;
+  const im = IMG.sky, c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+  const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+  const hz = x.createLinearGradient(0, c.height * 0.4, 0, c.height);
+  hz.addColorStop(0, 'rgba(210,220,235,0)'); hz.addColorStop(1, 'rgba(160,175,200,0.3)');
+  x.fillStyle = hz; x.fillRect(0, c.height * 0.4, c.width, c.height);
+  return (SKYC = c);
+}
 const FONT_MONO = '"Share Tech Mono", ui-monospace, Menlo, monospace';
 const FONT_HEAD = 'Rajdhani, "Arial Narrow", system-ui, sans-serif';
 const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
@@ -677,9 +695,9 @@ let HEXPAT = null;
 
 // ---------- Sky ----------
 function drawBackground(cam) {
-  const im = IMG.sky;
-  if (ready(im)) {
-    const s = (H * 1.12) / im.naturalHeight, iw = im.naturalWidth * s, ih = im.naturalHeight * s;
+  const im = skyCanvas();
+  if (im) {
+    const s = (H * 1.12) / im.height, iw = im.width * s, ih = im.height * s;
     const off = ((cam * 0.05) % (2 * iw) + 2 * iw) % (2 * iw);
     for (let i = -1; i * iw - off < W + iw; i++) {
       const x = i * iw - off;
@@ -692,13 +710,9 @@ function drawBackground(cam) {
     sky.addColorStop(0, '#0d2a52'); sky.addColorStop(0.45, '#4d7fb0'); sky.addColorStop(1, '#c9b48e');
     g.fillStyle = sky; g.fillRect(-20, -20, W + 40, H + 40);
   }
-  // atmospheric haze
-  const hz = g.createLinearGradient(0, H * 0.35, 0, H);
-  hz.addColorStop(0, 'rgba(210,220,235,0)'); hz.addColorStop(1, 'rgba(160,175,200,0.28)');
-  g.fillStyle = hz; g.fillRect(-20, H * 0.35, W + 40, H);
   // drifting cloud banks (two parallax depths)
   puffLayer(cam, 0.35, 5, 420, 250, 220, 1.1, 0.75, 1);
-  puffLayer(cam, 0.9, 4, 560, 300, 230, 1.8, 0.65, 2);
+  if (LITE < 1) puffLayer(cam, 0.9, 4, 560, 300, 230, 1.8, 0.65, 2);
   // speed streaks
   g.strokeStyle = 'rgba(255,255,255,0.16)'; g.lineWidth = 1;
   for (let i = 0; i < 10; i++) {
@@ -719,12 +733,13 @@ function puffLayer(cam, rate, n, spacing, yTop, ySpan, k, alpha, seed) {
 }
 // fast foreground wisps + sun glare: drawn over the scene for depth
 function drawForeground(cam) {
-  puffLayer(cam, 2.2, 3, 900, 330, 200, 2.6, 0.35, 3);
+  if (LITE < 1) puffLayer(cam, 2.2, 2, 1100, 340, 180, 2.4, 0.35, 3);
+  if (LITE > 1) return;
   g.globalCompositeOperation = 'lighter';
   const sx = W - 70, sy = 70;
-  const gl = g.createRadialGradient(sx, sy, 0, sx, sy, 260);
+  const gl = g.createRadialGradient(sx, sy, 0, sx, sy, 190);
   gl.addColorStop(0, 'rgba(255,236,190,0.35)'); gl.addColorStop(0.3, 'rgba(255,214,150,0.1)'); gl.addColorStop(1, 'rgba(255,200,140,0)');
-  g.fillStyle = gl; g.fillRect(sx - 260, sy - 260, 520, 520);
+  g.fillStyle = gl; g.fillRect(sx - 190, sy - 190, 380, 380);
   const cx = W / 2, cy = H / 2;
   [[0.35, 26, 'rgba(120,200,255,0.06)'], [0.62, 12, 'rgba(255,190,120,0.08)'], [1.25, 40, 'rgba(140,255,220,0.04)'], [1.55, 18, 'rgba(255,160,220,0.05)']].forEach(([k, r, c]) => {
     g.fillStyle = c; blob(sx + (cx - sx) * k, sy + (cy - sy) * k, r);
@@ -997,7 +1012,7 @@ function resize() {
   const wrap = canvas.parentElement.getBoundingClientRect();
   W = Math.round(Math.max(640, Math.min(1280, (H * wrap.width) / Math.max(1, wrap.height))));
   const scale = Math.min(wrap.width / W, wrap.height / H);
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(LITE === 0 ? 2 : LITE === 1 ? 1.5 : 1, window.devicePixelRatio || 1);
   canvas.width = Math.round(W * scale * dpr); canvas.height = Math.round(H * scale * dpr);
   canvas.style.width = W * scale + 'px'; canvas.style.height = H * scale + 'px';
   g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
@@ -1011,7 +1026,7 @@ ui.legend.innerHTML = Object.values(GOO).map((t) => `<span><i style="background:
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (mode === 'play' && S) update(dt);
+  if (mode === 'play' && S) { update(dt); adaptQuality(dt); }
   else if (S && (mode === 'over')) { S.t += dt; for (const p of S.particles) { if (p.smoke) { p.life -= dt; continue; } p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.y > FALL_OUT) p.life = 0; } S.particles = S.particles.filter((p) => p.life > 0); }
   if (mode !== 'title') updateGore(dt);
   draw();
@@ -1020,4 +1035,4 @@ function frame(now) {
 resize();
 requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
-window.__sj = { store, pickLevelItems, CONFIG, voice, statsHTML, recordAttempt, itemById, get state() { return S; }, get mode() { return mode; }, get monsterOn() { return monsterOn; }, setMonsterOn, startPlay, tryAnswer: (t) => S && S.phase === 'stuck' && tryAnswer(t) };
+window.__sj = { get lite() { return LITE; }, store, pickLevelItems, CONFIG, voice, statsHTML, recordAttempt, itemById, get state() { return S; }, get mode() { return mode; }, get monsterOn() { return monsterOn; }, setMonsterOn, startPlay, tryAnswer: (t) => S && S.phase === 'stuck' && tryAnswer(t) };
