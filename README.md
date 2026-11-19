@@ -9,3 +9,5 @@ Sister game to Pineapple Math. A fighter jet flies into English goo; say it in S
 
 Tests: `node tests/test.mjs` (unit + simulations), `python3 tests/e2e.py [url]` (Playwright, fake mic/TTS/RPC).
 Deploys: production only, git deploys limited to `main` (vercel.json).
+
+Look: tactical HUD reskin. `assets/` holds generated photoreal sprites (sky.jpg, jet.webp, kraken.webp, ~180 KB) and self-hosted OFL fonts (Rajdhani, Share Tech Mono). Fields, effects and HUD are procedural canvas/CSS; sounds are Web Audio synth. Slow devices automatically drop to lighter effects / lower pixel density.
