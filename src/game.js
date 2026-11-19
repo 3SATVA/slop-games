@@ -423,7 +423,7 @@ function screenSplat(n) {
     const nd = 1 + Math.floor(Math.random() * 4);
     for (let k = 0; k < nd; k++) drips.push({ dx: (Math.random() - 0.5) * r * 1.4, len: 0, speed: 25 + Math.random() * 70, max: 60 + Math.random() * 260, w: 4 + Math.random() * 7 });
     const lobes = []; for (let k = 0; k < 9; k++) lobes.push([Math.random() * Math.PI * 2, r * (0.3 + Math.random() * 0.7), r * (0.15 + Math.random() * 0.35)]);
-    S.splats.push({ x, y, r, drips, lobes, a: 0.92 });
+    S.splats.push({ x, y, r, drips, lobes, a: 0.78 });
   }
 }
 function tearJet() {
@@ -785,8 +785,9 @@ function drawGooBall(b) {
   brackets(x, y, b.rx + pulse, b.ry + pulse, hexA(col, 0.85), 10, 1.5);
   const idx = String(S.balls.indexOf(b) + 1).padStart(2, '0');
   g.font = `11px ${FONT_MONO}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-  g.fillStyle = hexA(col, 0.95);
-  g.fillText(`TGT-${idx} // ${b.tier.label.toUpperCase()}${stuck ? ' // LOCKED' : ''}`, x - b.rx - pulse, y - b.ry - pulse - 5);
+  const tag = `TGT-${idx} // ${b.tier.label.toUpperCase()}${stuck ? ' // LOCKED' : ''}`;
+  g.lineWidth = 3; g.strokeStyle = 'rgba(0,8,16,0.8)'; g.strokeText(tag, x - b.rx - pulse, y - b.ry - pulse - 5);
+  g.fillStyle = hexA(col, 1); g.fillText(tag, x - b.rx - pulse, y - b.ry - pulse - 5);
   g.font = `700 ${BALL_FONT}px ${FONT_HEAD}`; g.textAlign = 'center'; g.textBaseline = 'middle';
   const y0 = y - ((b.lines.length - 1) * BALL_LINE) / 2 + 1;
   b.lines.forEach((ln, i) => {
@@ -917,8 +918,10 @@ function drawMonster() {
     const blink = (t * 2) % 1 < 0.7;
     const bx = x - 20, by = y - 2;
     brackets(bx, by, 125, 78, blink ? 'rgba(255,59,59,0.95)' : 'rgba(255,59,59,0.45)', 14, 1.6);
-    g.font = `11px ${FONT_MONO}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = 'rgba(255,90,80,0.95)';
-    g.fillText(`HOSTILE // KRAKEN DRONE   RNG ${(0.2 + S.gap * 2.6).toFixed(1)} KM`, bx - 125, by - 84);
+    g.font = `11px ${FONT_MONO}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    const lbl = `HOSTILE // KRAKEN DRONE   RNG ${(0.2 + S.gap * 2.6).toFixed(1)} KM`, lx = Math.max(10, bx - 125);
+    g.lineWidth = 3; g.strokeStyle = 'rgba(0,8,16,0.8)'; g.strokeText(lbl, lx, by - 84);
+    g.fillStyle = 'rgba(255,90,80,1)'; g.fillText(lbl, lx, by - 84);
   }
 }
 // ---------- EMP / ink burst & debris ----------
