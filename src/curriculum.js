@@ -1,4 +1,4 @@
-// Spanish 1 curriculum for Spanish Jet. Mexican Spanish preferred; common regional variants accepted.
+// Spanish curriculum for Spanish Jet: tier 0 (starter words) → tiers 1–8 (Spanish 1) → tiers 9–10 (past, commands, subjunctive). Mexican Spanish preferred; common regional variants accepted.
 // Line format:  english = spanish answer
 //   " / "      separates whole alternative answers
 //   [a|b c]    required choice (one of the options)
@@ -8,6 +8,7 @@
 // Accents, ¿¡ and punctuation are ignored when checking; the first answer is what the game shows and says.
 
 export const TIERS = [
+  { tier: 0, name: 'Starter words' },
   { tier: 1, name: 'Everyday basics' },
   { tier: 2, name: 'My world' },
   { tier: 3, name: 'Out and about' },
@@ -16,9 +17,146 @@ export const TIERS = [
   { tier: 6, name: 'Stem-changers & routines' },
   { tier: 7, name: 'Real conversations' },
   { tier: 8, name: 'Preview: the past' },
+  { tier: 9, name: 'The past & commands' },
+  { tier: 10, name: 'Subjunctive & beyond' },
 ];
 
 export const UNITS = [
+// ---------------- Tier 0: Starter words (ULTRA EASY) ----------------
+['animals', 0, 'n', 'Animals', `
+the cow = la vaca
+the pig = el cerdo / el puerco / el cochino / el marrano
+the horse = el caballo
+the chicken (hen) = la gallina / el pollo
+the rooster = el gallo
+the duck = el pato
+the sheep = la oveja
+the goat = la cabra / el chivo
+the donkey = el burro
+the rabbit = el conejo
+the mouse = el ratón
+the bird = el pájaro / el ave
+the fish (alive) = el pez
+the cat (animal) = el gato
+the puppy = el perrito / el cachorro
+the bear = el oso
+the lion = el león
+the tiger = el tigre
+the elephant = el elefante
+the monkey = el mono / el chango
+the giraffe = la jirafa
+the zebra = la cebra
+the snake = la serpiente / la víbora
+the frog = la rana
+the turtle = la tortuga
+the shark = el tiburón
+the whale = la ballena
+the dolphin = el delfín
+the wolf = el lobo
+the fox = el zorro
+the owl = el búho / la lechuza
+the eagle = el águila
+the bee = la abeja
+the butterfly = la mariposa
+the spider = la araña
+the ant = la hormiga
+the bull = el toro
+the deer = el venado / el ciervo
+the camel = el camello
+the penguin = el pingüino
+the crocodile = el cocodrilo
+the bat (animal) = el murciélago
+`],
+['nature', 0, 'n', 'Nature & outdoors', `
+the sun = el sol
+the moon = la luna
+the star = la estrella
+the sky = el cielo
+the cloud = la nube
+the tree = el árbol
+the flower = la flor
+the grass = el pasto / el césped / la hierba
+the leaf = la hoja
+the rock = la piedra / la roca
+the sand = la arena
+the forest = el bosque
+the fire = el fuego
+the earth (ground) = la tierra
+the snow (on the ground) = la nieve
+the rain (water) = la lluvia
+the wind = el viento
+the farm = la granja / el rancho
+the garden = el jardín
+`],
+['things', 0, 'n', 'Everyday things', `
+the toy = el juguete
+the box = la caja
+the bag = la bolsa
+the bottle = la botella
+the phone = el teléfono / el celular
+the bike = la bicicleta / la bici
+the money = el dinero / la lana
+the gift = el regalo
+the game = el juego
+the movie (film) = la película
+the picture = la foto / la fotografía
+the orange (fruit) = la naranja
+the pizza = la pizza
+the kite = el papalote / la cometa
+the doll = la muñeca
+the balloon = el globo
+the drum = el tambor
+the robot = el robot
+the bell = la campana
+the candle = la vela
+the broom = la escoba
+the bucket = la cubeta / el balde
+the rope = la cuerda
+the basket = la canasta
+the wheel = la rueda
+the corn = el maíz / el elote
+the grape = la uva
+the lemon = el limón
+the pear = la pera
+the coconut = el coco
+the nut = la nuez
+`],
+['starter', 0, 'w', 'Starter words', `
+yes = sí
+no = no
+hello = hola
+bye = adiós / chao / bye
+please = por favor
+thank you = gracias
+good = bueno / buena
+bad = malo / mala
+big = grande
+small = pequeño / chico / chiquito
+hot (thing) = caliente
+cold (thing) = frío / fría
+happy = feliz / contento / contenta
+sad = triste
+fast = rápido / rápida
+slow = lento / lenta
+new = nuevo / nueva
+old (thing) = viejo / vieja
+one = uno
+two = dos
+three = tres
+four = cuatro
+five = cinco
+six = seis
+seven = siete
+eight = ocho
+nine = nueve
+ten = diez
+red (color) = rojo / roja
+blue (color) = azul
+green (color) = verde
+yellow (color) = amarillo / amarilla
+black (color) = negro / negra
+white (color) = blanco / blanca
+`],
 // ---------------- Tier 1: Everyday basics ----------------
 ['greet', 1, 'w', 'Greetings & everyday expressions', `
 How's it going? = ¿qué tal? / ¿cómo te va? / ¿cómo estás? / ¿cómo vas? / ¿cómo va todo?
@@ -1189,5 +1327,172 @@ We ate at a restaurant = (nosotros|nosotras) comimos en un restaurante
 I finished my project = (yo) terminé mi proyecto
 She called me last night = (ella) me llamó anoche
 I was born in 2012 = (yo) nací en (el) dos mil doce
+`],
+// ---------------- Tier 9: The past & commands (ULTRA HARD) ----------------
+['pret', 9, 's', 'Preterite: what happened', `
+I went to Mexico City last year = (yo) fui a la ciudad de méxico el año pasado
+We had a test on Monday = (nosotros|nosotras) tuvimos un examen el lunes
+They were at the party = (ellos|ellas) estuvieron en la fiesta
+I couldn't sleep = no pude dormir / (yo) no pude dormir
+She said the truth = (ella) dijo la verdad
+I put the keys on the table = (yo) puse las llaves en la mesa
+He came to my house = (él) vino a mi casa
+I brought the drinks = (yo) traje las bebidas / (yo) traje los refrescos
+We wanted to go but we couldn't = (nosotros|nosotras) quisimos ir pero no pudimos
+You read the book? (tú) = ¿(tú) leíste el libro?
+He slept ten hours = (él) durmió diez horas
+They asked for tacos = (ellos|ellas) pidieron tacos
+I paid the bill = (yo) pagué la cuenta
+I played the guitar = (yo) toqué la guitarra
+I arrived early = (yo) llegué temprano
+I looked for my dog = (yo) busqué a mi perro
+My parents gave me a gift = mis padres me dieron un regalo / mis papás me dieron un regalo
+What did they say? = ¿qué dijeron?
+I knew the answer = (yo) sabía la respuesta
+I found out the truth = (yo) supe la verdad
+She fell = (ella) se cayó
+We saw a great movie = (nosotros|nosotras) vimos una película [genial|increíble|muy buena]
+I made dinner = (yo) hice la cena
+He drove to the beach = (él) manejó a la playa / (él) condujo a la playa
+`],
+['imperf', 9, 's', 'Imperfect: how things were', `
+When I was little I lived in Texas = cuando (yo) era [niño|niña|pequeño|pequeña|chico|chica] vivía en texas
+I used to play soccer every day = (yo) jugaba (al) fútbol todos los días
+We used to go to the beach = (nosotros|nosotras) íbamos a la playa
+It was raining = llovía / estaba lloviendo
+It was cold = hacía frío
+It was three o'clock = eran las tres
+My grandmother used to make tortillas = mi abuela hacía tortillas
+I was very tired = (yo) estaba muy [cansado|cansada]
+She was very nice = (ella) era muy [simpática|amable|buena onda]
+They were watching TV = (ellos|ellas) [veían|miraban|estaban viendo] la tele / (ellos|ellas) [veían|miraban|estaban viendo] la televisión
+I had a dog named Max = (yo) tenía un perro que se llamaba max
+I wanted a new phone = (yo) quería un [celular|teléfono] nuevo
+We were happy = (nosotros|nosotras) estábamos [contentos|contentas|felices]
+There were many people = había mucha gente
+What were you doing? (tú) = ¿qué hacías? / ¿qué estabas haciendo?
+I was studying = (yo) estudiaba / (yo) estaba estudiando
+He always used to arrive late = (él) siempre llegaba tarde
+We didn't use to have homework = no teníamos tarea / (nosotros|nosotras) no teníamos tarea
+`],
+['pretimp', 9, 's', 'Preterite vs imperfect', `
+I was sleeping when the phone rang = (yo) estaba durmiendo cuando sonó el [teléfono|celular] / (yo) dormía cuando sonó el [teléfono|celular]
+It was raining when we left = llovía cuando salimos / estaba lloviendo cuando salimos
+I was walking and I saw a dog = (yo) caminaba y vi un perro / (yo) estaba caminando y vi un perro
+She was reading when I arrived = (ella) leía cuando (yo) llegué / (ella) estaba leyendo cuando (yo) llegué
+We were eating when he called = (nosotros|nosotras) comíamos cuando (él) llamó / (nosotros|nosotras) estábamos comiendo cuando (él) llamó
+When I was ten I broke my arm = cuando (yo) tenía diez años me rompí el brazo
+I didn't go because I was sick = no fui porque estaba [enfermo|enferma]
+I was tired so I went to bed = (yo) estaba [cansado|cansada] [así que|entonces] me acosté
+It was late and we were hungry = era tarde y teníamos hambre
+He was watching TV and fell asleep = (él) veía la tele y se durmió / (él) estaba viendo la tele y se durmió
+I met my best friend when I was eight = conocí a mi mejor [amigo|amiga] cuando tenía ocho años
+Yesterday it was sunny = ayer hacía sol / ayer hizo sol
+`],
+['command', 9, 's', 'Commands', `
+Come here! (tú) = ¡ven aquí! / ¡ven acá! / ¡ven!
+Tell me! (tú) = ¡dime!
+Do your homework! (tú) = ¡haz tu tarea! / ¡haz la tarea!
+Put it here! (tú, the book) = ¡ponlo aquí! / ¡ponlo acá!
+Leave! (tú) = ¡sal! / ¡vete!
+Be good! (tú) = ¡sé bueno! / ¡sé buena! / ¡pórtate bien!
+Go to bed! (tú) = ¡vete a la cama! / ¡acuéstate!
+Eat your vegetables! (tú) = ¡cómete las verduras! / ¡come tus verduras! / ¡come las verduras!
+Don't touch that! (tú) = ¡no toques eso!
+Don't talk! (tú) = ¡no hables!
+Don't run! (tú) = ¡no corras!
+Don't worry! (tú) = ¡no te preocupes!
+Don't go! (tú) = ¡no te vayas! / ¡no vayas!
+Don't tell him! (tú) = ¡no le digas!
+Sit down, please (usted) = siéntese, por favor
+Come in (usted) = pase / adelante
+Wait a moment (usted) = espere un momento
+Help me! (tú) = ¡ayúdame!
+Give it to me! (tú, the ball) = ¡dámela!
+Turn off the light! (tú) = ¡apaga la luz!
+Listen to me! (tú) = ¡escúchame!
+`],
+['objpro', 9, 's', 'Object pronouns', `
+I see her = (yo) la veo
+I love you (tú) = te quiero / te amo
+She calls me every day = (ella) me llama todos los días
+I bought it (the shirt) = la compré / (yo) la compré
+We know them (the boys) = (nosotros|nosotras) los conocemos
+I'm going to buy it (the car) = lo voy a comprar / voy a comprarlo
+He gave me a book = (él) me dio un libro
+I told her the truth = (yo) le dije la verdad
+Give me the water, please (tú) = dame el agua, por favor
+I'll send it to you (tú, the photo) = te la mando / te la envío
+She gave it to me (the gift) = (ella) me lo dio
+I wrote him a letter = (yo) le escribí una carta
+Tell me the truth (tú) = dime la verdad
+I'm calling you later (tú) = te llamo más tarde / te llamo al rato
+They don't understand me = no me entienden / (ellos|ellas) no me entienden
+I'm going to tell it to them (the story) = se la voy a contar / voy a contársela
+Did you see it? (tú, the movie) = ¿la viste?
+`],
+// ---------------- Tier 10: Subjunctive & beyond (ULTRA HARD) ----------------
+['subj', 10, 's', 'The subjunctive', `
+I want you to come (tú) = quiero que vengas / (yo) quiero que (tú) vengas
+I hope you're well (tú) = espero que estés bien
+My mom wants me to study = mi [mamá|madre] quiere que (yo) estudie
+It's important that you sleep (tú) = es importante que duermas
+I hope it doesn't rain = espero que no llueva / ojalá que no llueva / ojalá no llueva
+Hopefully we win = ojalá (que) ganemos
+I don't think he's coming = no creo que (él) venga
+I doubt it's true = dudo que sea verdad / dudo que sea cierto
+When I'm older I'll travel = cuando sea mayor voy a viajar / cuando sea más grande voy a viajar / cuando sea mayor viajaré
+Call me when you arrive (tú) = llámame cuando llegues
+I'm glad you're here (tú) = me alegro de que estés aquí / me alegra que estés aquí
+The teacher wants us to read = el [maestro|profesor] quiere que leamos / la [maestra|profesora] quiere que leamos
+It's necessary that we leave now = es necesario que salgamos ahora / es necesario que nos vayamos ahora
+I need you to help me (tú) = necesito que me ayudes
+Tell him to call me = dile que me llame
+Maybe she knows = tal vez sepa / quizás sepa / quizá sepa
+I'm looking for someone who speaks English = busco a alguien que hable inglés
+There's nobody who understands me = no hay nadie que me entienda
+So that you understand (tú) = para que entiendas
+Before you leave (tú) = antes de que te vayas / antes de que salgas
+I'm sorry you're sick (tú) = siento que estés [enfermo|enferma]
+They want us to be quiet = quieren que nos callemos / (ellos|ellas) quieren que estemos callados
+I prefer that you don't go (tú) = prefiero que no vayas
+It's good that you're learning Spanish (tú) = [es bueno|qué bueno] que aprendas español / es bueno que estés aprendiendo español
+`],
+['perfect', 10, 's', 'Have done: present perfect', `
+I have never been to Spain = nunca he ido a españa / (yo) nunca he estado en españa / no he ido nunca a españa
+Have you eaten? (tú) = ¿(ya) comiste? / ¿has comido?
+I have already done my homework = ya hice mi tarea / ya he hecho mi tarea / (yo) ya hice la tarea / (yo) ya he hecho la tarea
+We have seen that movie = (nosotros|nosotras) hemos visto esa película / ya vimos esa película
+She hasn't arrived yet = (ella) todavía no ha llegado / (ella) no ha llegado todavía / (ella) aún no ha llegado / (ella) todavía no llega
+What have you done? (tú) = ¿qué has hecho? / ¿qué hiciste?
+I have lived here for two years = he vivido aquí (por|durante) dos años / vivo aquí desde hace dos años / llevo dos años viviendo aquí
+They have written the report = (ellos|ellas) han escrito el reporte / (ellos|ellas) han escrito el informe
+I have broken my phone = he roto mi [celular|teléfono] / rompí mi [celular|teléfono]
+It has been a long day = ha sido un día largo / fue un día largo
+`],
+['cond', 10, 's', 'Would & if: conditional', `
+I would like a coffee = me gustaría un café / quisiera un café
+What would you do? (tú) = ¿qué harías?
+I would go but I'm busy = iría pero estoy [ocupado|ocupada]
+If I had money I would buy a car = si tuviera dinero compraría un [carro|coche] / si tuviera dinero me compraría un [carro|coche]
+If I were you I would study = si yo fuera tú estudiaría / yo que tú estudiaría
+If it rains we'll stay home = si llueve nos quedamos en casa / si llueve nos vamos a quedar en casa / si llueve nos quedaremos en casa
+Could you help me? (usted) = ¿podría ayudarme? / ¿me podría ayudar?
+It would be fun = sería divertido
+I would travel around the world = viajaría por todo el mundo / viajaría por el mundo
+I wish I could fly = ojalá pudiera volar
+`],
+['advanced', 10, 's', 'Harder sentences', `
+I've been studying Spanish for two years = llevo dos años estudiando español / he estado estudiando español (por|durante) dos años / estudio español desde hace dos años
+The more I practice the better I speak = mientras más practico mejor hablo / cuanto más practico mejor hablo / entre más practico mejor hablo
+The book that I read was very long = el libro que leí era muy largo / el libro que leí fue muy largo
+The girl I was talking to is my cousin = la chica con la que hablaba es mi prima / la chica con quien hablaba es mi prima / la chica con la que estaba hablando es mi prima
+I'm about to leave = estoy a punto de salir / estoy por salir / estoy a punto de irme
+I forgot my backpack = se me olvidó la mochila / se me olvidó mi mochila / olvidé mi mochila
+My phone broke = se me rompió el [celular|teléfono] / se rompió mi [celular|teléfono]
+I'm used to getting up early = estoy [acostumbrado|acostumbrada] a levantarme temprano
+It's been raining all day = ha estado lloviendo todo el día / lleva lloviendo todo el día / ha llovido todo el día
+No matter what happens = pase lo que pase
+Whatever you want (tú) = lo que quieras / como quieras
 `],
 ];

@@ -11,7 +11,8 @@ FAKE_SR = r"""
   window.__srLangs = []; window.__srInst = null;
   class FakeSR {
     constructor() { this.lang = ''; this.continuous = false; this.interimResults = false; this.maxAlternatives = 1; this._res = []; window.__srInst = this; }
-    start() { window.__srLangs.push(this.lang); this._on = true; setTimeout(() => { this.onstart && this.onstart(); this.onaudiostart && this.onaudiostart(); }, 10); }
+    start() { window.__srLangs.push(this.lang); this._on = true; this._res = []; // a new session starts with no results (like real browsers)
+      setTimeout(() => { this.onstart && this.onstart(); this.onaudiostart && this.onaudiostart(); }, 10); }
     stop() { this._on = false; setTimeout(() => this.onend && this.onend(), 10); }
     abort() { this._on = false; setTimeout(() => this.onend && this.onend(), 10); }
   }
@@ -128,12 +129,21 @@ with sync_playwright() as pw:
     p2 = new_page(br, 844, 390, mobile=True)
     p2.goto(BASE.split('?')[0] + '?debug=1'); p2.wait_for_function('window.__sj')
     p2.tap('#ovBtn')
+    fill_done = None
     for i in range(10):
         cur = wait_stuck(p2)
         p2.evaluate("(t) => __sayIOS('Eh')", cur['display']); time.sleep(0.15)
-        p2.evaluate("(t) => __sayIOS(t.charAt(0).toUpperCase() + t.slice(1).replace(/[.?]$/, '') + '.')", cur['display'])
+        words = cur['display'].replace('¿', '').replace('?', '').replace('.', '').split(' ')
+        if len(words) >= 3 and not fill_done:  # fill-in: say all but the middle word, pause, then ONLY the middle word
+            mid = len(words) // 2
+            p2.evaluate("(t) => __sayIOS(t)", ' '.join(words[:mid] + words[mid + 1:])); time.sleep(1.6)
+            ok(p2.evaluate("__sj.state.cur && __sj.state.cur.id") == cur['id'], 'not accepted while the middle word is missing')
+            p2.evaluate("(t) => __sayIOS(t)", words[mid]); fill_done = cur['display']
+        else:
+            p2.evaluate("(t) => __sayIOS(t.charAt(0).toUpperCase() + t.slice(1).replace(/[.?]$/, '') + '.')", cur['display'])
         p2.wait_for_function("(id) => !__sj.state.cur || __sj.state.cur.id !== id || __sj.mode !== 'play'", arg=cur['id'], timeout=5000)
     p2.wait_for_function("__sj.mode === 'over'", timeout=20000)
+    ok(fill_done, f'fill-in: saying only the missing middle word completed "{fill_done}"')
     ok('COMPLETE' in p2.inner_text('#ovTitle'), 'iOS-style speech: 10 answers in a row in ONE never-final result all accepted')
     dbgtxt = p2.inner_text('#dbg')
     ok('raw#0' in dbgtxt and 'ACCEPT' in dbgtxt, '?debug=1 shows raw transcripts and match decisions')
@@ -244,6 +254,27 @@ with sync_playwright() as pw:
     p.evaluate("document.querySelector('#statsOverlay .card').scrollTop = document.querySelector('details[data-unit=school]').offsetTop - 40")
     time.sleep(0.2); p.screenshot(path=f'{SHOTS}/13_my_stats_unit_tiles.png')
     ok(p.locator('.tile.never').count() > 0 and p.locator('.tile.none').count() > 0 and p.locator('.mst').count() > 0, 'stats show black never-right, gray untried and ✓ tiles')
+    p.context.close()
+
+    # ---------- 7b. difficulty selector: changes the mix, remembered, progress shared ----------
+    p = new_page(br)
+    ok(p.evaluate("__sj.diff") == 3 and 'on' in p.get_attribute('#diffSel button[data-d="3"]', 'class'), 'MEDIUM selected by default')
+    p.click('#diffSel button[data-d="5"]')
+    time.sleep(0.2); p.screenshot(path=f'{SHOTS}/15_difficulty_ultra_hard.png')
+    p.reload(); p.wait_for_function('window.__sj')
+    ok(p.evaluate("__sj.diff") == 5 and 'ULTRA HARD' in p.inner_text('#diffBlurb').upper() or p.evaluate("__sj.diff") == 5, 'ULTRA HARD remembered after reload')
+    p.click('#ovBtn'); wait_stuck(p)
+    tiers = p.evaluate("__sj.state.balls.map(b => b.it.tier)")
+    ok(min(tiers) >= 7 and max(tiers) >= 9, f'ULTRA HARD mission uses tiers 7–10: {tiers}')
+    p.evaluate("(t) => __say(t)", p.evaluate("__sj.state.cur.it.display"))
+    p.wait_for_function("Object.keys(__sj.store.get('stats', {})).length >= 1", timeout=5000)
+    p.evaluate("__sj.startPlay && 0"); p.context.close()
+    p = new_page(br, 844, 390, mobile=True)
+    p.tap('#diffSel button[data-d="1"]'); time.sleep(0.2)
+    p.screenshot(path=f'{SHOTS}/16_difficulty_ultra_easy_phone.png')
+    p.tap('#ovBtn'); wait_stuck(p)
+    ex = p.evaluate("__sj.state.balls.map(b => b.it.tier + ':' + b.it.display)")
+    ok(all(x.startswith('0:') for x in ex), f'ULTRA EASY mission is starter words: {ex[:5]}')
     p.context.close()
 
     # ---------- 8. phone-size screenshot (landscape) ----------

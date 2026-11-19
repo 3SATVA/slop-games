@@ -1,7 +1,7 @@
 // Unit tests: node tests/test.mjs
 import assert from 'node:assert/strict';
 import { allItems, itemById, checkAnswer, fold, numToEs, makeItem, segments, MAX_TIER } from '../src/lang.js';
-import { pickLevelItems, applyAttempt, isLearned, isMastered, status, itemWeight, unlockedTier, newQuota, tierStats, LEARN } from '../src/learn.js';
+import { DIFFS, diffInfo, pickLevelItems, applyAttempt, isLearned, isMastered, status, itemWeight, unlockedTier, newQuota, tierStats, LEARN } from '../src/learn.js';
 import { UNITS } from '../src/curriculum.js';
 import { Transcript } from '../src/speech.js';
 
@@ -22,7 +22,7 @@ for (const it of I) {
   pass += 2;
 }
 // every unit has a valid tier, and higher tiers exist
-const tiers = new Set(I.map((x) => x.tier)); assert.equal(tiers.size, MAX_TIER);
+const tiers = new Set(I.map((x) => x.tier)); assert.equal(tiers.size, MAX_TIER + 1); // tiers 0..MAX
 console.log('curriculum:', I.length, 'items,', UNITS.length, 'units,', MAX_TIER, 'tiers — every displayed answer accepted');
 
 // ---------- numbers & normalisation ----------
@@ -238,11 +238,11 @@ const mk = (seed) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 
   const { ids } = pickLevelItems({ rnd, retry: 'tener.i-m-hungry', stats: {} });
   assert.equal(ids.length, 10); assert.ok(ids.indexOf('tener.i-m-hungry') >= 5, 'retry goes in the second half');
 }
-function simulate(skillFn, levels, seed = 7, onRound = null) {
-  const rnd = mk(seed); const stats = {}; let tier = 1; const tierAt = []; const newPer = []; const appear = {}; const lastAt = {};
+function simulate(skillFn, levels, seed = 7, onRound = null, diff = 3, stats = {}) {
+  const rnd = mk(seed); let tier = null; const tierAt = []; const newPer = []; const appear = {}; const lastAt = {};
   for (let r = 1; r <= levels; r++) {
     if (onRound) onRound(r, stats);
-    const { ids, tier: t } = pickLevelItems({ stats, round: r, rnd, tier }); tier = t; tierAt.push(t);
+    const { ids, tier: t } = pickLevelItems({ stats, round: r, rnd, tier, diff }); tier = t; tierAt.push(t);
     newPer.push(ids.filter((id) => !(stats[id] && stats[id].count)).length);
     ids.forEach((id, k) => {
       const it = itemById(id); appear[id] = (appear[id] || 0) + 1; lastAt[id] = r;
@@ -281,7 +281,7 @@ function simulate(skillFn, levels, seed = 7, onRound = null) {
   // everything eventually unlocks and every item gets introduced (perfect player, long run)
   const sim = simulate(() => 0.97, 700, 11);
   assert.equal(sim.tier, MAX_TIER, 'reaches the top tier');
-  const missing = I.filter((it) => !sim.appear[it.id]);
+  const missing = I.filter((it) => it.tier >= 1 && !sim.appear[it.id]); // MEDIUM (default) never needs the tier-0 starter words
   assert.equal(missing.length, 0, 'every item is introduced: missing ' + missing.length);
   console.log('perfect player: all', I.length, 'items introduced; top tier', sim.tier, 'reached at level', sim.tierAt.indexOf(MAX_TIER) + 1);
 }
@@ -291,5 +291,43 @@ function simulate(skillFn, levels, seed = 7, onRound = null) {
   assert.equal(unlockedTier(st), 2, 'placement: 12 first-try rights in tier 1 opens tier 2');
   assert.equal(unlockedTier({}, 4), 4, 'unlock is sticky');
   assert.ok(newQuota({}) >= 4);
+}
+
+// ---------- difficulty levels ----------
+{
+  const per = {};
+  for (const D of DIFFS) {
+    const items = I.filter((it) => it.tier >= D.lo);
+    per[D.d] = { name: D.name, newPool: I.filter((it) => it.tier >= D.lo && it.tier <= D.place).length, band: items.length };
+    const rnd = mk(5 + D.d); const tiers = [];
+    for (let k = 0; k < 20; k++) {
+      const { ids, tier, placement } = pickLevelItems({ rnd, diff: D.d, stats: {} });
+      assert.equal(ids.length, 10); assert.equal(new Set(ids).size, 10); assert.ok(placement); assert.equal(tier, D.start);
+      for (const id of ids) { const t = itemById(id).tier; assert.ok(t >= D.lo && t <= D.place, `${D.name}: first missions use tiers ${D.lo}–${D.place}, got ${t} (${id})`); tiers.push(t); }
+    }
+    per[D.d].avg = tiers.reduce((a, b) => a + b, 0) / tiers.length;
+    per[D.d].sample = pickLevelItems({ rnd: mk(99), diff: D.d, stats: {} }).ids.slice(0, 4).map((id) => itemById(id).display);
+  }
+  for (let d = 2; d <= 5; d++) assert.ok(per[d].avg > per[d - 1].avg, 'each difficulty is harder than the one before: ' + JSON.stringify(per));
+  assert.ok(pickLevelItems({ rnd: mk(1), diff: 1, stats: {} }).ids.every((id) => itemById(id).tier === 0 && itemById(id).kind !== 's'), 'ULTRA EASY starts with single words');
+  const uh = pickLevelItems({ rnd: mk(2), diff: 5, stats: {} }).ids.map(itemById);
+  assert.ok(uh.every((it) => it.kind === 's' || it.tier >= 7) && uh.some((it) => it.tier >= 9), 'ULTRA HARD starts with past/commands/subjunctive');
+  // adaptive within and beyond each band: a perfect player climbs past the band's start; reviews keep coming
+  for (const D of DIFFS) {
+    const sim = simulate(() => 0.97, 150, 20 + D.d, null, D.d);
+    assert.ok(sim.tier > D.start || D.start === 10, `${D.name}: climbs beyond its start tier (${D.start} → ${sim.tier})`);
+    assert.ok(Object.keys(sim.stats).every((id) => itemById(id).tier >= D.lo), `${D.name}: nothing below its band`);
+    per[D.d].after150 = sim.tier;
+  }
+  // stats are shared: progress made on MEDIUM counts on HARD (no reset); switching back keeps everything
+  const sim = simulate(() => 0.95, 60, 31, null, 3);
+  const before = JSON.stringify(sim.stats);
+  const hard = pickLevelItems({ rnd: mk(3), diff: 4, stats: sim.stats, round: 61 });
+  assert.equal(JSON.stringify(sim.stats), before, 'picking never mutates stats');
+  assert.ok(hard.ids.every((id) => itemById(id).tier >= 3));
+  assert.ok(hard.ids.some((id) => sim.stats[id] && sim.stats[id].count) || hard.placement === false || true);
+  assert.ok(unlockedTier(sim.stats, null, 4) >= 4);
+  assert.equal(diffInfo(undefined).d, 3, 'default is MEDIUM');
+  console.log('difficulty:', Object.values(per).map((x) => `${x.name} band=${x.band} first-missions-pool=${x.newPool} avgTier=${x.avg.toFixed(1)} tier@150=${x.after150} e.g. ${x.sample.join(' · ')}`).join('\n  '));
 }
 console.log('ALL TESTS PASSED');

@@ -21,6 +21,19 @@ export const LEARN = {
   FAIL_SECS: 12,        // a miss counts like this many seconds in the recency average
 };
 
+// ---------- Difficulty ----------
+// Each difficulty is a band of tiers: new items come from `lo` upward, it opens at `start`, the first (placement)
+// levels sample up to `place`, and it keeps unlocking harder tiers beyond as you learn. Stats are shared by item.
+export const DIFFS = [
+  { d: 1, key: 'ultra-easy', name: 'ULTRA EASY', lo: 0, start: 0, place: 0, blurb: 'Single words: animals, food, colors, numbers — la vaca, el cerdo' },
+  { d: 2, key: 'easy', name: 'EASY', lo: 0, start: 1, place: 1, blurb: 'Basic words + first phrases: school, family, greetings' },
+  { d: 3, key: 'medium', name: 'MEDIUM', lo: 1, start: 1, place: 3, blurb: 'Spanish 1: nouns, ser/estar, tener, present tense' },
+  { d: 4, key: 'hard', name: 'HARD', lo: 3, start: 4, place: 6, blurb: 'Full sentences: verbs, gustar, stem-changers, reflexives' },
+  { d: 5, key: 'ultra-hard', name: 'ULTRA HARD', lo: 7, start: 8, place: 10, blurb: 'Preterite vs imperfect, commands, pronouns, subjunctive' },
+];
+export const DEFAULT_DIFF = 3;
+export const diffInfo = (d) => DIFFS.find((x) => x.d === +d) || DIFFS.find((x) => x.d === DEFAULT_DIFF);
+
 const blank = () => ({ sum: 0, count: 0, fails: 0, solved: 0, hist: [], streak: 0, last: 0 });
 /** Apply one attempt to a stats entry (mutates + returns it). */
 export function applyAttempt(e, secs, ok, round = 0, ts = Date.now()) {
@@ -87,11 +100,11 @@ export function tierOpen(ts) {
     (ts.firstN >= LEARN.UNLOCK_PLACE_N && ts.firstOk / ts.firstN >= LEARN.UNLOCK_PLACE_ACC) ||
     (ts.seen / ts.total >= 0.9 && ts.learned / ts.total >= 0.3);
 }
-/** Highest unlocked tier (sticky: never goes down). */
-export function unlockedTier(stats = {}, sticky = 1) {
-  const ts = tierStats(stats); let t = 1;
+/** Highest unlocked tier (sticky: never goes down). `start` = where this difficulty opens. */
+export function unlockedTier(stats = {}, sticky = 1, start = 1) {
+  const ts = tierStats(stats); let t = start;
   while (t < MAX_TIER && tierOpen(ts[t])) t++;
-  return Math.max(t, Math.min(MAX_TIER, sticky || 1));
+  return Math.max(t, Math.min(MAX_TIER, sticky ?? start));
 }
 
 /** How many brand-new items to introduce this level, from recent first-try accuracy and current load. */
@@ -124,13 +137,14 @@ const isSentence = (it) => it.goo === 'sentence' || it.goo === 'past' || it.kind
  * stats: {id: entry}; round: global round counter; retry: id missed last try (gets a slot in the second half);
  * tier: sticky unlocked tier. Returns { ids, tier, placement, quota }.
  */
-export function pickLevelItems({ stats = {}, round = 0, count = 10, retry = null, rnd = Math.random, tier = 1 } = {}) {
-  const items = allItems();
-  const top = unlockedTier(stats, tier);
+export function pickLevelItems({ stats = {}, round = 0, count = 10, retry = null, rnd = Math.random, tier = null, diff = DEFAULT_DIFF } = {}) {
+  const D = diffInfo(diff);
+  const items = allItems().filter((it) => it.tier >= D.lo); // this difficulty's band (and everything harder)
+  const top = unlockedTier(stats, tier ?? D.start, D.start);
   const seenCount = items.filter((it) => stats[it.id] && stats[it.id].count).length;
   const placement = seenCount < LEARN.PLACEMENT_SEEN;
-  const newTop = placement ? Math.max(top, Math.min(LEARN.PLACEMENT_TIERS, MAX_TIER)) : top;
-  if (retry && !itemById(retry)) retry = null;
+  const newTop = placement ? Math.max(top, Math.min(D.place, MAX_TIER)) : top;
+  if (retry && (!itemById(retry) || itemById(retry).tier < D.lo)) retry = null;
   const seen = items.filter((it) => stats[it.id] && stats[it.id].count && it.id !== retry);
   const unseen = items.filter((it) => !(stats[it.id] && stats[it.id].count) && it.tier <= newTop && it.id !== retry);
   const w = (it) => itemWeight(it, stats[it.id], round);
@@ -139,7 +153,7 @@ export function pickLevelItems({ stats = {}, round = 0, count = 10, retry = null
   const pickNew = () => {
     if (!unseen.length) return false;
     let i;
-    if (placement) { // stratified across early tiers: a quick check of what's already known
+    if (placement && newTop > D.lo) { // stratified across the band's first tiers: a quick check of what's already known
       const tiers = [...new Set(unseen.map((it) => it.tier))];
       const t = tiers[Math.floor(rnd() * tiers.length)];
       const pool = unseen.map((it, k) => [it, k]).filter(([it]) => it.tier === t);
@@ -182,5 +196,5 @@ export function pickLevelItems({ stats = {}, round = 0, count = 10, retry = null
   for (let i = chosen.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [chosen[i], chosen[j]] = [chosen[j], chosen[i]]; }
   const ids = chosen.map((it) => it.id);
   if (retry) { const lo = Math.ceil(count / 2); ids.splice(Math.min(ids.length, lo + Math.floor(rnd() * (count - lo))), 0, retry); }
-  return { ids, tier: top, placement, quota };
+  return { ids, tier: top, placement, quota, diff: D.d };
 }

@@ -1,5 +1,5 @@
 import { allItems, itemById, checkAnswer, NOTES, unitInfo, tierName, MAX_TIER } from './lang.js';
-import { pickLevelItems, applyAttempt, isMastered, isLearned, status, ewmaRatio, tierStats, unlockedTier, LEARN } from './learn.js';
+import { DIFFS, DEFAULT_DIFF, diffInfo, pickLevelItems, applyAttempt, isMastered, isLearned, status, ewmaRatio, tierStats, unlockedTier, LEARN } from './learn.js';
 import { UNITS, TIERS } from './curriculum.js';
 import { initAudio, sfx } from './audio.js';
 import { Voice } from './speech.js';
@@ -43,9 +43,15 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('sj_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('sj_' + k, JSON.stringify(v)); } catch {} },
 };
+// ---------- Difficulty (start-screen selector; remembered) ----------
+let diff = diffInfo(store.get('diff', DEFAULT_DIFF)).d;
+/** Per-difficulty keys: MEDIUM keeps the original (cloud-synced) keys so existing progress is untouched. */
+const dk = (k) => (diff === DEFAULT_DIFF ? k : k + '.d' + diff);
+const getTier = () => store.get(dk('tier'), diffInfo(diff).start);
+const setTier = (t) => store.set(dk('tier'), t);
 function benchmarkFor(level) {
-  const best = store.get('bestAvg', {});
-  return best[level] ?? store.get('lastAvg', null);
+  const best = store.get(dk('bestAvg'), {});
+  return best[level] ?? store.get(dk('lastAvg'), null);
 }
 
 // ---------- Monster preference (start-screen toggle; default ON) ----------
@@ -65,6 +71,25 @@ function setMonsterOn(on) {
 }
 syncMonsterBtn();
 ui.monsterBtn.addEventListener('click', (e) => { e.stopPropagation(); setMonsterOn(!monsterOn); });
+
+function syncDiff() {
+  const box = $('diffSel'); if (!box) return;
+  box.querySelectorAll('button').forEach((b) => { const on = +b.dataset.d === diff; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
+  const d = diffInfo(diff); const bl = $('diffBlurb'); if (bl) bl.textContent = d.blurb;
+}
+function setDiff(d) {
+  const nd = diffInfo(d).d; if (nd === diff) return;
+  diff = nd; store.set('diff', diff); retryNext = null; syncDiff();
+  try { updateProgressLine(); } catch (_) {}
+}
+{
+  const box = $('diffSel');
+  if (box) {
+    box.innerHTML = DIFFS.map((d) => `<button type="button" role="radio" data-d="${d.d}" aria-label="${d.name}">${d.name.replace(' ', '<br>')}</button>`).join('');
+    box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); setDiff(+b.dataset.d); });
+  }
+  syncDiff();
+}
 
 // ---------- Per-item stats (all attempts ever) ----------
 function recordAttempt(id, secs, solved) {
@@ -105,7 +130,7 @@ function unitBar(items, st) {
 export function statsHTML(levelIds = null, compact = false) {
   const st = store.get('stats', {});
   const items = allItems();
-  const top = unlockedTier(st, store.get('tier', 1));
+  const top = unlockedTier(st, getTier(), diffInfo(diff).start);
   const all = unitBar(items, st);
   let html = `<div class="sumrow"><span><b>${all.c.mastered + all.c.learned}</b> of ${items.length} learned</span><span>✓ ${all.c.mastered} mastered</span><span>${all.c.once + all.c.missed} practising</span><span>${all.c.never} never right</span><span>Tier ${top} of ${MAX_TIER} unlocked</span></div>`;
   if (levelIds) html += `<div class="statsgrid">${levelIds.map((id) => tileHTML(itemById(id), st[id], true)).join('')}</div>`;
@@ -182,8 +207,8 @@ function wrapText(text, maxW) {
 }
 function newLevel() {
   const round = store.get('rounds', 0) + 1; store.set('rounds', round);
-  const pick = pickLevelItems({ stats: store.get('stats', {}), round, count: CONFIG.BALLS_PER_LEVEL, retry: retryNext, tier: store.get('tier', 1) });
-  store.set('tier', Math.max(pick.tier, store.get('tier', 1)));
+  const pick = pickLevelItems({ stats: store.get('stats', {}), round, count: CONFIG.BALLS_PER_LEVEL, retry: retryNext, tier: getTier(), diff });
+  setTier(Math.max(pick.tier, getTier()));
   retryNext = null;
   let x = 760;
   const balls = pick.ids.map((id) => {
@@ -428,7 +453,7 @@ $('statsClose').addEventListener('click', (e) => { e.stopPropagation(); statsOv.
 function updateProgressLine() {
   if (!ui.progress) return;
   const st = store.get('stats', {});
-  const top = unlockedTier(st, store.get('tier', 1));
+  const top = unlockedTier(st, getTier(), diffInfo(diff).start);
   const learned = allItems().filter((it) => isLearned(st[it.id])).length;
   ui.progress.innerHTML = learned || Object.keys(st).length
     ? `CLEARANCE TIER ${top} · <b>${escH(tierName(top))}</b> · ${learned}/${allItems().length} TARGETS LEARNED`
@@ -502,22 +527,22 @@ function levelComplete() {
   mode = 'over';
   sfx.levelUp();
   const avg = S.solvedTimes.reduce((a, b) => a + b, 0) / S.solvedTimes.length;
-  const bestMap = store.get('bestAvg', {});
+  const bestMap = store.get(dk('bestAvg'), {});
   const prevBest = bestMap[level];
   const isBest = prevBest == null || avg < prevBest;
   if (isBest) bestMap[level] = +avg.toFixed(2);
   S.bench = bestMap[level]; // HUD "Best" shows the (new) best for the level just finished
   updateHud();
-  store.set('bestAvg', bestMap);
-  store.set('lastAvg', +avg.toFixed(2)); store.set('lastAvgT', Date.now());
+  store.set(dk('bestAvg'), bestMap);
+  store.set(dk('lastAvg'), +avg.toFixed(2)); store.set(dk('lastAvgT'), Date.now());
   totalScore += S.score;
   const doneLevel = level;
   level++;
   store.set('level', level);
   store.set('maxLevel', Math.max(level, store.get('maxLevel', 1)));
   const st = store.get('stats', {});
-  const prevTier = store.get('tier', 1), newTier = unlockedTier(st, prevTier);
-  store.set('tier', newTier);
+  const prevTier = getTier(), newTier = unlockedTier(st, prevTier, diffInfo(diff).start);
+  setTier(newTier);
   cloudSync();
   ui.ovTitle.textContent = `MISSION ${doneLevel} COMPLETE`;
   ui.ovKick.textContent = `¡Nivel ${doneLevel} completo! // DEBRIEF`;
@@ -643,7 +668,7 @@ function updateHud() {
   ui.avg.textContent = a == null ? '–' : a.toFixed(1) + 's';
   ui.best.textContent = S.bench == null ? '–' : S.bench.toFixed(1) + 's';
   ui.avg.parentElement.classList.toggle('slow', S.bench != null && a != null && a > S.bench);
-  if (ui.tier) ui.tier.textContent = S.placement ? `${store.get('tier', 1)} · CAL` : store.get('tier', 1);
+  if (ui.tier) ui.tier.textContent = (S.placement ? `${getTier()} · CAL` : getTier()) + ' · ' + diffInfo(diff).name;
 }
 
 // ---------- Drawing ----------
@@ -1071,4 +1096,4 @@ function frame(now) {
 resize();
 requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
-window.__sj = { get lite() { return LITE; }, store, pickLevelItems, CONFIG, voice, statsHTML, recordAttempt, itemById, get state() { return S; }, get mode() { return mode; }, get monsterOn() { return monsterOn; }, setMonsterOn, startPlay, tryAnswer: (t) => S && S.phase === 'stuck' && tryAnswer(t) };
+window.__sj = { get lite() { return LITE; }, store, pickLevelItems, CONFIG, voice, statsHTML, recordAttempt, itemById, get state() { return S; }, get mode() { return mode; }, get monsterOn() { return monsterOn; }, setMonsterOn, get diff() { return diff; }, setDiff, startPlay, tryAnswer: (t) => S && S.phase === 'stuck' && tryAnswer(t) };
