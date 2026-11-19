@@ -929,7 +929,7 @@ function drawMonster() {
   g.fillStyle = sg; blob(70, -16, 46);
   g.globalCompositeOperation = 'source-over';
   g.restore();
-  if (!eating) {
+  if (!eating && x + 110 > 0) {
     const blink = (t * 2) % 1 < 0.7;
     const bx = x - 20, by = y - 2;
     brackets(bx, by, 125, 78, blink ? 'rgba(255,59,59,0.95)' : 'rgba(255,59,59,0.45)', 14, 1.6);
@@ -1016,6 +1016,7 @@ function resize() {
   canvas.width = Math.round(W * scale * dpr); canvas.height = Math.round(H * scale * dpr);
   canvas.style.width = W * scale + 'px'; canvas.style.height = H * scale + 'px';
   g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+  g.lineJoin = 'round'; g.miterLimit = 2; // no spiky artifacts on stroked HUD text
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
