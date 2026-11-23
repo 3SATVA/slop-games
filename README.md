@@ -18,3 +18,8 @@ Look: tactical HUD reskin. `assets/` holds generated photoreal sprites (sky.jpg,
 - **Accent tolerance:** heard words snap to the item's own words by sound (length-scaled edit distance, English spellings like "Grassy ass", "and ojada"), but the grammatical ending, stem changes and articles must still be right.
 - **Fill-in:** words already heard for a target stay filled; say only the missing word(s), in any order.
 - **Debug:** add `?debug=1` to the URL to see raw recogniser text and every match decision.
+
+## Nov 23 2026: wider difficulty spread + iPhone detection
+- Each difficulty has its own staged pool (src/learn.js `DIFFS`/`diffPool`): ULTRA EASY = single 1–3 syllable words, core first (vaca, perro, agua, rojo, dos); EASY = longer words then 2–3 word phrases; MEDIUM = tiers 1–6 minus the ULTRA EASY words; HARD = sentences only (tiers 4–8); ULTRA HARD = tiers 8–10. Reviews stay inside the pool. Easy levels open stages slowly (70%/60% learned, no placement shortcut).
+- Leniency by difficulty (`checkAnswer(item, text, prior, lenient)`): 2 = EASY/ULTRA EASY (article, gender/endings, similar sounds forgiven), 1 = MEDIUM (article, o/a endings, stem slips forgiven), 0 = HARD/ULTRA HARD (grammar checked). English-looking transcripts get at least MEDIUM leniency.
+- iPhone: `continuous=false` single-utterance sessions re-armed ~60 ms after each end (`?single=1` forces this mode elsewhere for testing); es-MX ↔ es-US alternates when results look English; big "HEARD ›" line in the target panel.

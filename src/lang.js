@@ -308,8 +308,12 @@ function covers(seq, got) {
  * ok only when one utterance contains the whole answer (any accepted variant), with at most a few words after it
  * and no negation right before it. Accents/punctuation/case never matter; grammar (endings, gender, word order) does.
  */
+const EN_HINT = new Set(['the', 'and', 'is', 'it', 'you', 'what', 'this', 'that', 'of', 'to', 'back', 'are', 'was', 'have', 'okay', 'yeah', 'like', 'with']);
 export function checkAnswer(item, text, prior, lenient = 0) {
   LV = lenient | 0;
+  // the recogniser wrote English: be at least MEDIUM-lenient so sound-alikes can still map onto the Spanish words
+  const ew = String(text || '').toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  if (LV < 1 && ew.length && ew.filter((x) => EN_HINT.has(x)).length / ew.length >= 0.3) LV = 1;
   const raw = segments(text);
   const segs = [];
   for (const seg of raw) for (const v of variants(item, seg)) if (!segs.includes(v)) segs.push(v);

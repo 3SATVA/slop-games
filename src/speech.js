@@ -5,6 +5,7 @@
 // - "not-allowed" is only treated as a hard block when the Permissions API says so;
 //   otherwise it usually means "restart outside a gesture was refused" -> wait for a tap.
 const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+export const IS_IOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 // ---------- Transcript assembly (pure; unit-tested) ----------
@@ -15,6 +16,10 @@ const norm = (w) => String(w).toLowerCase().normalize('NFD').replace(/[\u0300-\u
 const words = (s) => String(s || '').split(/\s+/).filter(Boolean);
 function commonPrefix(a, b) { let i = 0; while (i < a.length && i < b.length && norm(a[i]) === norm(b[i])) i++; return i; }
 export const GAP_MS = 1300; // a pause this long between words starts a new utterance
+
+const EN_WORDS = new Set(['the', 'and', 'is', 'it', 'you', 'what', 'this', 'that', 'my', 'with', 'of', 'to', 'back', 'are', 'was', 'have', 'i\'m', 'okay', 'yeah', 'just', 'like']);
+/** Does this text look like the recogniser switched to English? */
+export const looksEnglish = (t) => { const w = String(t).toLowerCase().split(/[^a-z']+/).filter(Boolean); return w.length > 0 && w.filter((x) => EN_WORDS.has(x)).length / w.length >= 0.3; };
 
 export class Transcript {
   constructor() { this.begin(0); }
@@ -84,8 +89,9 @@ export class Voice {
     this.needsTap = false; this.blocked = false; this.paused = false;
     this.tx = new Transcript(); this.onDebug = null; this.events = 0;
     this.lastActivity = 0; this.lastStartAt = 0; this.fails = 0; this.lastError = '';
-    this.restartTimer = null;
+    this.restartTimer = null; this.busyTries = 0; this.englishHits = 0;
     this.langs = ['es-MX', 'es-US', 'es-419', 'es-ES', 'es']; this.li = 0;
+    this.singleShot = IS_IOS || (typeof location !== 'undefined' && /[?&]single=1\b/.test(location.search));
     if (!SR) { onStatus('unsupported'); return; }
     this._make();
     setInterval(() => this._watchdog(), 1500);
@@ -97,11 +103,14 @@ export class Voice {
     if (this.rec) { const o = this.rec; o.onstart = o.onresult = o.onerror = o.onend = o.onaudiostart = o.onsoundstart = o.onspeechstart = null; try { o.abort(); } catch (_) {} }
     const r = (this.rec = new SR());
     this.running = false; this.starting = false;
-    r.lang = this.langs[this.li]; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
+    r.lang = this.langs[this.li];
+    // iOS: short single-utterance sessions restarted right away are far more reliable than one long continuous session
+    // (continuous sessions on iOS clog, never finalise and silently go deaf). Elsewhere: continuous.
+    r.continuous = !this.singleShot; r.interimResults = true; r.maxAlternatives = 5;
     const alive = () => { this.lastActivity = performance.now(); };
     r.onaudiostart = r.onsoundstart = r.onspeechstart = alive;
     r.onstart = () => {
-      alive(); this.tx.begin(now()); this._dbg({ kind: 'start', lang: r.lang }); this.running = true; this.starting = false; this.needsTap = false; this.blocked = false;
+      this.busyTries = 0; alive(); this.tx.begin(now()); this._dbg({ kind: 'start', lang: r.lang }); this.running = true; this.starting = false; this.needsTap = false; this.blocked = false;
       this.lastError = ''; this.onStatus('listening');
     };
     r.onresult = (e) => {
@@ -117,6 +126,9 @@ export class Voice {
       this._dbg({ kind: 'result', paused: this.paused, idx: e.resultIndex, raw: list.map((x) => (x.isFinal ? 'F:' : 'i:') + x.alts.join(' | ')), out });
       if (this.paused) return; // don't hear our own speechSynthesis (resume() re-marks, so this text is never matched)
       if (!out.fresh) return;
+      // English-looking text in single-shot mode: alternate es-MX ↔ es-US for the next sessions (some iPhones do better with one)
+      if (looksEnglish(out.display)) { if (++this.englishHits >= 2 && this.singleShot && this.li <= 1) { this.li = 1 - this.li; this.englishHits = 0; try { r.lang = this.langs[this.li]; } catch (_) {} this._dbg({ kind: 'lang', lang: this.langs[this.li] }); } }
+      else this.englishHits = 0;
       this.onText(out.text, out.display, { startedAt: out.startedAt, interim: !list.length || !list[list.length - 1].isFinal });
     };
     r.onerror = (e) => {
@@ -148,7 +160,7 @@ export class Voice {
   _scheduleRestart() {
     clearTimeout(this.restartTimer);
     // back off on repeated failures (network/audio-capture loops), max 5s
-    const delay = Math.min(5000, 200 * Math.pow(2, Math.min(this.fails, 5)));
+    const delay = this.fails ? Math.min(5000, 200 * Math.pow(2, Math.min(this.fails, 5))) : this.singleShot ? 60 : 150; // re-arm fast
     this.restartTimer = setTimeout(() => this._start(), delay);
   }
   _start() {
@@ -157,7 +169,10 @@ export class Voice {
     try { this.rec.start(); }
     catch (err) {
       this.starting = false;
-      if (err && err.name === 'InvalidStateError') { this.running = true; return; } // already running
+      if (err && err.name === 'InvalidStateError') { // usually: the last session hasn't finished ending yet (iOS) -> try again shortly
+        if (++this.busyTries > 3) { this.running = true; this.busyTries = 0; return; } // really already running
+        clearTimeout(this.restartTimer); this.restartTimer = setTimeout(() => this._start(), 250); return;
+      }
       this.lastError = (err && err.message) || String(err); this.onStatus('error', this.lastError);
     }
   }

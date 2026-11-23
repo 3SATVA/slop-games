@@ -31,7 +31,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('game'), g = canvas.getContext('2d');
 const ui = {
   level: $('hLevel'), balls: $('hBalls'), score: $('hScore'), avg: $('hAvg'), best: $('hBest'), tier: $('hTier'),
-  mic: $('mic'), transcript: $('transcript'), stuck: $('stuckPanel'), stuckNum: $('stuckNum'), note: $('stuckNote'),
+  mic: $('mic'), transcript: $('transcript'), heard: $('heard'), stuck: $('stuckPanel'), stuckNum: $('stuckNum'), note: $('stuckNote'),
   ansCard: $('answerCard'), ansBody: $('answerBody'), ansBar: $('answerBar'), ansBtn: $('gotIt'),
   slots: $('slots'), timer: $('timerFill'), overlay: $('overlay'), ovTitle: $('ovTitle'), ovBody: $('ovBody'),
   ovBtn: $('ovBtn'), monsterBtn: $('monsterBtn'), keypad: $('keypad'), typed: $('typed'), kbToggle: $('kbToggle'), legend: $('legend'),
@@ -261,8 +261,17 @@ function micHint() {
 ui.mic.addEventListener('click', (e) => { e.stopPropagation(); initAudio(); voice.restart(); });
 // any tap/click is a user gesture: use it to revive the recogniser if it's down (Safari needs gestures)
 window.addEventListener('pointerdown', () => { if (voice.wanted && !voice.running && !voice.starting) { voice.needsTap ? voice.restart() : voice.ensure(); } }, true);
+// big "HEARD › …" line in the target panel: shows what the phone heard, then fades (green = accepted, amber = not yet)
+let heardTimer = null, missTimer = null;
+function showHeard(text, cls = '') {
+  if (!ui.heard) return;
+  clearTimeout(missTimer);
+  ui.heard.textContent = text || ''; ui.heard.className = 'on ' + cls;
+  clearTimeout(heardTimer); heardTimer = setTimeout(() => { ui.heard.className = cls; }, 3500);
+}
 function onHeard(fullText, display, meta) {
   ui.transcript.textContent = display || '';
+  if (S && S.phase === 'stuck') showHeard(display, '');
   if (!S || S.phase !== 'stuck') return;
   if (S.grace) {
     // grace window: only accept speech that started before the deadline
@@ -283,12 +292,13 @@ function tryAnswer(text) {
   if (!r.ok && after > before) sfx.ding(Math.min(5, after - 1));
   ui.note.textContent = r.ok ? '' : NOTES[r.note] || '';
   renderSlots();
+  if (ui.heard && ui.heard.textContent) { clearTimeout(missTimer); if (r.ok) ui.heard.classList.add('ok'); else missTimer = setTimeout(() => ui.heard.classList.add('miss'), 1200); }
   if (r.ok) { S.slotState = r.slots; renderSlots(); sfx.ding(3); release(); }
 }
 function submitTyped() {
   const v = ui.typed.value.trim();
   if (!v) return;
-  ui.transcript.textContent = v;
+  ui.transcript.textContent = v; showHeard(v);
   if (S && S.phase === 'stuck' && !S.grace) tryAnswer(v);
   ui.typed.value = '';
 }
@@ -335,7 +345,7 @@ function grab(b) {
   S.grace = null;
   voice.mark();
   voice.ensure();
-  ui.transcript.textContent = ''; ui.note.textContent = '';
+  ui.transcript.textContent = ''; ui.note.textContent = ''; if (ui.heard) { ui.heard.textContent = ''; ui.heard.className = ''; }
   setTimeout(micHint, 1200);
   sfx.squish();
   ui.stuckNum.textContent = b.it.en;

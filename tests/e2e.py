@@ -25,6 +25,7 @@ FAKE_SR = r"""
     r._res.push(res);
     const idx = r._res.length - 1;
     r.onresult && r.onresult({ resultIndex: idx, results: r._res });
+    if (final && !r.continuous) { r._on = false; setTimeout(() => r.onend && r.onend(), 30); } // single-shot session ends after a final result
     return true;
   };
   // sayIOS(text): how iOS Safari reports speech — ONE result holding the whole session so far, never final, resultIndex 0
@@ -265,7 +266,7 @@ with sync_playwright() as pw:
     ok(p.evaluate("__sj.diff") == 5 and 'ULTRA HARD' in p.inner_text('#diffBlurb').upper() or p.evaluate("__sj.diff") == 5, 'ULTRA HARD remembered after reload')
     p.click('#ovBtn'); wait_stuck(p)
     tiers = p.evaluate("__sj.state.balls.map(b => b.it.tier)")
-    ok(min(tiers) >= 7 and max(tiers) >= 9, f'ULTRA HARD mission uses tiers 7–10: {tiers}')
+    ok(min(tiers) >= 8 and max(tiers) >= 9, f'ULTRA HARD mission uses tiers 8–10: {tiers}')
     p.evaluate("(t) => __say(t)", p.evaluate("__sj.state.cur.it.display"))
     p.wait_for_function("Object.keys(__sj.store.get('stats', {})).length >= 1", timeout=5000)
     p.evaluate("__sj.startPlay && 0"); p.context.close()
@@ -273,8 +274,35 @@ with sync_playwright() as pw:
     p.tap('#diffSel button[data-d="1"]'); time.sleep(0.2)
     p.screenshot(path=f'{SHOTS}/16_difficulty_ultra_easy_phone.png')
     p.tap('#ovBtn'); wait_stuck(p)
-    ex = p.evaluate("__sj.state.balls.map(b => b.it.tier + ':' + b.it.display)")
-    ok(all(x.startswith('0:') for x in ex), f'ULTRA EASY mission is starter words: {ex[:5]}')
+    ex = p.evaluate("__sj.state.balls.map(b => b.it.display)")
+    ok(all(len([w for w in x.split(' ') if w.lower() not in ('el', 'la', 'los', 'las')]) == 1 for x in ex), f'ULTRA EASY mission is single easy words: {ex}')
+    p.context.close()
+
+    # ---------- 7c. iPhone mode: single-shot sessions auto re-armed, generous matching, big HEARD line ----------
+    p = new_page(br, 844, 390, mobile=True)
+    p.goto(BASE.split('?')[0] + '?single=1&debug=1'); p.wait_for_function('window.__sj')
+    p.tap('#diffSel button[data-d="1"]'); p.tap('#ovBtn')
+    starts0 = None; shots = 0
+    sloppy = ["(t) => t.replace(/^(el|la|los|las) /i, '')", "(t) => t.replace(/v/g, 'b').replace(/c(?=[aou])/g, 'k')", "(t) => (t.startsWith('la ') ? 'el ' + t.slice(3) : t.startsWith('el ') ? 'la ' + t.slice(3) : t)", "(t) => t.toUpperCase() + '.'"]
+    for i in range(10):
+        cur = wait_stuck(p)
+        p.wait_for_function("__sj.voice.running && window.__srInst._on", timeout=3000)
+        if starts0 is None: starts0 = p.evaluate("window.__srLangs.length")
+        n0 = p.evaluate("window.__srLangs.length")
+        p.evaluate("__say('mmm', true)")  # a miss ends the session; it must re-arm by itself
+        p.wait_for_function("(n) => window.__srLangs.length > n && __sj.voice.running && window.__srInst._on", arg=n0, timeout=3000)
+        if i == 0:
+            time.sleep(0.3); ok(p.evaluate("document.getElementById('heard').textContent") == 'mmm', 'HEARD line shows what the phone heard')
+            p.screenshot(path=f'{SHOTS}/17_heard_line_phone.png'); shots += 1
+        said = p.evaluate(sloppy[i % len(sloppy)], cur['display'])
+        p.evaluate("(t) => __say(t, true)", said)
+        p.wait_for_function("(id) => !__sj.state.cur || __sj.state.cur.id !== id || __sj.mode !== 'play'", arg=cur['id'], timeout=5000)
+    p.wait_for_function("__sj.mode === 'over'", timeout=20000)
+    ok('COMPLETE' in p.inner_text('#ovTitle'), 'ULTRA EASY via single-shot sessions: sloppy answers (no article, b for v, wrong article, caps) all accepted')
+    restarts = p.evaluate("window.__srLangs.length") - starts0
+    ok(restarts >= 18, f'mic re-armed automatically between utterances and targets ({restarts} restarts, no taps)')
+    ok(p.evaluate("__sj.voice.singleShot") is True, 'single-shot mode on (as on iPhone)')
+    ok(not p.errs, 'no page errors (single-shot): ' + '; '.join(p.errs))
     p.context.close()
 
     # ---------- 8. phone-size screenshot (landscape) ----------
