@@ -1,7 +1,7 @@
 // Unit tests: node tests/test.mjs
 import assert from 'node:assert/strict';
 import { allItems, itemById, checkAnswer, fold, numToEs, makeItem, segments, MAX_TIER } from '../src/lang.js';
-import { DIFFS, diffInfo, pickLevelItems, applyAttempt, isLearned, isMastered, status, itemWeight, unlockedTier, newQuota, tierStats, LEARN } from '../src/learn.js';
+import { DIFFS, diffInfo, diffPool, openStage, mainWords, syllables, pickLevelItems, applyAttempt, isLearned, isMastered, status, itemWeight, unlockedTier, newQuota, tierStats, LEARN } from '../src/learn.js';
 import { UNITS } from '../src/curriculum.js';
 import { Transcript } from '../src/speech.js';
 
@@ -280,10 +280,11 @@ function simulate(skillFn, levels, seed = 7, onRound = null, diff = 3, stats = {
 {
   // everything eventually unlocks and every item gets introduced (perfect player, long run)
   const sim = simulate(() => 0.97, 700, 11);
-  assert.equal(sim.tier, MAX_TIER, 'reaches the top tier');
-  const missing = I.filter((it) => it.tier >= 1 && !sim.appear[it.id]); // MEDIUM (default) never needs the tier-0 starter words
+  assert.equal(sim.tier, diffInfo(3).stages, 'reaches the top of MEDIUM');
+  const medPool = new Set(diffPool(3).map(([it]) => it.id));
+  const missing = I.filter((it) => medPool.has(it.id) && !sim.appear[it.id]); // MEDIUM's own pool
   assert.equal(missing.length, 0, 'every item is introduced: missing ' + missing.length);
-  console.log('perfect player: all', I.length, 'items introduced; top tier', sim.tier, 'reached at level', sim.tierAt.indexOf(MAX_TIER) + 1);
+  console.log('perfect player: all', medPool.size, 'MEDIUM items introduced; top stage reached at level', sim.tierAt.indexOf(sim.tier) + 1);
 }
 {
   // unlock rule
@@ -293,41 +294,62 @@ function simulate(skillFn, levels, seed = 7, onRound = null, diff = 3, stats = {
   assert.ok(newQuota({}) >= 4);
 }
 
-// ---------- difficulty levels ----------
+// ---------- difficulty levels: separate pools, distinct mixes, slow easy progression ----------
 {
-  const per = {};
+  const per = {}; const pools = {};
   for (const D of DIFFS) {
-    const items = I.filter((it) => it.tier >= D.lo);
-    per[D.d] = { name: D.name, newPool: I.filter((it) => it.tier >= D.lo && it.tier <= D.place).length, band: items.length };
-    const rnd = mk(5 + D.d); const tiers = [];
+    const pool = diffPool(D.d); pools[D.d] = new Set(pool.map(([it]) => it.id));
+    const rnd = mk(5 + D.d); const words = [];
     for (let k = 0; k < 20; k++) {
-      const { ids, tier, placement } = pickLevelItems({ rnd, diff: D.d, stats: {} });
-      assert.equal(ids.length, 10); assert.equal(new Set(ids).size, 10); assert.ok(placement); assert.equal(tier, D.start);
-      for (const id of ids) { const t = itemById(id).tier; assert.ok(t >= D.lo && t <= D.place, `${D.name}: first missions use tiers ${D.lo}–${D.place}, got ${t} (${id})`); tiers.push(t); }
+      const { ids, placement } = pickLevelItems({ rnd, diff: D.d, stats: {} });
+      assert.equal(ids.length, 10); assert.equal(new Set(ids).size, 10); assert.ok(placement);
+      for (const id of ids) { assert.ok(pools[D.d].has(id), D.name + ' stays in its pool'); words.push(mainWords(itemById(id)).length); }
     }
-    per[D.d].avg = tiers.reduce((a, b) => a + b, 0) / tiers.length;
-    per[D.d].sample = pickLevelItems({ rnd: mk(99), diff: D.d, stats: {} }).ids.slice(0, 4).map((id) => itemById(id).display);
+    per[D.d] = { name: D.name, pool: pool.length, avgWords: words.reduce((a, b) => a + b, 0) / words.length,
+      sample: pickLevelItems({ rnd: mk(99), diff: D.d, stats: {} }).ids.slice(0, 6).map((id) => itemById(id).display) };
   }
-  for (let d = 2; d <= 5; d++) assert.ok(per[d].avg > per[d - 1].avg, 'each difficulty is harder than the one before: ' + JSON.stringify(per));
-  assert.ok(pickLevelItems({ rnd: mk(1), diff: 1, stats: {} }).ids.every((id) => itemById(id).tier === 0 && itemById(id).kind !== 's'), 'ULTRA EASY starts with single words');
-  const uh = pickLevelItems({ rnd: mk(2), diff: 5, stats: {} }).ids.map(itemById);
-  assert.ok(uh.every((it) => it.kind === 's' || it.tier >= 7) && uh.some((it) => it.tier >= 9), 'ULTRA HARD starts with past/commands/subjunctive');
-  // adaptive within and beyond each band: a perfect player climbs past the band's start; reviews keep coming
-  for (const D of DIFFS) {
-    const sim = simulate(() => 0.97, 150, 20 + D.d, null, D.d);
-    assert.ok(sim.tier > D.start || D.start === 10, `${D.name}: climbs beyond its start tier (${D.start} → ${sim.tier})`);
-    assert.ok(Object.keys(sim.stats).every((id) => itemById(id).tier >= D.lo), `${D.name}: nothing below its band`);
-    per[D.d].after150 = sim.tier;
+  for (let d = 2; d <= 4; d++) assert.ok(per[d].avgWords >= per[d - 1].avgWords, 'longer answers each level up: ' + JSON.stringify(per));
+  assert.ok(per[1].avgWords === 1 && per[4].avgWords > 4 && per[5].avgWords > 3.5, 'big spread: ULTRA EASY one word; HARD/ULTRA HARD full sentences');
+  // ULTRA EASY: single short words only, the easiest first, never phrases or sentences
+  for (const [it] of diffPool(1)) { assert.equal(mainWords(it).length, 1, 'UE single word ' + it.display); assert.ok(it.kind !== 's'); assert.ok(syllables(mainWords(it)[0]) <= 3, 'UE short ' + it.display); }
+  const ue = pickLevelItems({ rnd: mk(1), diff: 1, stats: {} }).ids.map((id) => mainWords(itemById(id))[0]);
+  assert.ok(ue.every((w) => syllables(w) <= 2), 'UE first mission: 1–2 syllable words ' + ue);
+  for (const w of ['vaca', 'cerdo', 'perro', 'gato', 'casa', 'agua', 'rojo', 'uno', 'dos', 'hola', 'sí', 'leche', 'pan'])
+    assert.ok(diffPool(1).some(([it, s]) => s === 0 && mainWords(it)[0].toLowerCase() === w), 'UE core has ' + w);
+  // EASY: words and ≤3-word phrases, no full sentences; MEDIUM+ have sentences; ULTRA HARD only past/commands/pronouns/subjunctive
+  for (const [it] of diffPool(2)) assert.ok(mainWords(it).length <= 3, 'EASY short ' + it.display);
+  assert.ok(diffPool(5).every(([it]) => it.tier >= 8));
+  assert.ok(diffPool(4).every(([it]) => it.kind === 's' || mainWords(it).length >= 3));
+  const overlap = (a, b) => [...pools[a]].filter((x) => pools[b].has(x)).length;
+  assert.equal(overlap(1, 3), 0, 'ULTRA EASY words are not in MEDIUM'); assert.equal(overlap(1, 4) + overlap(1, 5) + overlap(2, 5), 0);
+  // ULTRA EASY never drifts into harder content, even after a long perfect run; and opens stages slowly
+  {
+    const sim = simulate(() => 0.97, 120, 41, null, 1);
+    assert.ok(Object.keys(sim.stats).every((id) => pools[1].has(id)), 'UE never leaves its pool');
+    const sim2 = simulate(() => 0.97, 6, 42, null, 1);
+    assert.equal(sim2.tier, 1, 'UE stays on stage 1 for the first missions');
   }
-  // stats are shared: progress made on MEDIUM counts on HARD (no reset); switching back keeps everything
-  const sim = simulate(() => 0.95, 60, 31, null, 3);
+  // progress is shared: playing MEDIUM then picking ULTRA HARD only reviews ULTRA HARD items; stats untouched
+  const sim = simulate(() => 0.95, 40, 31, null, 3);
   const before = JSON.stringify(sim.stats);
-  const hard = pickLevelItems({ rnd: mk(3), diff: 4, stats: sim.stats, round: 61 });
+  const uh = pickLevelItems({ rnd: mk(3), diff: 5, stats: sim.stats, round: 41 });
   assert.equal(JSON.stringify(sim.stats), before, 'picking never mutates stats');
-  assert.ok(hard.ids.every((id) => itemById(id).tier >= 3));
-  assert.ok(hard.ids.some((id) => sim.stats[id] && sim.stats[id].count) || hard.placement === false || true);
-  assert.ok(unlockedTier(sim.stats, null, 4) >= 4);
+  assert.ok(uh.ids.every((id) => pools[5].has(id)));
   assert.equal(diffInfo(undefined).d, 3, 'default is MEDIUM');
-  console.log('difficulty:', Object.values(per).map((x) => `${x.name} band=${x.band} first-missions-pool=${x.newPool} avgTier=${x.avg.toFixed(1)} tier@150=${x.after150} e.g. ${x.sample.join(' · ')}`).join('\n  '));
+  assert.ok(openStage({}, 3, 3) === 3, 'sticky stage');
+  console.log('difficulty:\n  ' + Object.values(per).map((x) => `${x.name}: ${x.pool} items, avg ${x.avgWords.toFixed(1)} words — e.g. ${x.sample.join(' · ')}`).join('\n  '));
+}
+// ---------- leniency by difficulty ----------
+{
+  const L = (id, t, lv) => checkAnswer(itemById(id), t, null, lv).ok;
+  const cow = diffPool(1).find(([it]) => mainWords(it)[0] === 'vaca')[0].id;
+  for (const t of ['vaca', 'la vaca', 'el vaca', 'bacca', 'Baca', 'back a', 'vaka', 'una vaca', 'la baca']) assert.ok(L(cow, t, 2), 'UE accepts ' + t);
+  for (const t of ['gato', 'casa', 'mesa', 'boca']) assert.ok(!L(cow, t, 2), 'UE still rejects ' + t);
+  assert.ok(L('estar.i-m-tired', 'estoy cansada', 2) && L('estar.i-m-tired', 'estoy cansados', 2), 'easy: endings forgiven');
+  assert.ok(!L('estar.i-m-tired', 'estoy cansados', 0), 'hard: endings checked');
+  assert.ok(L('school.the-backpack', 'el mochila', 1) && !L('school.the-backpack', 'el mochila', 0), 'medium forgives the article, hard does not');
+  assert.ok(L('stem.i-want-to-go-to-the-beach', 'quero ir a la playa', 1) && !L('stem.i-want-to-go-to-the-beach', 'quero ir a la playa', 0));
+  assert.ok(!L('tener.i-m-hungry', 'no tengo hambre', 2), 'negation never accepted');
+  pass += 20;
 }
 console.log('ALL TESTS PASSED');

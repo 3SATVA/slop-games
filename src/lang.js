@@ -206,12 +206,33 @@ const stemSlip = (h, v) => { // the classic learner errors on stem-changers: qui
   }
   return false;
 };
+// Leniency for the current check: 0 = strict grammar (HARD, ULTRA HARD), 1 = MEDIUM, 2 = EASY / ULTRA EASY.
+let LV = 0;
+const SIMILAR = ['bpv', 'dt', 'kg', 'sz', 'mn', 'yi', 'ei', 'ou']; // sounds an accent (or the recogniser) mixes up
+const near = (a, b) => a === b || SIMILAR.some((g) => g.includes(a) && g.includes(b));
+/** Edit distance where swapping similar sounds (b/p/v, d/t, e/i, o/u…) only costs half. */
+function soundDist(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : near(a[i - 1], b[j - 1]) ? 0.5 : 1));
+  return d[a.length][b.length];
+}
 function soundsLike(h, v) {
   if (h === v) return true;
   const ph = phon(h), pv = phon(v);
   if (ph === pv) return true;
+  if (LV >= 2) { // EASY levels: generous — endings, gender and stem changes don't matter, similar sounds count half
+    const n = Math.min(ph.length, pv.length);
+    if (n <= 1) return false;
+    const tol = n <= 3 ? 0 : n <= 4 ? 0.5 : n <= 6 ? 1 : n <= 8 ? 1.5 : 2;
+    if (!near(ph[0], pv[0]) && !(VOWELS.includes(ph[0]) && VOWELS.includes(pv[0])) && soundDist(ph, pv) > 0.5) return false;
+    return soundDist(ph, pv) <= tol;
+  }
   const tol = tolerance(Math.min(pv.length, ph.length));
-  if (!tol || ending(ph) !== ending(pv) || stemSlip(h, v) || Math.abs(ph.length - pv.length) > tol) return false;
+  if (LV >= 1 && tol && stemSlip(h, v)) return lev(ph, pv) <= tol; // MEDIUM: quero for quiero is fine
+  const endOk = LV >= 1 ? ending(ph).slice(1) === ending(pv).slice(1) : ending(ph) === ending(pv); // MEDIUM: o/a may differ, -s/-n must match
+  if (!tol || !endOk || stemSlip(h, v) || Math.abs(ph.length - pv.length) > tol) return false;
   if (ph[0] !== pv[0] && !(VOWELS.includes(ph[0]) && VOWELS.includes(pv[0]))) return false; // same first sound
   return lev(ph, pv) <= tol;
 }
@@ -242,7 +263,9 @@ function snapOne(h, V) {
   for (const m of EN_ALIKE[h] || []) if (V.has(m)) return m;
   let best = null, bd = 99;
   const real = known().has(h);
-  for (const v of V) if (soundsLike(h, v) && (!real || phon(h) === phon(v) || Math.min(h.length, v.length) >= 6)) { const d = lev(phon(h), phon(v)); if (d < bd) { bd = d; best = v; } else if (d === bd) best = null; }
+  // a heard REAL word (hermana, nuevo, rosa) only stands in for another when it's a near-identical sound or just a plural -s
+  const realOk = (v) => (LV < 2 ? phon(h) === phon(v) || Math.min(h.length, v.length) >= 6 : soundDist(phon(h), phon(v)) <= 0.5 || h === v + 's' || v === h + 's');
+  for (const v of V) if (soundsLike(h, v) && (!real || realOk(v))) { const d = soundDist(phon(h), phon(v)); if (d < bd) { bd = d; best = v; } else if (d === bd) best = null; }
   return best || h;
 }
 /** Heard words → the item's own words where they sound the same (fillers dropped, split words re-joined: "la piz", "and ojada"). */
@@ -260,7 +283,8 @@ function snapWords(item, w0) {
         const j = parts.join('');
         const j2 = parts.map((y) => (EN_ALIKE[y] || [y])[0]).join(''); // "and ojada" → en+ojada
         if (j.length < 4) continue;
-        const hit = [...V].find((v) => v.length >= 4 && (soundsLike(j, v) || soundsLike(j2, v)));
+        const lv = LV; LV = 0; // joining split words: strict matching only
+        const hit = [...V].find((v) => v.length >= 4 && (soundsLike(j, v) || soundsLike(j2, v))); LV = lv;
         if (hit) { joined = [hit, n]; break; }
       }
       if (joined) { out.push(joined[0]); k += joined[1] - 1; continue; }
@@ -284,7 +308,8 @@ function covers(seq, got) {
  * ok only when one utterance contains the whole answer (any accepted variant), with at most a few words after it
  * and no negation right before it. Accents/punctuation/case never matter; grammar (endings, gender, word order) does.
  */
-export function checkAnswer(item, text, prior) {
+export function checkAnswer(item, text, prior, lenient = 0) {
+  LV = lenient | 0;
   const raw = segments(text);
   const segs = [];
   for (const seg of raw) for (const v of variants(item, seg)) if (!segs.includes(v)) segs.push(v);
@@ -297,7 +322,7 @@ export function checkAnswer(item, text, prior) {
         if (w.length - 1 - j > MAX_EXTRA) break; // too many words after it: a guess list, not an answer
         if (!item.re.test(' ' + w.slice(i, j + 1).join(' ') + ' ')) continue;
         if (i > 0 && NEG.has(w[i - 1]) && !item.startsNeg) continue; // "no tengo hambre" ≠ "tengo hambre"
-        if (item.optArt && i > 0 && DET.has(w[i - 1]) && w[i - 1] !== w[i]) continue; // "el mochila" ≠ "mochila" (a stutter "la la mochila" is fine)
+        if (LV < 1 && item.optArt && i > 0 && DET.has(w[i - 1]) && w[i - 1] !== w[i]) continue; // "el mochila" ≠ "mochila" (a stutter "la la mochila" is fine)
         ok = true; break outer;
       }
     }
@@ -313,7 +338,7 @@ export function checkAnswer(item, text, prior) {
     w.forEach((x, k) => {
       if (!V.has(x)) return;
       // nouns: a wrong article right before the noun ("el mochila") doesn't count
-      if (item.kind === 'n' && k > 0 && DET.has(w[k - 1]) && item.nounArts.some(({ art, noun }) => fold(noun) === x && ALL_ART.includes(w[k - 1]) && w[k - 1] !== art && w[k - 1] !== ART[art])) return;
+      if (LV < 1 && item.kind === 'n' && k > 0 && DET.has(w[k - 1]) && item.nounArts.some(({ art, noun }) => fold(noun) === x && ALL_ART.includes(w[k - 1]) && w[k - 1] !== art && w[k - 1] !== ART[art])) return;
       got.add(x);
     });
   }

@@ -1,5 +1,5 @@
 import { allItems, itemById, checkAnswer, NOTES, unitInfo, tierName, MAX_TIER } from './lang.js';
-import { DIFFS, DEFAULT_DIFF, diffInfo, pickLevelItems, applyAttempt, isMastered, isLearned, status, ewmaRatio, tierStats, unlockedTier, LEARN } from './learn.js';
+import { DIFFS, DEFAULT_DIFF, diffInfo, openStage, pickLevelItems, applyAttempt, isMastered, isLearned, status, ewmaRatio, tierStats, unlockedTier, LEARN } from './learn.js';
 import { UNITS, TIERS } from './curriculum.js';
 import { initAudio, sfx } from './audio.js';
 import { Voice } from './speech.js';
@@ -47,8 +47,11 @@ const store = {
 let diff = diffInfo(store.get('diff', DEFAULT_DIFF)).d;
 /** Per-difficulty keys: MEDIUM keeps the original (cloud-synced) keys so existing progress is untouched. */
 const dk = (k) => (diff === DEFAULT_DIFF ? k : k + '.d' + diff);
-const getTier = () => store.get(dk('tier'), diffInfo(diff).start);
-const setTier = (t) => store.set(dk('tier'), t);
+const tierKey = () => (diff === DEFAULT_DIFF ? 'tier' : 'stg.d' + diff); // new keys: old per-difficulty tiers used another scale
+const getTier = () => store.get(tierKey(), 1); // 1-based stage of this difficulty (MEDIUM: the real tier number)
+const bandTier = (st) => openStage(st, diff, getTier() - 1) + 1;
+const stageLabel = (t) => (diff === DEFAULT_DIFF ? `TIER ${t}: <b>${escH(tierName(t))}</b>` : `${diffInfo(diff).name} STAGE <b>${t}/${diffInfo(diff).stages}</b>`);
+const setTier = (t) => store.set(tierKey(), t);
 function benchmarkFor(level) {
   const best = store.get(dk('bestAvg'), {});
   return best[level] ?? store.get(dk('lastAvg'), null);
@@ -130,7 +133,7 @@ function unitBar(items, st) {
 export function statsHTML(levelIds = null, compact = false) {
   const st = store.get('stats', {});
   const items = allItems();
-  const top = unlockedTier(st, getTier(), diffInfo(diff).start);
+  const top = unlockedTier(st, store.get('tier', 1));
   const all = unitBar(items, st);
   let html = `<div class="sumrow"><span><b>${all.c.mastered + all.c.learned}</b> of ${items.length} learned</span><span>✓ ${all.c.mastered} mastered</span><span>${all.c.once + all.c.missed} practising</span><span>${all.c.never} never right</span><span>Tier ${top} of ${MAX_TIER} unlocked</span></div>`;
   if (levelIds) html += `<div class="statsgrid">${levelIds.map((id) => tileHTML(itemById(id), st[id], true)).join('')}</div>`;
@@ -271,7 +274,7 @@ function onHeard(fullText, display, meta) {
 const RANK = { miss: 0, close: 1, got: 2 };
 function tryAnswer(text) {
   const b = S.cur; if (!b) return;
-  const r = checkAnswer(b.it, text, S.got); // words already got stay got: just say the missing ones
+  const r = checkAnswer(b.it, text, S.got, diffInfo(diff).lenient); // words already got stay got: just say the missing ones
   S.got = r.got;
   dbg(`check "${b.it.display}" → ${r.ok ? 'ACCEPT' : 'no'}${r.note ? ' (' + r.note + ')' : ''} [${r.slots.map((x) => x.state[0]).join('')}]`);
   const before = S.slotState.filter((s) => s.state === 'got').length;
@@ -453,10 +456,10 @@ $('statsClose').addEventListener('click', (e) => { e.stopPropagation(); statsOv.
 function updateProgressLine() {
   if (!ui.progress) return;
   const st = store.get('stats', {});
-  const top = unlockedTier(st, getTier(), diffInfo(diff).start);
+  const top = bandTier(st);
   const learned = allItems().filter((it) => isLearned(st[it.id])).length;
   ui.progress.innerHTML = learned || Object.keys(st).length
-    ? `CLEARANCE TIER ${top} · <b>${escH(tierName(top))}</b> · ${learned}/${allItems().length} TARGETS LEARNED`
+    ? `${stageLabel(top)} · ${learned}/${allItems().length} TARGETS LEARNED`
     : `${allItems().length} TARGETS IN DATABASE · first missions calibrate to what you already know`;
 }
 updateProgressLine();
@@ -541,7 +544,7 @@ function levelComplete() {
   store.set('level', level);
   store.set('maxLevel', Math.max(level, store.get('maxLevel', 1)));
   const st = store.get('stats', {});
-  const prevTier = getTier(), newTier = unlockedTier(st, prevTier, diffInfo(diff).start);
+  const prevTier = getTier(), newTier = bandTier(st);
   setTier(newTier);
   cloudSync();
   ui.ovTitle.textContent = `MISSION ${doneLevel} COMPLETE`;
@@ -549,7 +552,7 @@ function levelComplete() {
   ui.ovBody.innerHTML = `<div class="sumrow"><span>AVG RESPONSE <b>${avg.toFixed(1)}s</b>/target` +
     (isBest ? ' · <b class="ok">NEW BEST</b>' : ` (best ${prevBest.toFixed(1)}s)`) + `</span><span>SCORE <b>${S.score}</b></span></div>` +
     `<small class="dim">The kraken drone closes in when you're slower than your best.</small>` +
-    (newTier > prevTier ? `<div class="unlock">CLEARANCE UPGRADED → TIER ${newTier}: <b>${escH(tierName(newTier))}</b></div>` : '') +
+    (newTier > prevTier ? `<div class="unlock">CLEARANCE UPGRADED → ${stageLabel(newTier)}</div>` : '') +
     `<h2>Mission debrief</h2>` + statsHTML(S.balls.map((b) => b.id), true);
   ui.overlay.querySelector('.card').classList.add('wide');
   ui.ovBtn.textContent = `LAUNCH MISSION ${level} ▶`;

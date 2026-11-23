@@ -22,17 +22,77 @@ export const LEARN = {
 };
 
 // ---------- Difficulty ----------
-// Each difficulty is a band of tiers: new items come from `lo` upward, it opens at `start`, the first (placement)
-// levels sample up to `place`, and it keeps unlocking harder tiers beyond as you learn. Stats are shared by item.
+// Each difficulty has its OWN pool of items, split into stages (easy → hard). A level draws new items from the open
+// stages, reviews only items from this pool, and opens the next stage when enough of the current one is learned.
+// Stats are per item and shared, so switching difficulty never loses progress.
+const ARTS = new Set(['el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas']);
+/** The words you actually have to say (a noun's article doesn't count: "la vaca" → ["vaca"]). */
+export function mainWords(it) {
+  if (it._main) return it._main;
+  const w = it.display.replace(/[¿?¡!.,]/g, '').split(/\s+/).filter(Boolean);
+  return (it._main = it.kind === 'n' && w.length > 1 && ARTS.has(w[0].toLowerCase()) ? w.slice(1) : w);
+}
+/** Rough Spanish syllable count (vowel groups; a/e/o next to each other split). */
+export function syllables(word) {
+  const w = String(word).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zñü]/g, '').replace(/qu|gu(?=[ei])/g, 'k').replace(/y$/, 'i');
+  let n = 0; for (const v of w.match(/[aeiouü]+/g) || []) n += 1 + (v.match(/[aeo](?=[aeo])/g) || []).length;
+  return Math.max(1, n);
+}
+// ULTRA EASY core: very common, concrete, short, easy to say (shown first)
+const CORE = new Set(['vaca', 'cerdo', 'perro', 'gato', 'pato', 'oso', 'león', 'tigre', 'mono', 'toro', 'pez', 'rana', 'burro', 'sol', 'luna', 'flor', 'casa',
+  'agua', 'leche', 'pan', 'uva', 'pera', 'coco', 'limón', 'mango', 'papa', 'pizza', 'foto', 'robot', 'sí', 'no', 'hola', 'adiós', 'uno', 'dos', 'tres',
+  'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'rojo', 'azul', 'verde', 'negro', 'blanco', 'mesa', 'cama', 'libro', 'mano', 'pie',
+  'boca', 'café', 'té', 'queso', 'huevo', 'sopa', 'arroz', 'globo', 'mapa', 'niño', 'niña', 'bebé', 'grande', 'malo', 'bueno', 'triste', 'feliz', 'gracias', 'nuevo']);
+// abstract / tricky words kept out of the easy pools
+const NOT_EASY = new Set(['salud', 'vamos', 'claro', 'porque', 'gente', 'cuenta', 'talla', 'ciencias', 'trastes', 'clóset', 'gripa', 'cuál', 'quién', 'cuántos', 'cuánto', 'muebles', 'shorts', 'jeans', 'menú']);
+const w1 = (it) => mainWords(it).length === 1;
+const key = (it) => mainWords(it).map((x) => x.toLowerCase()).join(' ');
+const easyWord = (it) => w1(it) && it.tier <= 2 && it.kind !== 's' && !NOT_EASY.has(key(it));
+const nWordsSaid = (it) => mainWords(it).length;
+const ueStage = (it) => (!easyWord(it) ? -1 : CORE.has(key(it)) ? 0 : syllables(key(it)) <= 2 ? 1 : syllables(key(it)) === 3 && it.tier <= 1 ? 2 : -1);
 export const DIFFS = [
-  { d: 1, key: 'ultra-easy', name: 'ULTRA EASY', lo: 0, start: 0, place: 0, blurb: 'Single words: animals, food, colors, numbers — la vaca, el cerdo' },
-  { d: 2, key: 'easy', name: 'EASY', lo: 0, start: 1, place: 1, blurb: 'Basic words + first phrases: school, family, greetings' },
-  { d: 3, key: 'medium', name: 'MEDIUM', lo: 1, start: 1, place: 3, blurb: 'Spanish 1: nouns, ser/estar, tener, present tense' },
-  { d: 4, key: 'hard', name: 'HARD', lo: 3, start: 4, place: 6, blurb: 'Full sentences: verbs, gustar, stem-changers, reflexives' },
-  { d: 5, key: 'ultra-hard', name: 'ULTRA HARD', lo: 7, start: 8, place: 10, blurb: 'Preterite vs imperfect, commands, pronouns, subjunctive' },
+  { d: 1, key: 'ultra-easy', name: 'ULTRA EASY', lenient: 2, blurb: 'One easy word at a time — vaca, perro, agua, rojo, dos. Article optional.',
+    stageOf: ueStage, stages: 3, place: 0, unlock: 0.7 },
+  { d: 2, key: 'easy', name: 'EASY', lenient: 2, blurb: 'Longer everyday words, then short 2–3 word phrases — por favor, la camisa roja',
+    stageOf: (it) => {
+      if (it.tier > 3 || NOT_EASY.has(key(it))) return -1;
+      const u = ueStage(it); if (u === 0 || u === 1) return -1; // the easiest words stay in ULTRA EASY
+      const n = nWordsSaid(it);
+      if (n === 1) return it.kind !== 's' && it.tier <= 2 ? 0 : -1;
+      if (n === 2) return it.tier <= 2 ? 1 : 2;
+      if (n === 3 && it.kind !== 's') return 2;
+      return -1;
+    },
+    stages: 3, place: 0, unlock: 0.6 },
+  { d: 3, key: 'medium', name: 'MEDIUM', lenient: 1, blurb: 'Spanish 1: ser/estar, tener, present tense, gustar — sentences start here',
+    stageOf: (it) => (it.tier >= 1 && it.tier <= 6 && ueStage(it) < 0 ? it.tier - 1 : -1), stages: 6, place: 2, unlock: LEARN.UNLOCK_LEARNED },
+  { d: 4, key: 'hard', name: 'HARD', lenient: 0, blurb: 'Full sentences only: stem-changers, reflexives, questions, the past — grammar checked',
+    stageOf: (it) => (it.tier >= 4 && it.tier <= 8 && (it.kind === 's' || nWordsSaid(it) >= 3) ? it.tier - 4 : -1), stages: 5, place: 1, unlock: LEARN.UNLOCK_LEARNED },
+  { d: 5, key: 'ultra-hard', name: 'ULTRA HARD', lenient: 0, blurb: 'Preterite vs imperfect, commands, pronouns, subjunctive — grammar checked',
+    stageOf: (it) => (it.tier >= 9 ? it.tier - 9 : it.tier === 8 ? 0 : -1), stages: 2, place: 1, unlock: LEARN.UNLOCK_LEARNED },
 ];
 export const DEFAULT_DIFF = 3;
 export const diffInfo = (d) => DIFFS.find((x) => x.d === +d) || DIFFS.find((x) => x.d === DEFAULT_DIFF);
+/** This difficulty's items, each with its stage. */
+export function diffPool(diff) {
+  const D = diffInfo(diff);
+  if (D._pool) return D._pool;
+  return (D._pool = allItems().map((it) => [it, D.stageOf(it)]).filter(([, s]) => s >= 0));
+}
+/** Highest open stage (0-based) for a difficulty; sticky never goes down. */
+export function openStage(stats = {}, diff = DEFAULT_DIFF, sticky = 0) {
+  const D = diffInfo(diff); const per = [];
+  for (const [it, s] of diffPool(diff)) {
+    const t = per[s] || (per[s] = { total: 0, seen: 0, learned: 0, firstN: 0, firstOk: 0 });
+    t.total++; const e = stats[it.id]; if (!e || !e.count) continue;
+    t.seen++; if (isLearned(e)) t.learned++; if (e.f != null) { t.firstN++; t.firstOk += e.f ? 1 : 0; }
+  }
+  const open = (t) => !!t && (t.learned / t.total >= D.unlock ||
+    (D.lenient < 2 && t.firstN >= LEARN.UNLOCK_PLACE_N && t.firstOk / t.firstN >= LEARN.UNLOCK_PLACE_ACC) ||
+    (t.seen / t.total >= 0.9 && t.learned / t.total >= 0.3));
+  let s = 0; while (s < D.stages - 1 && open(per[s])) s++;
+  return Math.max(s, Math.min(D.stages - 1, sticky || 0));
+}
 
 const blank = () => ({ sum: 0, count: 0, fails: 0, solved: 0, hist: [], streak: 0, last: 0 });
 /** Apply one attempt to a stats entry (mutates + returns it). */
@@ -139,27 +199,33 @@ const isSentence = (it) => it.goo === 'sentence' || it.goo === 'past' || it.kind
  */
 export function pickLevelItems({ stats = {}, round = 0, count = 10, retry = null, rnd = Math.random, tier = null, diff = DEFAULT_DIFF } = {}) {
   const D = diffInfo(diff);
-  const items = allItems().filter((it) => it.tier >= D.lo); // this difficulty's band (and everything harder)
-  const top = unlockedTier(stats, tier ?? D.start, D.start);
+  const pool = diffPool(D.d); const stageOf = new Map(pool.map(([it, s]) => [it.id, s]));
+  const items = pool.map(([it]) => it);
+  const top = openStage(stats, D.d, tier == null ? 0 : tier - 1); // tier = 1-based stage (MEDIUM: the real tier number)
   const seenCount = items.filter((it) => stats[it.id] && stats[it.id].count).length;
   const placement = seenCount < LEARN.PLACEMENT_SEEN;
-  const newTop = placement ? Math.max(top, Math.min(D.place, MAX_TIER)) : top;
-  if (retry && (!itemById(retry) || itemById(retry).tier < D.lo)) retry = null;
+  const newTop = placement ? Math.max(top, Math.min(D.place, D.stages - 1)) : top;
+  if (retry && !stageOf.has(retry)) retry = null;
   const seen = items.filter((it) => stats[it.id] && stats[it.id].count && it.id !== retry);
-  const unseen = items.filter((it) => !(stats[it.id] && stats[it.id].count) && it.tier <= newTop && it.id !== retry);
+  const unseen = items.filter((it) => !(stats[it.id] && stats[it.id].count) && stageOf.get(it.id) <= newTop && it.id !== retry);
+  if (D.lenient === 2) unseen.sort((a, b) => syllables(key(a)) - syllables(key(b)) || nWordsSaid(a) - nWordsSaid(b)); // shortest first
   const w = (it) => itemWeight(it, stats[it.id], round);
   const chosen = []; const isNew = new Set();
   const slots = count - (retry ? 1 : 0);
   const pickNew = () => {
     if (!unseen.length) return false;
     let i;
-    if (placement && newTop > D.lo) { // stratified across the band's first tiers: a quick check of what's already known
-      const tiers = [...new Set(unseen.map((it) => it.tier))];
+    if (D.lenient === 2) { // easy levels: one of the shortest few, earliest open stage first
+      const st = Math.min(...unseen.map((it) => stageOf.get(it.id)));
+      const pool = unseen.map((it, k) => [it, k]).filter(([it]) => stageOf.get(it.id) === st).slice(0, 12);
+      i = pool[Math.floor(rnd() * pool.length)][1];
+    } else if (placement && newTop > 0) { // stratified across the first stages: a quick check of what's already known
+      const tiers = [...new Set(unseen.map((it) => stageOf.get(it.id)))];
       const t = tiers[Math.floor(rnd() * tiers.length)];
-      const pool = unseen.map((it, k) => [it, k]).filter(([it]) => it.tier === t);
+      const pool = unseen.map((it, k) => [it, k]).filter(([it]) => stageOf.get(it.id) === t);
       i = pool[Math.floor(rnd() * pool.length)][1];
     } else {
-      i = weightedIndex(unseen.map((it) => (it.tier === top ? 3 : it.tier === top - 1 ? 1.5 : 1)), rnd);
+      i = weightedIndex(unseen.map((it) => (stageOf.get(it.id) === top ? 3 : stageOf.get(it.id) === top - 1 ? 1.5 : 1)), rnd);
     }
     const it = unseen.splice(i, 1)[0]; chosen.push(it); isNew.add(it.id); return true;
   };
@@ -196,5 +262,5 @@ export function pickLevelItems({ stats = {}, round = 0, count = 10, retry = null
   for (let i = chosen.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [chosen[i], chosen[j]] = [chosen[j], chosen[i]]; }
   const ids = chosen.map((it) => it.id);
   if (retry) { const lo = Math.ceil(count / 2); ids.splice(Math.min(ids.length, lo + Math.floor(rnd() * (count - lo))), 0, retry); }
-  return { ids, tier: top, placement, quota, diff: D.d };
+  return { ids, tier: top + 1, stage: top, stages: D.stages, placement, quota, diff: D.d };
 }
