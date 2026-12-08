@@ -1,7 +1,8 @@
-const filters = new Set(["all", "arcade", "piniple"]);
+const filters = new Set(["all", "arcade", "pinn"]);
 
 function namedFilter(value) {
-  const name = String(value || "").replace(/^#/, "").trim().toLowerCase();
+  let name = String(value || "").replace(/^#/, "").trim().toLowerCase();
+  if (name === "piniple") name = "pinn";
   return filters.has(name) ? name : "";
 }
 
@@ -13,8 +14,9 @@ function currentFilter() {
 }
 
 function applyFilter(name) {
+  const shelf = name === "pinn" ? "piniple" : name;
   for (const item of document.querySelectorAll(".grid > li")) {
-    item.hidden = name !== "all" && item.dataset.shelf !== name;
+    item.hidden = name !== "all" && item.dataset.shelf !== shelf;
   }
   for (const tab of document.querySelectorAll(".tabs .tab")) {
     const on = tab.dataset.filter === name;
