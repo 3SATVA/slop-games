@@ -1,0 +1,538 @@
+{
+ "bpm": 172,
+ "bar_ms": 1395,
+ "hero": {
+  "idle": {
+   "frames": [
+    "hero/idle/f1.png",
+    "hero/idle/f2.png",
+    "hero/idle/f3.png",
+    "hero/idle/f4.png",
+    "hero/idle/f5.png",
+    "hero/idle/f6.png"
+   ],
+   "w": 150,
+   "h": 150,
+   "anchorX": 70,
+   "groundY": 147,
+   "loop": true,
+   "sequence": [
+    {
+     "frame": 2,
+     "ms": 80,
+     "label": "deep_squat IMPACT (shake a)"
+    },
+    {
+     "frame": 2,
+     "ms": 70,
+     "label": "deep_squat (shake b)"
+    },
+    {
+     "frame": 2,
+     "ms": 129,
+     "label": "deep_squat settle"
+    },
+    {
+     "frame": 3,
+     "ms": 107,
+     "label": "stance"
+    },
+    {
+     "frame": 4,
+     "ms": 312,
+     "label": "kneeR_high (lift)"
+    },
+    {
+     "frame": 5,
+     "ms": 80,
+     "label": "deep_squat IMPACT (shake a)"
+    },
+    {
+     "frame": 5,
+     "ms": 70,
+     "label": "deep_squat (shake b)"
+    },
+    {
+     "frame": 5,
+     "ms": 129,
+     "label": "deep_squat settle"
+    },
+    {
+     "frame": 6,
+     "ms": 107,
+     "label": "step_mid"
+    },
+    {
+     "frame": 1,
+     "ms": 311,
+     "label": "kneeF_high (lift)"
+    }
+   ]
+  },
+  "walk_slow": {
+   "frames": [
+    "hero/walk_slow/f1.png",
+    "hero/walk_slow/f2.png",
+    "hero/walk_slow/f3.png",
+    "hero/walk_slow/f4.png",
+    "hero/walk_slow/f5.png",
+    "hero/walk_slow/f6.png",
+    "hero/walk_slow/f7.png",
+    "hero/walk_slow/f8.png"
+   ],
+   "w": 150,
+   "h": 150,
+   "anchorX": 73,
+   "groundY": 147,
+   "loop": true,
+   "sequence": [
+    {
+     "frame": 1,
+     "ms": 174,
+     "label": "contact R"
+    },
+    {
+     "frame": 2,
+     "ms": 190,
+     "label": "down R"
+    },
+    {
+     "frame": 3,
+     "ms": 175,
+     "label": "passing L"
+    },
+    {
+     "frame": 4,
+     "ms": 159,
+     "label": "up"
+    },
+    {
+     "frame": 5,
+     "ms": 174,
+     "label": "contact L"
+    },
+    {
+     "frame": 6,
+     "ms": 190,
+     "label": "down L"
+    },
+    {
+     "frame": 7,
+     "ms": 174,
+     "label": "passing R"
+    },
+    {
+     "frame": 8,
+     "ms": 159,
+     "label": "up"
+    }
+   ]
+  },
+  "run": {
+   "frames": [
+    "hero/run/f1.png",
+    "hero/run/f2.png",
+    "hero/run/f3.png",
+    "hero/run/f4.png",
+    "hero/run/f5.png",
+    "hero/run/f6.png",
+    "hero/run/f7.png",
+    "hero/run/f8.png"
+   ],
+   "w": 180,
+   "h": 172,
+   "anchorX": 92,
+   "groundY": 168,
+   "loop": true,
+   "sequence": [
+    {
+     "frame": 1,
+     "ms": 87,
+     "label": "contact L (far) BACK"
+    },
+    {
+     "frame": 2,
+     "ms": 87,
+     "label": "down L BACK"
+    },
+    {
+     "frame": 3,
+     "ms": 88,
+     "label": "drive L / R knee SIDE"
+    },
+    {
+     "frame": 4,
+     "ms": 87,
+     "label": "flight FRONT"
+    },
+    {
+     "frame": 5,
+     "ms": 87,
+     "label": "contact R (near) FRONT"
+    },
+    {
+     "frame": 6,
+     "ms": 87,
+     "label": "down R FRONT"
+    },
+    {
+     "frame": 7,
+     "ms": 88,
+     "label": "drive R / L knee SIDE"
+    },
+    {
+     "frame": 8,
+     "ms": 87,
+     "label": "flight BACK"
+    },
+    {
+     "frame": 1,
+     "ms": 87,
+     "label": "contact L (far) BACK"
+    },
+    {
+     "frame": 2,
+     "ms": 87,
+     "label": "down L BACK"
+    },
+    {
+     "frame": 3,
+     "ms": 88,
+     "label": "drive L / R knee SIDE"
+    },
+    {
+     "frame": 4,
+     "ms": 87,
+     "label": "flight FRONT"
+    },
+    {
+     "frame": 5,
+     "ms": 87,
+     "label": "contact R (near) FRONT"
+    },
+    {
+     "frame": 6,
+     "ms": 87,
+     "label": "down R FRONT"
+    },
+    {
+     "frame": 7,
+     "ms": 87,
+     "label": "drive R / L knee SIDE"
+    },
+    {
+     "frame": 8,
+     "ms": 87,
+     "label": "flight BACK"
+    }
+   ]
+  },
+  "crawl": {
+   "frames": [
+    "hero/crawl/f1.png",
+    "hero/crawl/f2.png",
+    "hero/crawl/f3.png",
+    "hero/crawl/f4.png",
+    "hero/crawl/f5.png",
+    "hero/crawl/f6.png",
+    "hero/crawl/f7.png",
+    "hero/crawl/f8.png"
+   ],
+   "w": 200,
+   "h": 104,
+   "anchorX": 100,
+   "groundY": 101,
+   "loop": true,
+   "sequence": [
+    {
+     "frame": 3,
+     "ms": 203,
+     "label": "surge low (dust)"
+    },
+    {
+     "frame": 4,
+     "ms": 160,
+     "label": "slither"
+    },
+    {
+     "frame": 5,
+     "ms": 189,
+     "label": "gather"
+    },
+    {
+     "frame": 6,
+     "ms": 145,
+     "label": "lean in"
+    },
+    {
+     "frame": 7,
+     "ms": 204,
+     "label": "surge low (dust)"
+    },
+    {
+     "frame": 8,
+     "ms": 160,
+     "label": "slither"
+    },
+    {
+     "frame": 1,
+     "ms": 189,
+     "label": "gather"
+    },
+    {
+     "frame": 2,
+     "ms": 145,
+     "label": "lean in"
+    }
+   ]
+  },
+  "jump": {
+   "frames": [
+    "hero/jump/f1.png",
+    "hero/jump/f2.png",
+    "hero/jump/f3.png",
+    "hero/jump/f4.png",
+    "hero/jump/f5.png",
+    "hero/jump/f6.png",
+    "hero/jump/f7.png",
+    "hero/jump/f8.png"
+   ],
+   "w": 150,
+   "h": 150,
+   "anchorX": 71,
+   "groundY": 147,
+   "loop": false,
+   "sequence": [
+    {
+     "frame": 1,
+     "ms": 120
+    },
+    {
+     "frame": 2,
+     "ms": 260
+    },
+    {
+     "frame": 3,
+     "ms": 80
+    },
+    {
+     "frame": 4,
+     "ms": 100
+    },
+    {
+     "frame": 5,
+     "ms": 260
+    },
+    {
+     "frame": 6,
+     "ms": 120
+    },
+    {
+     "frame": 7,
+     "ms": 220
+    },
+    {
+     "frame": 8,
+     "ms": 240
+    }
+   ]
+  },
+  "attack": {
+   "frames": [
+    "hero/attack/f1.png",
+    "hero/attack/f2.png",
+    "hero/attack/f3.png",
+    "hero/attack/f4.png",
+    "hero/attack/f5.png",
+    "hero/attack/f6.png",
+    "hero/attack/f7.png",
+    "hero/attack/f8.png"
+   ],
+   "w": 150,
+   "h": 150,
+   "anchorX": 71,
+   "groundY": 147,
+   "loop": false,
+   "sequence": [
+    {
+     "frame": 1,
+     "ms": 90
+    },
+    {
+     "frame": 2,
+     "ms": 220
+    },
+    {
+     "frame": 3,
+     "ms": 60
+    },
+    {
+     "frame": 4,
+     "ms": 70
+    },
+    {
+     "frame": 5,
+     "ms": 80
+    },
+    {
+     "frame": 6,
+     "ms": 200
+    },
+    {
+     "frame": 7,
+     "ms": 140
+    },
+    {
+     "frame": 8,
+     "ms": 160
+    }
+   ]
+  }
+ },
+ "skeleton": {
+  "skank_left": {
+   "frames": [
+    "skeleton/skank_left/f1.png",
+    "skeleton/skank_left/f2.png",
+    "skeleton/skank_left/f3.png",
+    "skeleton/skank_left/f4.png",
+    "skeleton/skank_left/f5.png",
+    "skeleton/skank_left/f6.png",
+    "skeleton/skank_left/f7.png",
+    "skeleton/skank_left/f8.png"
+   ],
+   "w": 170,
+   "h": 150,
+   "anchorX": 89,
+   "groundY": 145
+  },
+  "skank_right": {
+   "frames": [
+    "skeleton/skank_right/f1.png",
+    "skeleton/skank_right/f2.png",
+    "skeleton/skank_right/f3.png",
+    "skeleton/skank_right/f4.png",
+    "skeleton/skank_right/f5.png",
+    "skeleton/skank_right/f6.png",
+    "skeleton/skank_right/f7.png",
+    "skeleton/skank_right/f8.png"
+   ],
+   "w": 170,
+   "h": 150,
+   "anchorX": 80,
+   "groundY": 145
+  },
+  "sequence": [
+   {
+    "frame": 2,
+    "ms": 174,
+    "label": "dip + NOD"
+   },
+   {
+    "frame": 3,
+    "ms": 175,
+    "label": "near knee up"
+   },
+   {
+    "frame": 4,
+    "ms": 175,
+    "label": "near knee PEAK"
+   },
+   {
+    "frame": 5,
+    "ms": 174,
+    "label": "near knee down"
+   },
+   {
+    "frame": 6,
+    "ms": 349,
+    "label": "squat + NOD"
+   },
+   {
+    "frame": 7,
+    "ms": 174,
+    "label": "far knee PEAK"
+   },
+   {
+    "frame": 8,
+    "ms": 87,
+    "label": "far knee down"
+   },
+   {
+    "frame": 1,
+    "ms": 87,
+    "label": "KEY"
+   }
+  ]
+ },
+ "gore": [
+  {
+   "name": "skull",
+   "file": "gore/skull.png",
+   "x": 22,
+   "y": 14,
+   "w": 46,
+   "h": 48
+  },
+  {
+   "name": "club_arm_back",
+   "file": "gore/club_arm_back.png",
+   "x": 0,
+   "y": 8,
+   "w": 24,
+   "h": 64
+  },
+  {
+   "name": "club_arm_front",
+   "file": "gore/club_arm_front.png",
+   "x": 68,
+   "y": 0,
+   "w": 27,
+   "h": 59
+  },
+  {
+   "name": "ribcage",
+   "file": "gore/ribcage.png",
+   "x": 15,
+   "y": 60,
+   "w": 48,
+   "h": 28
+  },
+  {
+   "name": "thigh_front",
+   "file": "gore/thigh_front.png",
+   "x": 56,
+   "y": 87,
+   "w": 27,
+   "h": 13
+  },
+  {
+   "name": "pelvis",
+   "file": "gore/pelvis.png",
+   "x": 3,
+   "y": 88,
+   "w": 53,
+   "h": 40
+  },
+  {
+   "name": "leg_back",
+   "file": "gore/leg_back.png",
+   "x": 26,
+   "y": 100,
+   "w": 26,
+   "h": 34
+  },
+  {
+   "name": "leg_front",
+   "file": "gore/leg_front.png",
+   "x": 46,
+   "y": 100,
+   "w": 48,
+   "h": 29
+  }
+ ],
+ "gore_src": {
+  "w": 95,
+  "h": 134
+ }
+}

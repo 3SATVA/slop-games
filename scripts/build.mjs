@@ -17,6 +17,7 @@ const staticGames = {
   "tiny-tank-colony": ["index.html", "music"],
   "planet-factory": ["index.html", "game.js", "style.css"],
   "merchant-road": ["index.html", "assets", "core", "inventory", "world1", "world2"],
+  "mictlan": ["index.html", "game.js", "assets", "manifest.webmanifest", "icon-512.png", "apple-touch-icon.png"],
 };
 
 for (const [slug, parts] of Object.entries(staticGames)) {

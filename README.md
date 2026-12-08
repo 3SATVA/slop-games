@@ -1,6 +1,6 @@
 # SLOP GAMES
 
-Eleven browser games on one static site. The home page is a tile grid. Each game is served at `/<slug>/`.
+Twelve browser games on one static site. The home page is a tile grid. Each game is served at `/<slug>/`.
 
 ```bash
 npm run build
@@ -21,3 +21,4 @@ The build writes a single folder, `dist/`: the home page at the root and each ga
 | `/bolt-hull/` | Bolt Hull |
 | `/whiskerwood/` | Whiskerwood |
 | `/merchant-road/` | Merchant Road |
+| `/mictlan/` | Mictlan |
