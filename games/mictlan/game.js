@@ -726,7 +726,7 @@ function drawHUD() {
 function gradientFull() { drawSky(); }
 function drawTitle() {
   g.fillStyle = 'rgba(8,5,8,0.55)'; g.fillRect(0, 0, W, H);
-  const sub = 'TEST LEVEL - THE DESCENT BEGINS', go = touchUI ? 'TAP TO START' : 'PRESS ENTER OR CLICK', hint = 'ARROWS/AD WALK  2X TAP RUN  DOWN CRAWL  SPACE JUMP  CLICK / J STRIKE';
+  const sub = 'MICTLAN - THE DESCENT BEGINS', go = touchUI ? 'TAP TO START' : 'PRESS ENTER OR CLICK', hint = 'ARROWS/AD WALK  2X TAP RUN  DOWN CRAWL  SPACE JUMP  CLICK / J STRIKE';
   text('MICTLAN', W / 2, ty(120), Math.min(fitS('MICTLAN', 12), Math.max(6, ty(12))), YEL, BLK, 'center');
   text(sub, W / 2, ty(236), fitS(sub, 3), WHT, BLK, 'center');
   if (Math.floor(clock * 2) % 2 === 0) text(go, W / 2, ty(300), fitS(go, 4), TEAL, BLK, 'center');
