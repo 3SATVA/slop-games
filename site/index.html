@@ -15,26 +15,29 @@
 <header class="top">
   <a class="logo" href="/">SLOP <span>GAMES</span></a>
   <div class="navgroup">
-    <nav class="tabs" aria-label="Overview">
-      <a class="tab on" href="/" aria-current="page">Games</a>
+    <nav class="tabs" aria-label="Filter">
+      <a class="tab on" href="#all" data-filter="all" aria-current="page">All</a>
+      <a class="tab" href="#arcade" data-filter="arcade">Arcade</a>
+      <a class="tab" href="#piniple" data-filter="piniple">Piniple</a>
     </nav>
   </div>
   <span class="spacer"></span>
 </header>
 <main>
   <ul class="grid">
-    <li><a class="tile" href="/pineapple-math/"><img src="thumbnails/pineapple-math.png" alt="" width="480" height="480"><span>Pineapple Math</span></a></li>
-    <li><a class="tile" href="/spanish-jet/"><img src="thumbnails/spanish-jet.png" alt="" width="480" height="480"><span>Spanish Jet</span></a></li>
-    <li><a class="tile" href="/tank-builder/"><img src="thumbnails/tank-builder.png" alt="" width="480" height="480"><span>Tank Builder</span></a></li>
-    <li><a class="tile" href="/space-game/"><img src="thumbnails/space-game.png" alt="" width="480" height="480"><span>Space Game</span></a></li>
-    <li><a class="tile" href="/tiny-tank-colony/"><img src="thumbnails/tiny-tank-colony.png" alt="" width="480" height="480"><span>Tiny Tank Colony</span></a></li>
-    <li><a class="tile" href="/billy-bash/"><img src="thumbnails/billy-bash.png" alt="" width="480" height="480"><span>Billy Bash</span></a></li>
-    <li><a class="tile" href="/derby-dash/"><img src="thumbnails/derby-dash.png" alt="" width="480" height="480"><span>Derby Dash</span></a></li>
-    <li><a class="tile" href="/planet-factory/"><img src="thumbnails/planet-factory.png" alt="" width="480" height="480"><span>Planet Factory</span></a></li>
-    <li><a class="tile" href="/bolt-hull/"><img src="thumbnails/bolt-hull.png" alt="" width="480" height="480"><span>Bolt Hull</span></a></li>
-    <li><a class="tile" href="/whiskerwood/"><img src="thumbnails/whiskerwood.png" alt="" width="480" height="480"><span>Whiskerwood</span></a></li>
-    <li><a class="tile" href="/merchant-road/"><img src="thumbnails/merchant-road.png" alt="" width="480" height="480"><span>Merchant Road</span></a></li>
+    <li data-shelf="piniple"><a class="tile" href="/pineapple-math/"><img src="thumbnails/pineapple-math.png" alt="" width="132" height="132"><span>Pineapple Math</span></a></li>
+    <li data-shelf="arcade"><a class="tile" href="/spanish-jet/"><img src="thumbnails/spanish-jet.png" alt="" width="132" height="132"><span>Spanish Jet</span></a></li>
+    <li data-shelf="arcade"><a class="tile" href="/tank-builder/"><img src="thumbnails/tank-builder.png" alt="" width="132" height="132"><span>Tank Builder</span></a></li>
+    <li data-shelf="arcade"><a class="tile" href="/space-game/"><img src="thumbnails/space-game.png" alt="" width="132" height="132"><span>Space Game</span></a></li>
+    <li data-shelf="arcade"><a class="tile" href="/tiny-tank-colony/"><img src="thumbnails/tiny-tank-colony.png" alt="" width="132" height="132"><span>Tiny Tank Colony</span></a></li>
+    <li data-shelf="piniple"><a class="tile" href="/billy-bash/"><img src="thumbnails/billy-bash.png" alt="" width="132" height="132"><span>Billy Bash</span></a></li>
+    <li data-shelf="piniple"><a class="tile" href="/derby-dash/"><img src="thumbnails/derby-dash.png" alt="" width="132" height="132"><span>Derby Dash</span></a></li>
+    <li data-shelf="arcade"><a class="tile" href="/planet-factory/"><img src="thumbnails/planet-factory.png" alt="" width="132" height="132"><span>Planet Factory</span></a></li>
+    <li data-shelf="arcade"><a class="tile" href="/bolt-hull/"><img src="thumbnails/bolt-hull.png" alt="" width="132" height="132"><span>Bolt Hull</span></a></li>
+    <li data-shelf="arcade"><a class="tile" href="/whiskerwood/"><img src="thumbnails/whiskerwood.png" alt="" width="132" height="132"><span>Whiskerwood</span></a></li>
+    <li data-shelf="arcade"><a class="tile" href="/merchant-road/"><img src="thumbnails/merchant-road.png" alt="" width="132" height="132"><span>Merchant Road</span></a></li>
   </ul>
 </main>
+<script src="filter.js"></script>
 </body>
 </html>
