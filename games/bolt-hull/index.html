@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Bolt Hull</title>
+  </head>
+  <body>
+    <canvas id="view" aria-label="Bolt Hull proving ground"></canvas>
+    <div id="vignette"></div>
+
+    <div id="hud" hidden>
+      <div id="brand">
+        <span>Bolt Hull</span>
+        <small>Proving ground</small>
+      </div>
+
+      <div id="scoreboard">
+        <div id="kills">
+          <span>Kills</span>
+          <strong id="kill-count">0</strong>
+        </div>
+        <div id="money">
+          <span>Cash</span>
+          <strong id="money-count">0</strong>
+        </div>
+      </div>
+
+      <div id="reticle-wrap" aria-hidden="true">
+        <svg id="reticle" viewBox="0 0 86 86">
+          <circle class="ring-bg" cx="43" cy="43" r="22" />
+          <circle id="reload-arc" cx="43" cy="43" r="22" />
+        </svg>
+        <div class="ticks">
+          <i class="n"></i>
+          <i class="e"></i>
+          <i class="s"></i>
+          <i class="w"></i>
+          <b></b>
+        </div>
+      </div>
+      <div id="gun-mark" hidden></div>
+      <div id="hit-mark"></div>
+      <div id="toast" role="status"></div>
+      <div id="hop" hidden>HOP x1</div>
+      <div id="speed-lines" class="desktop-only"></div>
+
+      <div id="readout">
+        <div id="speed-block">
+          <div class="speed-row">
+            <span id="speed-value">0</span>
+            <span id="speed-unit">km/h</span>
+          </div>
+          <div id="speed-state">Drive</div>
+        </div>
+        <div id="boost-block">
+          <div class="meter-label">Boost</div>
+          <div class="meter-track" aria-hidden="true"><div id="boost-fill"></div></div>
+        </div>
+        <div id="armor-block">
+          <div class="meter-label">Armor</div>
+          <div class="meter-track" aria-hidden="true"><div id="armor-fill"></div></div>
+        </div>
+      </div>
+
+      <p id="hint" class="desktop-only">
+        <kbd>W</kbd><kbd>S</kbd> throttle
+        <kbd>A</kbd><kbd>D</kbd> turn
+        <kbd>Mouse</kbd> aim
+        <kbd>Click</kbd> fire
+        <kbd>Space</kbd> jump
+        <kbd>Shift</kbd> boost
+        <kbd>Q</kbd><kbd>E</kbd> roll
+        <kbd>R</kbd> reset
+        <kbd>Esc</kbd> pause
+      </p>
+      <p id="hint-touch" class="touch-only">Left stick drives · Tap or hold the right side to aim and fire</p>
+
+      <div id="touch-ui" class="touch-only">
+        <div id="pad-left" data-zone="stick"></div>
+        <div id="pad-right" data-zone="aim"></div>
+        <div id="stick" hidden><div id="stick-knob"></div></div>
+        <div id="touch-corner">
+          <button type="button" data-zone="reset">Reset</button>
+          <button type="button" data-zone="pause">Pause</button>
+        </div>
+        <div id="touch-actions">
+          <div id="roll-row">
+            <button type="button" data-zone="roll-l">Roll L</button>
+            <button type="button" data-zone="roll-r">Roll R</button>
+          </div>
+          <button type="button" id="btn-boost" data-zone="boost">Boost</button>
+          <button type="button" id="btn-jump" data-zone="jump">Jump</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="overlay">
+      <div class="card">
+        <p class="eyebrow" id="eyebrow">Proving ground 01</p>
+        <h1 id="title">Bolt Hull</h1>
+        <p class="lede desktop-only" id="lede">
+          A test range for a tank that drives like a rocket car. The hull is on the keyboard. The gun is on the mouse.
+        </p>
+        <p class="lede touch-only" id="lede-touch">
+          A test range for a tank that drives like a rocket car. The left thumb drives. The right thumb aims.
+        </p>
+        <ul class="controls desktop-only" id="control-list">
+          <li><span><kbd>W</kbd><kbd>S</kbd></span> Throttle. In the air, pitch the nose.</li>
+          <li><span><kbd>A</kbd><kbd>D</kbd></span> Turn the hull. It keeps its momentum.</li>
+          <li><span><kbd>Mouse</kbd></span> Cursor aims the gun. The camera follows the hull.</li>
+          <li><span><kbd>Click</kbd></span> Fire a shell. It travels, then it splashes.</li>
+          <li><span><kbd>Space</kbd> <kbd>Shift</kbd></span> Jump. Shift is a short boost.</li>
+        </ul>
+        <ul class="controls touch-only" id="control-list-touch">
+          <li><span>Left</span> Stick throttles and turns. In the air, pitch the nose.</li>
+          <li><span>Right</span> Tap or hold to aim and fire at that spot. Drag moves the reticle.</li>
+          <li><span>Jump</span> Hop. Boost is a short burst. Roll appears in the air.</li>
+        </ul>
+        <div id="menu-actions">
+          <button id="start" type="button" disabled>Loading tank…</button>
+          <button id="btn-hangar" type="button" hidden>Hangar</button>
+          <button id="btn-menu" type="button" hidden>Main menu</button>
+        </div>
+        <div id="map-select" hidden>
+          <p class="eyebrow">Test maps</p>
+          <div id="map-list"></div>
+          <button id="map-back" type="button">Back</button>
+        </div>
+        <p class="fine" id="status">Reading the hull.</p>
+      </div>
+    </div>
+
+    <div id="hangar" hidden>
+      <header>
+        <button id="hangar-back" type="button">Back</button>
+        <div id="hangar-cash"><span>Cash</span><strong id="hangar-money">0</strong></div>
+      </header>
+      <section id="hangar-stats" hidden>
+        <p class="eyebrow">Hangar</p>
+        <h2 id="tank-name">Bolt</h2>
+        <p id="tank-price">Owned</p>
+        <div id="stat-bars"></div>
+        <button id="tank-action" type="button">Equip</button>
+      </section>
+      <div id="tank-strip"></div>
+    </div>
+
+    <div id="rotate-lock" class="touch-only">
+      <svg viewBox="0 0 80 80" aria-hidden="true">
+        <rect x="28" y="10" width="24" height="40" rx="3" fill="none" stroke="currentColor" stroke-width="3" />
+        <path d="M50 58a22 22 0 1 0-8-18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+        <path d="M42 34l2 10 10-2" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <p>Rotate your phone sideways</p>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
