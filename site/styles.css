@@ -87,45 +87,54 @@ header.top .tab, header.top .tab.on { font-weight: 600; }
 .tab.on { background: #7c4ce0; color: #fff; font-weight: 700; }
 .tab.on:hover { color: #fff; }
 
-main { max-width: 1280px; margin: 0 auto; padding: 28px 24px 40px; }
+main { max-width: 1720px; margin: 0 auto; padding: 36px 24px 48px; }
 .grid {
-  --icon: 132px;
+  --icon: min(396px, 100%);
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, var(--icon));
-  justify-content: start;
-  gap: 22px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 36px 20px;
+}
+.grid > li {
+  width: var(--icon);
+  max-width: 100%;
+  flex: 0 0 auto;
+  min-width: 0;
 }
 .grid > li[hidden] { display: none; }
 .tile {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  width: var(--icon);
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
   color: var(--ink);
   text-align: center;
 }
 .tile img {
-  width: var(--icon);
-  height: var(--icon);
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 1;
+  height: auto;
   object-fit: cover;
-  border-radius: 18px;
+  border-radius: 54px;
   background: #141414;
   display: block;
   transition: transform .18s ease, box-shadow .18s ease;
 }
 .tile span {
-  font-size: 12px;
+  font-size: 36px;
   font-weight: 600;
   letter-spacing: .01em;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 .tile:hover img, .tile:focus-visible img {
-  transform: translateY(-6px);
-  box-shadow: 0 10px 20px rgba(0, 0, 0, .55);
+  transform: translateY(-10px);
+  box-shadow: 0 16px 28px rgba(0, 0, 0, .55);
 }
 
 @media (max-width: 720px) {
@@ -135,7 +144,8 @@ main { max-width: 1280px; margin: 0 auto; padding: 28px 24px 40px; }
   .tab { font-size: 12px; letter-spacing: .03em; }
   header.top .tab { padding: 8px 14px; }
   header.top .navgroup { flex: 1 1 100%; width: 100%; }
-  .grid { --icon: 96px; gap: 16px 14px; }
-  .tile img { border-radius: 16px; }
-  .tile span { font-size: 11px; }
+  .grid { --icon: min(288px, 100%); gap: 28px 16px; }
+  .tile { gap: 12px; }
+  .tile img { border-radius: 48px; }
+  .tile span { font-size: 33px; }
 }
