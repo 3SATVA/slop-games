@@ -1,0 +1,18 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "trailingSlash": true,
+  "headers": [
+    {
+      "source": "/(pineapple-math|spanish-jet)/(.*)",
+      "headers": [
+        { "key": "Permissions-Policy", "value": "microphone=(self)" }
+      ]
+    }
+  ],
+  "rewrites": [
+    { "source": "/:slug", "destination": "/:slug/index.html" },
+    { "source": "/:slug/", "destination": "/:slug/index.html" }
+  ]
+}
