@@ -1,1 +1,1 @@
-{"name":"MICTLAN test level","short_name":"MICTLAN","start_url":"./","scope":"./","display":"fullscreen","orientation":"landscape","background_color":"#080508","theme_color":"#080508","icons":[{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"}]}
+{"name":"MICTLAN","short_name":"MICTLAN","start_url":"./","scope":"./","display":"fullscreen","orientation":"landscape","background_color":"#080508","theme_color":"#080508","icons":[{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"}]}
